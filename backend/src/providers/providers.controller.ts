@@ -1,17 +1,15 @@
 import { Controller, Get, Patch, Param, Body, Query, UseGuards } from "@nestjs/common";
 import { ProvidersService } from "./providers.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { GetProvidersQueryDto } from "./dto/get-providers.dto";
 
 @Controller("providers")
 export class ProvidersController {
   constructor(private readonly providersService: ProvidersService) {}
 
   @Get()
-  async getProviders(
-    @Query("trade") trade?: string,
-    @Query("sector") sector?: string
-  ) {
-    return this.providersService.findAll(trade, sector);
+  async getProviders(@Query() query: GetProvidersQueryDto) {
+    return this.providersService.findAll(query);
   }
 
   @Get(":id")

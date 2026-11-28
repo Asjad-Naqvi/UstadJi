@@ -36,11 +36,6 @@ const SECTORS = [
   "DHA Phase 1", "DHA Phase 2", "Bahria Town",
 ];
 
-const BOOKING_PREFS = [
-  { id: "AUTO_CONFIRM" as const, label: "Auto-Confirm", desc: "Bookings confirmed automatically" },
-  { id: "MANUAL_APPROVAL" as const, label: "Manual Approval", desc: "You review and approve each booking" },
-];
-
 interface HzProviderOnboardingScreenProps {
   onBack: () => void;
   onSuccess: (role: "consumer" | "provider" | "admin", user?: any) => void;
@@ -63,7 +58,6 @@ export const HzProviderOnboardingScreen: React.FC<HzProviderOnboardingScreenProp
   const [experienceYears, setExperienceYears] = useState("");
   const [hourlyRate, setHourlyRate] = useState("");
   const [sectorsCovered, setSectorsCovered] = useState<string[]>([]);
-  const [bookingPreference, setBookingPreference] = useState<"AUTO_CONFIRM" | "MANUAL_APPROVAL">("MANUAL_APPROVAL");
 
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -166,7 +160,7 @@ export const HzProviderOnboardingScreen: React.FC<HzProviderOnboardingScreenProp
         hourlyRate: parseFloat(hourlyRate),
         experienceYears: parseInt(experienceYears, 10),
         sectorsCovered: sectorsCovered.join(","),
-        bookingPreference,
+        bookingPreference: "MANUAL_APPROVAL",
       });
       onSuccess("provider", res.user);
     } catch (err: any) {
@@ -328,28 +322,6 @@ export const HzProviderOnboardingScreen: React.FC<HzProviderOnboardingScreenProp
                 )}
                 {errors.sectorsCovered ? <Text style={styles.errorText}>{errors.sectorsCovered}</Text> : null}
               </View>
-
-              {/* Booking Preference */}
-              <View style={styles.fieldGroup}>
-                <Text style={styles.label}>Booking Preference</Text>
-                {BOOKING_PREFS.map((bp) => (
-                  <TouchableOpacity
-                    key={bp.id}
-                    onPress={() => setBookingPreference(bp.id)}
-                    style={[
-                      styles.prefCard,
-                      bookingPreference === bp.id ? styles.prefCardActive : styles.prefCardInactive,
-                    ]}
-                  >
-                    <Text style={[styles.prefLabel, bookingPreference === bp.id && { color: "#FFFFFF" }]}>
-                      {bp.label}
-                    </Text>
-                    <Text style={[styles.prefDesc, bookingPreference === bp.id && { color: "rgba(255,255,255,0.65)" }]}>
-                      {bp.desc}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
             </>
           )}
 
@@ -423,16 +395,6 @@ const styles = StyleSheet.create({
   chipTextActive: { color: "#FFFFFF" },
   chipTextInactive: { color: NAVY },
   chipCount: { fontSize: 12, color: GREEN, fontWeight: "500", marginTop: 6 },
-  prefCard: {
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1.5,
-  },
-  prefCardActive: { backgroundColor: NAVY, borderColor: NAVY },
-  prefCardInactive: { backgroundColor: "#FFFFFF", borderColor: BORDER },
-  prefLabel: { fontSize: 15, fontWeight: "600", color: "#1A1A1A" },
-  prefDesc: { fontSize: 12, color: MUTED, marginTop: 2 },
   submitError: { backgroundColor: "#FEE2E2", borderRadius: 12, padding: 12, marginTop: 8 },
   submitErrorText: { fontSize: 13, color: "#DC2626", textAlign: "center" },
   ctaBar: { paddingHorizontal: 20, paddingBottom: 24, paddingTop: 12, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: BORDER },

@@ -11,9 +11,23 @@ import { ArrowLeft, Edit3, CheckCircle, ShieldAlert, Sparkles, ChevronRight } fr
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 
-export const HzIssueSummaryScreen: React.FC<{ onNavigate: (s: string) => void }> = ({
-  onNavigate,
-}) => {
+const TRADE_DISPLAY: Record<string, string> = {
+  Plumber: "Plumbing & Pipe Work",
+  HVAC: "AC Repairing & Cooling",
+  Electrician: "Electrical & Wiring",
+  Carpenter: "Carpentry & Woodwork",
+  Painter: "Painting & Finishing",
+  Cleaner: "Cleaning Services",
+  Appliance: "Appliance Repair",
+};
+
+export const HzIssueSummaryScreen: React.FC<{
+  onNavigate: (s: string) => void;
+  selectedTrade?: string | null;
+  onSelectTrade?: (trade: string | null) => void;
+}> = ({ onNavigate, selectedTrade, onSelectTrade }) => {
+  const effectiveTrade = selectedTrade || "HVAC";
+  const categoryLabel = TRADE_DISPLAY[effectiveTrade] || effectiveTrade;
   return (
     <ScrollView style={styles.container}>
       {/* HEADER */}
@@ -44,7 +58,7 @@ export const HzIssueSummaryScreen: React.FC<{ onNavigate: (s: string) => void }>
           <View>
             <Text style={styles.metaLabel}>Service Category</Text>
             <View style={styles.navyTag}>
-              <Text style={styles.navyTagText}>AC Repairing & Cooling</Text>
+              <Text style={styles.navyTagText}>{categoryLabel}</Text>
             </View>
           </View>
 
@@ -109,7 +123,10 @@ export const HzIssueSummaryScreen: React.FC<{ onNavigate: (s: string) => void }>
       <View style={styles.actionBlock}>
         <HzButton
           label="Confirm & Find Ustads"
-          onPress={() => onNavigate("provider_results")}
+          onPress={() => {
+            onSelectTrade?.(effectiveTrade);
+            onNavigate("provider_results");
+          }}
         />
 
         <HzButton

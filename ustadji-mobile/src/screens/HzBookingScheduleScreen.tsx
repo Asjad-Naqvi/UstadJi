@@ -35,8 +35,9 @@ interface Slot {
 export const HzBookingScheduleScreen: React.FC<{
   onNavigate: (s: string) => void;
   currentUser?: any;
+  selectedTrade?: string | null;
   onSelectBooking?: (booking: any, screenName: string) => void;
-}> = ({ onNavigate, currentUser, onSelectBooking }) => {
+}> = ({ onNavigate, currentUser, selectedTrade, onSelectBooking }) => {
   const [activeTab, setActiveTab] = useState<"my_bookings" | "book_slot">("my_bookings");
   const [myBookings, setMyBookings] = useState<any[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
@@ -67,7 +68,7 @@ export const HzBookingScheduleScreen: React.FC<{
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [activeTab, customerId]);
+  }, [activeTab, customerId, selectedTrade]);
 
   // Load slots when provider or date changes
   useEffect(() => {
@@ -101,10 +102,10 @@ export const HzBookingScheduleScreen: React.FC<{
   const loadProviders = async () => {
     try {
       setLoading(true);
-      const data = await api.getProviders();
+      const data = await api.getProviders(selectedTrade ? { trade: selectedTrade } : undefined);
       setProviders(data);
-      if (data.length > 0 && !selectedProvider) {
-        setSelectedProvider(data[0]); // default to Ustad Tariq
+      if (data.length > 0 && (!selectedProvider || !data.some((p: any) => p.id === selectedProvider.id))) {
+        setSelectedProvider(data[0]);
       }
     } catch (err) {
       setErrorMsg("Failed to load providers from backend");

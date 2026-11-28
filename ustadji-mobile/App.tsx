@@ -52,6 +52,7 @@ export default function App() {
   const [bookingDate, setBookingDate] = useState("Tomorrow");
   const [bookingTime, setBookingTime] = useState("10:00 AM - 11:00 AM");
   const [currentBooking, setCurrentBooking] = useState<any>(null);
+  const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
 
   const handleLoginSuccess = (role: "consumer" | "provider" | "admin", user?: any) => {
     setUserRole(role);
@@ -231,6 +232,8 @@ export default function App() {
       case "issue-summary":
         return (
           <HzIssueSummaryScreen
+            selectedTrade={selectedTrade}
+            onSelectTrade={setSelectedTrade}
             onNavigate={(s) => {
               if (s === "issue_capture") setCurrentScreen("issue-capture");
               else setCurrentScreen("provider-results");
@@ -241,6 +244,8 @@ export default function App() {
       case "provider-results":
         return (
           <HzProviderResultsScreen
+            currentUser={currentUser}
+            selectedTrade={selectedTrade}
             onBack={() => setCurrentScreen("main")}
             onViewProfile={(p) => {
               setSelectedProvider(p);
@@ -349,6 +354,7 @@ export default function App() {
                 {activeTab === "explore" && (
                   <HzHomeScreen
                     user={currentUser}
+                    onSelectTrade={setSelectedTrade}
                     onBack={() => setCurrentScreen("login")}
                     onNavigate={(screen) => {
                       if (screen === "ai_chat") setCurrentScreen("chat");
@@ -368,6 +374,7 @@ export default function App() {
                 {activeTab === "bookings" && (
                   <HzBookingScheduleScreen
                     currentUser={currentUser}
+                    selectedTrade={selectedTrade}
                     onNavigate={(screen) => {
                       if (screen === "home" || screen === "explore") setActiveTab("explore");
                       else if (screen === "bookings") setActiveTab("bookings");

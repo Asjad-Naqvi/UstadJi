@@ -84,11 +84,36 @@ export const api = {
   },
 
   // Providers
-  async getProviders(trade?: string, sector?: string) {
+  async getProviders(
+    tradeOrParams?:
+      | string
+      | {
+          trade?: string;
+          sector?: string;
+          date?: string;
+          startTime?: string;
+          endTime?: string;
+          preferredTime?: "morning" | "afternoon" | "evening";
+          prefs?: string[];
+        },
+    sector?: string
+  ) {
     let url = `${API_BASE_URL}/providers`;
     const params = new URLSearchParams();
-    if (trade) params.append("trade", trade);
-    if (sector) params.append("sector", sector);
+    if (typeof tradeOrParams === "object" && tradeOrParams !== null) {
+      if (tradeOrParams.trade) params.append("trade", tradeOrParams.trade);
+      if (tradeOrParams.sector) params.append("sector", tradeOrParams.sector);
+      if (tradeOrParams.date) params.append("date", tradeOrParams.date);
+      if (tradeOrParams.startTime) params.append("startTime", tradeOrParams.startTime);
+      if (tradeOrParams.endTime) params.append("endTime", tradeOrParams.endTime);
+      if (tradeOrParams.preferredTime) params.append("preferredTime", tradeOrParams.preferredTime);
+      if (tradeOrParams.prefs && tradeOrParams.prefs.length > 0) {
+        params.append("prefs", tradeOrParams.prefs.join(","));
+      }
+    } else {
+      if (tradeOrParams) params.append("trade", tradeOrParams);
+      if (sector) params.append("sector", sector);
+    }
     if (params.toString()) url += `?${params.toString()}`;
 
     const res = await fetch(url);
