@@ -67,7 +67,7 @@ jobs:
 
       - name: 🗄️ Run Prisma migrations
         working-directory: ./backend
-        run: npx prisma migrate deploy
+        run: npm run prisma:deploy
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 

@@ -2,6 +2,12 @@
   "expo": {
     "name": "ustadji-mobile",
     "slug": "ustadji-mobile",
+    "owner": "asjad.n",
+    "extra": {
+      "eas": {
+        "projectId": "dacaddb5-dc68-4e44-82c6-d887596b4d55"
+      }
+    },
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
