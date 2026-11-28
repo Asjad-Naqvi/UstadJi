@@ -32,17 +32,18 @@ export class AuthService {
 
     const user = await this.prisma.user.create({
       data: {
-        email: dto.email,
+        email: dto.email.trim().toLowerCase(),
         phone: dto.phone,
         password: hashedPassword,
-        fullName: dto.fullName,
+        fullName: dto.fullName.trim(),
         role,
         ...(role === "CUSTOMER"
           ? {
               customerProfile: {
                 create: {
                   sector: dto.sector || "F-7/2",
-                  city: "Islamabad",
+                  city: dto.city || "Islamabad",
+                  address: dto.address,
                 },
               },
             }
@@ -51,8 +52,10 @@ export class AuthService {
               providerProfile: {
                 create: {
                   trade: dto.trade || "General Handyman",
-                  hourlyRate: dto.hourlyRate || 800.0,
-                  sectorsCovered: dto.sector || "F-7, F-8, Islamabad",
+                  hourlyRate: dto.hourlyRate ?? 800.0,
+                  experienceYears: dto.experienceYears ?? 0,
+                  sectorsCovered: dto.sectorsCovered || dto.sector || "F-7,F-8,Islamabad",
+                  bookingPreference: dto.bookingPreference || "MANUAL_APPROVAL",
                   workingHours: {
                     create: [1, 2, 3, 4, 5, 6].map((day) => ({
                       dayOfWeek: day,

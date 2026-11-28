@@ -86,32 +86,57 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
   };
 
   const handleLogin = async () => {
+    setErrorMsg(null);
+    const identifier = phone.trim();
+
+    if (!identifier) {
+      setErrorMsg("Please enter your email or phone number.");
+      return;
+    }
+
+    if (!password) {
+      setErrorMsg("Please enter your password.");
+      return;
+    }
+
+    if (password.length < 6) {
+      setErrorMsg("Password must be at least 6 characters.");
+      return;
+    }
+
+    // Determine email to use
+    let email = "";
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const phoneRe = /^((\+92)|(0092)|(0))?3[0-9]{9}$/;
+    const strippedPhone = identifier.replace(/[\s\-()]/g, "");
+
+    if (identifier.includes("@")) {
+      if (!emailRe.test(identifier)) {
+        setErrorMsg("Please enter a valid email address.");
+        return;
+      }
+      email = identifier.toLowerCase();
+    } else if (phoneRe.test(strippedPhone)) {
+      const cMatch = CONSUMER_PROFILES.find((c) => c.phone.replace(/\s+/g, "") === strippedPhone);
+      const pMatch = PROVIDER_PROFILES.find((p) => p.phone.replace(/\s+/g, "") === strippedPhone);
+      if (cMatch) email = cMatch.email;
+      else if (pMatch) email = pMatch.email;
+      else if (currentEmail) email = currentEmail;
+      else {
+        setErrorMsg("Please enter your registered email address to log in.");
+        return;
+      }
+    } else {
+      setErrorMsg("Enter a valid email address or Pakistani mobile number (e.g. +92 300 1234567).");
+      return;
+    }
+
     try {
       setLoading(true);
-      setErrorMsg(null);
-
-      // Determine email to use
-      let email = currentEmail;
-      if (phone.includes("@")) {
-        email = phone.trim();
-      } else {
-        // Find matching demo phone
-        const cMatch = CONSUMER_PROFILES.find((c) => c.phone.replace(/\s+/g, "") === phone.replace(/\s+/g, ""));
-        const pMatch = PROVIDER_PROFILES.find((p) => p.phone.replace(/\s+/g, "") === phone.replace(/\s+/g, ""));
-        if (cMatch) email = cMatch.email;
-        else if (pMatch) email = pMatch.email;
-      }
-
       const res = await api.login(email, password);
       onLoginSuccess(selectedRole, res.user);
-    } catch (err) {
-      console.warn("API Login failed, falling back to simulated session:", err);
-      // Fallback to local profile if offline
-      const fallbackUser =
-        selectedRole === "consumer"
-          ? { id: "1aaf561c-c519-49a1-8762-8a8fb540aa4b", fullName: CONSUMER_PROFILES[selectedConsumerIndex].name, email: currentEmail, phone, sector: CONSUMER_PROFILES[selectedConsumerIndex].sector }
-          : { id: "18cc5f37-d760-4bdc-a2fe-f6d49c61d54b", fullName: PROVIDER_PROFILES[selectedProviderIndex].name, email: currentEmail, phone };
-      onLoginSuccess(selectedRole, fallbackUser);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Invalid email or password. Please check your credentials and connection.");
     } finally {
       setLoading(false);
     }
@@ -213,21 +238,20 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         </ScrollView>
       </View>
 
-      {/* FIELDS CONTAINER */}
-      <View style={styles.fields}>
-        {/* Phone Field */}
-        <View style={styles.fieldBox}>
-          <Phone size={20} color="#9B9B9B" />
-          <TextInput
-            style={styles.textInput}
-            placeholder="+92 3XX XXXXXXX"
-            placeholderTextColor="#9B9B9B"
-            value={phone}
-            onChangeText={setPhone}
-            keyboardType="phone-pad"
-            autoCapitalize="none"
-          />
-        </View>
+        {/* Email or Phone Field */}
+        <View style={styles.fields}>
+          <View style={styles.fieldBox}>
+            <Phone size={20} color="#9B9B9B" />
+            <TextInput
+              style={styles.textInput}
+              placeholder="Email or +92 3XX XXXXXXX"
+              placeholderTextColor="#9B9B9B"
+              value={phone}
+              onChangeText={(v) => { setPhone(v); setErrorMsg(null); }}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+          </View>
 
         {/* Password Field */}
         <View style={styles.fieldBox}>
@@ -251,7 +275,11 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+      {errorMsg && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{errorMsg}</Text>
+        </View>
+      )}
 
       {/* CTA Button */}
       <View style={{ marginTop: 20 }}>
@@ -381,10 +409,19 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: "#161533",
   },
+  errorBanner: {
+    backgroundColor: "#FEE2E2",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginTop: 12,
+  },
   errorText: {
     color: "#DC2626",
-    fontSize: 12,
-    marginTop: 8,
+    fontSize: 13,
+    fontWeight: "500",
     textAlign: "center",
   },
   footerRow: {

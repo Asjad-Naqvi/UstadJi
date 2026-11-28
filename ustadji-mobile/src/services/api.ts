@@ -57,8 +57,14 @@ export const api = {
     password: string;
     role?: string;
     phone?: string;
+    city?: string;
     sector?: string;
+    address?: string;
     trade?: string;
+    hourlyRate?: number;
+    experienceYears?: number;
+    sectorsCovered?: string;
+    bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
   }) {
     const res = await fetch(`${API_BASE_URL}/auth/signup`, {
       method: "POST",
@@ -67,9 +73,14 @@ export const api = {
     });
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.message || "Signup failed");
+      const msg = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+      throw new Error(msg || "Signup failed");
     }
-    return res.json();
+    const result = await res.json();
+    if (result.accessToken) {
+      agentToken = result.accessToken;
+    }
+    return result;
   },
 
   // Providers
