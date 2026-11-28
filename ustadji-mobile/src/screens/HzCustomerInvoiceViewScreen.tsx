@@ -90,7 +90,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
         {/* Rating Card */}
         <HzCard style={styles.card}>
           <Text style={styles.rateHeading}>Rate Your Experience</Text>
-          <Text style={styles.rateSub}>How was Ustad Tariq's plumbing service?</Text>
+          <Text style={styles.rateSub}>How was Ustad Tariq&apos;s plumbing service?</Text>
 
           <View style={styles.starsRow}>
             {[1, 2, 3, 4, 5].map((star) => (

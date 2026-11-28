@@ -119,7 +119,6 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
         run: npx prisma db push --skip-generate
 
-      - name: 🧪 Run Jest tests
+      - name: 🧪 Run security and booking agent regressions
         working-directory: ${{ env.WORKING_DIR }}
-        run: npm test --if-present
-        # NOTE: Add Jest to devDependencies and write test files to activate fully.
+        run: npm test

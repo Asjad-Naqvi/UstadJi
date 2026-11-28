@@ -21,11 +21,15 @@ export const API_BASE_URL =
     ? "http://localhost:4000"
     : `http://${API_HOST_IP}:4000`);
 
-let agentToken: string | null = null;
-export function clearAgentAuth() { agentToken = null; }
+let accessToken: string | null = null;
+export function clearAgentAuth() { accessToken = null; }
+function authenticatedHeaders() {
+  if(!accessToken) throw new Error('Please log in to the backend to access bookings.');
+  return {'Content-Type':'application/json',Authorization:`Bearer ${accessToken}`};
+}
 export async function agentChat(body: {sessionId?:string;revision?:number;message?:string;providerId?:string;startTime?:string;endTime?:string;confirm?:boolean}) {
-  if(!agentToken) throw new Error('AI chat ke liye backend par dobara login karein. Offline demo login supported nahi.');
-  const res = await fetch(`${API_BASE_URL}/agent/chat`, {method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${agentToken}`},body:JSON.stringify(body)});
+  if(!accessToken) throw new Error('AI chat ke liye backend par dobara login karein. Offline demo login supported nahi.');
+  const res = await fetch(`${API_BASE_URL}/agent/chat`, {method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${accessToken}`},body:JSON.stringify(body)});
   const data = await res.json();
   if(!res.ok) throw new Error(Array.isArray(data.message)?data.message.join(', '):data.message||'Agent request failed');
   return data;
@@ -36,7 +40,7 @@ console.log(`🌐 [UstadJi API] Connecting to backend at: ${API_BASE_URL}`);
 export const api = {
   // Auth
   async login(email: string, password: string) {
-    agentToken = null;
+    accessToken = null;
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -47,7 +51,7 @@ export const api = {
       throw new Error(err.message || "Login failed");
     }
     const data = await res.json();
-    agentToken = data.accessToken;
+    accessToken = data.accessToken;
     return data;
   },
 
@@ -60,6 +64,7 @@ export const api = {
     sector?: string;
     trade?: string;
   }) {
+    clearAgentAuth();
     const res = await fetch(`${API_BASE_URL}/auth/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -69,7 +74,9 @@ export const api = {
       const err = await res.json();
       throw new Error(err.message || "Signup failed");
     }
-    return res.json();
+    const account = await res.json();
+    accessToken = account.accessToken;
+    return account;
   },
 
   // Providers
@@ -94,7 +101,7 @@ export const api = {
   // Module 5: Booking & Scheduling
   async getAvailability(providerId: string, date: string) {
     const res = await fetch(
-      `${API_BASE_URL}/bookings/availability/${providerId}?date=${date}`
+      `${API_BASE_URL}/bookings/availability/${providerId}?date=${date}`, {headers:authenticatedHeaders()}
     );
     if (!res.ok) throw new Error("Failed to fetch available time slots");
     return res.json();
@@ -112,7 +119,7 @@ export const api = {
   }) {
     const res = await fetch(`${API_BASE_URL}/bookings`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authenticatedHeaders(),
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -130,13 +137,13 @@ export const api = {
     if (status) params.append("status", status);
     if (params.toString()) url += `?${params.toString()}`;
 
-    const res = await fetch(url);
+    const res = await fetch(url, {headers:authenticatedHeaders()});
     if (!res.ok) throw new Error("Failed to fetch bookings");
     return res.json();
   },
 
   async getBooking(id: string) {
-    const res = await fetch(`${API_BASE_URL}/bookings/${id}`);
+    const res = await fetch(`${API_BASE_URL}/bookings/${id}`, {headers:authenticatedHeaders()});
     if (!res.ok) throw new Error("Failed to fetch booking details");
     return res.json();
   },
@@ -144,7 +151,7 @@ export const api = {
   async acceptBooking(bookingId: string, providerId: string) {
     const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/accept`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authenticatedHeaders(),
       body: JSON.stringify({ providerId }),
     });
     if (!res.ok) {
@@ -157,7 +164,7 @@ export const api = {
   async rejectBooking(bookingId: string, providerId: string, reason?: string) {
     const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/reject`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authenticatedHeaders(),
       body: JSON.stringify({ providerId, reason }),
     });
     if (!res.ok) {
@@ -179,7 +186,7 @@ export const api = {
   ) {
     const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/reschedule`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authenticatedHeaders(),
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -197,7 +204,7 @@ export const api = {
   ) {
     const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/status`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authenticatedHeaders(),
       body: JSON.stringify({ status, reason, changedBy }),
     });
     if (!res.ok) {

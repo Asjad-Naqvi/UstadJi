@@ -44,7 +44,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
     }
   }, [booking?.id]);
 
-  const loadBooking = async () => {
+  async function loadBooking() {
     try {
       const data = await api.getBooking(booking.id);
       setCurrentBookingData(data);
@@ -54,31 +54,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
     } catch (e) {
       console.warn("Could not refresh booking:", e);
     }
-  };
-
-  const handleSetStatus = async (status: "IN_PROGRESS" | "COMPLETED", note?: string) => {
-    if (!booking?.id) return;
-    try {
-      setLoading(true);
-      await api.updateBookingStatus(
-        booking.id,
-        status,
-        note || `Customer updated status to ${status}`,
-        "CUSTOMER"
-      );
-      setJobPhase(status);
-      Alert.alert(
-        status === "COMPLETED" ? "Job Completed & Payment Released ✓" : "Status Updated ✓",
-        status === "COMPLETED"
-          ? "Thank you! The technician payout has been approved."
-          : `Booking status updated to ${status}.`
-      );
-    } catch (e) {
-      Alert.alert("Error Updating Status", (e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }
 
   const handleRaiseDispute = async () => {
     if (!booking?.id) return;
@@ -211,23 +187,11 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
         <View style={{ gap: 10, marginTop: 10 }}>
           {jobPhase !== "COMPLETED" && jobPhase !== "DISPUTED" && (
             <>
-              {jobPhase === "IN_PROGRESS" && (
-                <HzButton
-                  label={loading ? "Updating..." : "Confirm Job Completion & Release Payment ✓"}
-                  style={{ backgroundColor: COLORS.green }}
-                  disabled={loading}
-                  onPress={() => handleSetStatus("COMPLETED", "Customer confirmed completion & released payment")}
-                />
-              )}
-
-              {jobPhase === "SCHEDULED" && (
-                <HzButton
-                  label={loading ? "Updating..." : "Mark Provider Arrived (IN PROGRESS)"}
-                  variant="secondary"
-                  disabled={loading}
-                  onPress={() => handleSetStatus("IN_PROGRESS")}
-                />
-              )}
+              <HzButton
+                label="Refresh booking status"
+                variant="secondary"
+                onPress={() => void loadBooking()}
+              />
 
               <HzButton
                 label="Raise Dispute / Report Issue ⚠️"

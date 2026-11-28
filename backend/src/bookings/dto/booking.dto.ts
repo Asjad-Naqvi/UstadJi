@@ -1,9 +1,9 @@
-import { IsNotEmpty, IsOptional, IsString, IsNumber, IsDateString } from "class-validator";
+import { IsNotEmpty, IsOptional, IsString, IsNumber, IsDateString, IsIn, Matches } from "class-validator";
 
 export class CreateBookingDto {
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  customerId: string;
+  customerId?: string;
 
   @IsNotEmpty()
   @IsString()
@@ -19,14 +19,18 @@ export class CreateBookingDto {
 
   @IsNotEmpty()
   @IsString()
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
   appointmentDate: string; // YYYY-MM-DD
 
   @IsNotEmpty()
   @IsString()
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
   startTime: string; // HH:mm
 
   @IsNotEmpty()
   @IsString()
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
   endTime: string; // HH:mm
 
   @IsOptional()
@@ -37,14 +41,18 @@ export class CreateBookingDto {
 export class RescheduleBookingDto {
   @IsNotEmpty()
   @IsString()
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
   newDate: string; // YYYY-MM-DD
 
   @IsNotEmpty()
   @IsString()
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
   newStartTime: string; // HH:mm
 
   @IsNotEmpty()
   @IsString()
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
   newEndTime: string; // HH:mm
 
   @IsOptional()
@@ -53,12 +61,13 @@ export class RescheduleBookingDto {
 
   @IsOptional()
   @IsString()
-  requestedBy?: "CUSTOMER" | "PROVIDER";
+  requestedBy?: "CUSTOMER" | "PROVIDER" | "ADMIN";
 }
 
 export class UpdateBookingStatusDto {
   @IsNotEmpty()
   @IsString()
+  @IsIn(['IN_PROGRESS','COMPLETED','CANCELLED','DISPUTED'])
   status: "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | "DISPUTED";
 
   @IsOptional()

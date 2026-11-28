@@ -37,7 +37,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
     loadDisputes();
   }, []);
 
-  const loadDisputes = async () => {
+  async function loadDisputes() {
     try {
       setLoading(true);
       const data = await api.getBookings(undefined, undefined, "DISPUTED");
@@ -47,7 +47,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleAdminResolve = async (bookingId: string, resolution: "COMPLETED" | "CANCELLED") => {
     try {

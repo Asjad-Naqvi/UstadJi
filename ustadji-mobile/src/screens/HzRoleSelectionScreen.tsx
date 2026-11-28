@@ -42,7 +42,7 @@ export const HzRoleSelectionScreen: React.FC<HzRoleSelectionScreenProps> = ({
         </View>
       </View>
 
-      <Text style={styles.heading}>Let's get started</Text>
+      <Text style={styles.heading}>Let&apos;s get started</Text>
       <Text style={styles.subheading}>How will you be using Ustaad G?</Text>
 
       {/* Role Cards */}

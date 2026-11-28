@@ -37,35 +37,29 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const [loading, setLoading] = useState(true);
 
   React.useEffect(() => {
-    loadProviders();
+    let active = true;
+    api.getProviders().then((data) => {
+      if (!active) return;
+      setProviders(Array.isArray(data) ? data.map((p) => ({
+        id: p.id,
+        name: p.fullName,
+        trade: p.providerProfile?.trade || "Service Professional",
+        rating: p.providerProfile?.rating || 4.9,
+        reviews: p.providerProfile?.reviewCount || 98,
+        rate: p.providerProfile?.hourlyRate || 800,
+        sector: p.providerProfile?.sectorsCovered || "Islamabad",
+        experience: `${p.providerProfile?.experienceYears || 8} yrs exp`,
+        preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
+        avatar: DEFAULT_AVATARS[p.email] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
+        verified: p.providerProfile?.isVerified === true,
+      })) : []);
+    }).catch((error) => {
+      console.warn("Could not load live providers from API:", error);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
   }, []);
-
-  const loadProviders = async () => {
-    try {
-      setLoading(true);
-      const data = await api.getProviders();
-      if (Array.isArray(data) && data.length > 0) {
-        const formatted = data.map((p) => ({
-          id: p.id,
-          name: p.fullName,
-          trade: p.providerProfile?.trade || "Service Professional",
-          rating: p.providerProfile?.rating || 4.9,
-          reviews: p.providerProfile?.reviewCount || 98,
-          rate: p.providerProfile?.hourlyRate || 800,
-          sector: p.providerProfile?.sectorsCovered || "Islamabad",
-          experience: `${p.providerProfile?.experienceYears || 8} yrs exp`,
-          preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
-          avatar: DEFAULT_AVATARS[p.email] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
-          verified: true,
-        }));
-        setProviders(formatted);
-      }
-    } catch (e) {
-      console.warn("Could not load live providers from API:", e);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filters = ["All", "Top Rated", "Plumber", "AC Service", "Electrician"];
 

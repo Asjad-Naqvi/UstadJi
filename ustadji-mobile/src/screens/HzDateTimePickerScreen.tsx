@@ -79,7 +79,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
         {/* Time Slots */}
         <Text style={[styles.sectionHeading, { marginTop: 24 }]}>Available Time Slots</Text>
         <Text style={styles.slotNote}>
-          Filtered in real-time according to Ustad's working hours and 30-min buffer gap.
+          Filtered in real-time according to Ustad&apos;s working hours and 30-min buffer gap.
         </Text>
 
         <View style={styles.slotsGrid}>

@@ -42,6 +42,14 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
         run: npx tsc --noEmit
 
+      - name: 🔍 ESLint
+        working-directory: ${{ env.WORKING_DIR }}
+        run: npm run lint
+
+      - name: Test authenticated API client
+        working-directory: ${{ env.WORKING_DIR }}
+        run: npm test
+
       - name: 🩺 Expo Doctor (config & dependency validation)
         working-directory: ${{ env.WORKING_DIR }}
         run: npx expo-doctor@latest

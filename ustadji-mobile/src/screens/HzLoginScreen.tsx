@@ -103,15 +103,10 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
       }
 
       const res = await api.login(email, password);
-      onLoginSuccess(selectedRole, res.user);
+      const role = res.user.role === 'ADMIN' ? 'admin' : res.user.role === 'PROVIDER' ? 'provider' : 'consumer';
+      onLoginSuccess(role, res.user);
     } catch (err) {
-      console.warn("API Login failed, falling back to simulated session:", err);
-      // Fallback to local profile if offline
-      const fallbackUser =
-        selectedRole === "consumer"
-          ? { id: "1aaf561c-c519-49a1-8762-8a8fb540aa4b", fullName: CONSUMER_PROFILES[selectedConsumerIndex].name, email: currentEmail, phone, sector: CONSUMER_PROFILES[selectedConsumerIndex].sector }
-          : { id: "18cc5f37-d760-4bdc-a2fe-f6d49c61d54b", fullName: PROVIDER_PROFILES[selectedProviderIndex].name, email: currentEmail, phone };
-      onLoginSuccess(selectedRole, fallbackUser);
+      setErrorMsg(err instanceof Error ? err.message : 'Could not log in. Check the backend connection.');
     } finally {
       setLoading(false);
     }

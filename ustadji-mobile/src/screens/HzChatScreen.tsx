@@ -81,7 +81,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             activeOpacity={0.8}
           >
             <Sparkles size={16} color={COLORS.navy} />
-            <Text style={styles.reasoningTitle}>Ustaad G's Reasoning — Intent Extraction</Text>
+            <Text style={styles.reasoningTitle}>Ustaad G&apos;s Reasoning — Intent Extraction</Text>
             {reasoningExpanded ? (
               <ChevronUp size={16} color="#9B9B9B" />
             ) : (

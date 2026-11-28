@@ -41,7 +41,7 @@ export const HzBookingScheduleScreen: React.FC<{
   const [myBookings, setMyBookings] = useState<any[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<any>(null);
-  const [selectedDate, setSelectedDate] = useState<string>(
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
     new Date(Date.now() + 86400000).toISOString().split("T")[0]
   );
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -76,7 +76,7 @@ export const HzBookingScheduleScreen: React.FC<{
     }
   }, [selectedProvider, selectedDate, activeTab]);
 
-  const loadMyBookings = async () => {
+  async function loadMyBookings() {
     try {
       setLoading(true);
       setErrorMsg(null);
@@ -87,18 +87,18 @@ export const HzBookingScheduleScreen: React.FC<{
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const loadMyBookingsSilently = async () => {
+  async function loadMyBookingsSilently() {
     try {
       const data = await api.getBookings(customerId);
       setMyBookings(data);
     } catch (err) {
       // silent refresh
     }
-  };
+  }
 
-  const loadProviders = async () => {
+  async function loadProviders() {
     try {
       setLoading(true);
       const data = await api.getProviders();
@@ -111,9 +111,9 @@ export const HzBookingScheduleScreen: React.FC<{
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const loadSlots = async (providerId: string, date: string) => {
+  async function loadSlots(providerId: string, date: string) {
     try {
       setLoading(true);
       setErrorMsg(null);
@@ -125,7 +125,7 @@ export const HzBookingScheduleScreen: React.FC<{
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleCreateBooking = async () => {
     if (!selectedProvider || !selectedSlot) return;
@@ -161,11 +161,11 @@ export const HzBookingScheduleScreen: React.FC<{
     }
   };
 
-  const dateOptions = [
+  const [dateOptions] = useState(() => [
     { label: "Tomorrow", val: new Date(Date.now() + 86400000).toISOString().split("T")[0] },
     { label: "In 2 Days", val: new Date(Date.now() + 172800000).toISOString().split("T")[0] },
     { label: "In 3 Days", val: new Date(Date.now() + 259200000).toISOString().split("T")[0] },
-  ];
+  ]);
 
   const pendingBookings = myBookings.filter((b) => b.status === "PENDING_ACCEPTANCE");
   const activeBookings = myBookings.filter((b) => b.status === "SCHEDULED" || b.status === "IN_PROGRESS");
@@ -225,7 +225,7 @@ export const HzBookingScheduleScreen: React.FC<{
               <Clock size={44} color="#9B9B9B" />
               <Text style={{ fontSize: 16, fontWeight: "700", color: COLORS.navy }}>No Bookings Found</Text>
               <Text style={{ fontSize: 12, color: COLORS.textSecondary, textAlign: "center" }}>
-                You haven't placed any service reservations yet. Select an Ustad to get started!
+                You haven&apos;t placed any service reservations yet. Select an Ustad to get started!
               </Text>
               <HzButton
                 label="Book a Service Provider Now"

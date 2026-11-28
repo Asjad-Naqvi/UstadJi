@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
   ConflictException,
   NotFoundException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
@@ -17,6 +18,7 @@ export class AuthService {
   ) {}
 
   async signup(dto: SignUpDto) {
+    if(dto.role&&!['CUSTOMER','PROVIDER'].includes(dto.role))throw new ForbiddenException('Public signup supports customer and provider accounts only.');
     const existing = await this.prisma.user.findFirst({
       where: {
         OR: [{ email: dto.email }, ...(dto.phone ? [{ phone: dto.phone }] : [])],

@@ -134,7 +134,7 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onBa
         activeOpacity={0.8}
       >
         <Search size={20} color={COLORS.textMuted} />
-        <Text style={styles.searchPlaceholder}>Search "Plumber", "AC Service", "Electrician"...</Text>
+        <Text style={styles.searchPlaceholder}>Search &quot;Plumber&quot;, &quot;AC Service&quot;, &quot;Electrician&quot;...</Text>
       </TouchableOpacity>
 
       {/* CATEGORIES */}

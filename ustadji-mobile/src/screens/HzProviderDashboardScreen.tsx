@@ -45,7 +45,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
     return () => clearInterval(interval);
   }, [providerId]);
 
-  const fetchDashboardData = async () => {
+  async function fetchDashboardData() {
     try {
       setLoading(true);
       const pending = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
@@ -65,9 +65,9 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const fetchDashboardDataSilently = async () => {
+  async function fetchDashboardDataSilently() {
     try {
       const pending = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
       setPendingRequests(pending);
@@ -84,7 +84,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
     } catch (e) {
       // silent
     }
-  };
+  }
 
   const handleAcceptDirect = async (booking: any) => {
     try {

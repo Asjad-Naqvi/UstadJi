@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Param, Body, Query, UseGuards } from "@nestjs/common";
+import { Controller, Get, Patch, Param, Body, Query, UseGuards, Request, ForbiddenException } from "@nestjs/common";
 import { ProvidersService } from "./providers.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 
@@ -22,6 +22,7 @@ export class ProvidersController {
   @UseGuards(JwtAuthGuard)
   @Patch(":id/preferences")
   async updatePreferences(
+    @Request() req: any,
     @Param("id") id: string,
     @Body()
     body: {
@@ -35,6 +36,7 @@ export class ProvidersController {
       }[];
     }
   ) {
+    if(req.user.role!=='ADMIN'&&!(req.user.role==='PROVIDER'&&req.user.id===id))throw new ForbiddenException('Cannot change another provider\'s preferences.');
     return this.providersService.updatePreferences(id, body);
   }
 }

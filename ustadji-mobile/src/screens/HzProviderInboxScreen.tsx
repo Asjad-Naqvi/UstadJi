@@ -37,7 +37,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
     return () => clearInterval(interval);
   }, [activeTab, providerId]);
 
-  const fetchData = async () => {
+  async function fetchData() {
     try {
       setLoading(true);
       if (activeTab === "requests") {
@@ -53,9 +53,9 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const fetchDataSilently = async () => {
+  async function fetchDataSilently() {
     try {
       if (activeTab === "requests") {
         const data = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
@@ -68,7 +68,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
     } catch (e) {
       // silent
     }
-  };
+  }
 
   const handleAccept = async (booking: any) => {
     try {
@@ -222,7 +222,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
           <View style={styles.emptyState}>
             <Clock size={44} color="#9B9B9B" />
             <Text style={styles.emptyTitle}>No Active Jobs</Text>
-            <Text style={styles.emptySubtitle}>You don't have any scheduled jobs currently.</Text>
+            <Text style={styles.emptySubtitle}>You don&apos;t have any scheduled jobs currently.</Text>
           </View>
         )}
       </ScrollView>

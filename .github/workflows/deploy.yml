@@ -3,21 +3,50 @@ name: 🚀 Deploy to Production
 on:
   push:
     branches: [main]
-  workflow_dispatch:           # allow manual trigger from GitHub UI
-    inputs:
-      skip_tests:
-        description: "Skip test job and deploy directly"
-        required: false
-        default: "false"
+  workflow_dispatch:
 
 env:
   NODE_VERSION: "20"
 
 jobs:
+  validate:
+    name: Validate before production changes
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ustadji_ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            ustadji-mobile/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Generate Prisma client
+        working-directory: backend
+        run: npm run prisma:generate
+      - name: Type check and build backend
+        working-directory: backend
+        run: npx tsc --noEmit && npm run build
+      - name: Test authorization and booking agent
+        working-directory: backend
+        run: npm test
+      - name: Install mobile dependencies
+        working-directory: ustadji-mobile
+        run: npm ci
+      - name: Type check and lint mobile
+        working-directory: ustadji-mobile
+        run: npx tsc --noEmit && npm run lint && npm test
+
   # ─────────────────────────────────────────────────────────
   # JOB 1: Run DB Migrations (Production)
   # ─────────────────────────────────────────────────────────
   migrate-db:
+    needs: validate
     name: 🗄️ Prisma Migrate (Production)
     runs-on: ubuntu-latest
 

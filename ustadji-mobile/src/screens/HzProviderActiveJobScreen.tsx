@@ -265,7 +265,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
               <Text style={styles.itemPrice}>PKR 800</Text>
             </View>
             <View style={styles.itemRow}>
-              <Text style={styles.itemName}>High-Pressure Water Valve (1/2")</Text>
+              <Text style={styles.itemName}>High-Pressure Water Valve (1/2&quot;)</Text>
               <Text style={styles.itemPrice}>PKR 450</Text>
             </View>
             <View style={styles.itemRow}>

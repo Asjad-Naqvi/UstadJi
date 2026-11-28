@@ -1,115 +1,82 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Body,
-  Param,
-  Query,
-  UseGuards,
-  Request,
-} from "@nestjs/common";
-import { BookingsService } from "./bookings.service";
-import {
-  CreateBookingDto,
-  RescheduleBookingDto,
-  UpdateBookingStatusDto,
-} from "./dto/booking.dto";
-import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Request, ForbiddenException } from '@nestjs/common';
+import { BookingsService } from './bookings.service';
+import { CreateBookingDto, RescheduleBookingDto, UpdateBookingStatusDto } from './dto/booking.dto';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
-@Controller("bookings")
+type Actor = {id:string;role:string};
+@Controller('bookings')
+@UseGuards(JwtAuthGuard)
 export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 
-  /**
-   * GET /bookings/availability/:providerId?date=YYYY-MM-DD
-   * Synchronizes and calculates real-time provider available slots
-   */
-  @Get("availability/:providerId")
-  async getAvailability(
-    @Param("providerId") providerId: string,
-    @Query("date") date: string
-  ) {
-    const targetDate = date || new Date().toISOString().split("T")[0];
-    return this.bookingsService.getAvailableSlots(providerId, targetDate);
+  private role(actor:Actor, allowed:string[]) {
+    if(!allowed.includes(actor.role))throw new ForbiddenException('Your role cannot perform this booking action.');
+  }
+  private async owned(actor:Actor, id:string) {
+    this.role(actor,['CUSTOMER','PROVIDER','ADMIN']);
+    const booking=await this.bookingsService.findOne(id);
+    if(actor.role!=='ADMIN'&&!(actor.role==='CUSTOMER'&&booking.customerId===actor.id)&&!(actor.role==='PROVIDER'&&booking.providerId===actor.id)) {
+      throw new ForbiddenException('This booking does not belong to your account.');
+    }
+    return booking;
   }
 
-  /**
-   * POST /bookings
-   * Creates a booking, applies temporary slot lock, handles auto vs manual approval
-   */
+  @Get('availability/:providerId')
+  async getAvailability(@Request() req:any,@Param('providerId') providerId:string,@Query('date') date?:string) {
+    this.role(req.user,['CUSTOMER','PROVIDER','ADMIN']);
+    const slots=await this.bookingsService.getAvailableSlots(providerId,date||new Date().toISOString().split('T')[0]);
+    // Availability must not reveal another customer's booking code in its reason.
+    return slots.map(slot=>({...slot,reason:slot.isAvailable?undefined:'Slot unavailable'}));
+  }
+
   @Post()
-  async createBooking(@Body() dto: CreateBookingDto) {
-    return this.bookingsService.createBooking(dto);
+  async createBooking(@Request() req:any,@Body() dto:CreateBookingDto) {
+    this.role(req.user,['CUSTOMER']);
+    if(dto.customerId&&dto.customerId!==req.user.id)throw new ForbiddenException('Cannot create a booking for another customer.');
+    return this.bookingsService.createBooking({...dto,customerId:req.user.id,estimatedPrice:undefined});
   }
 
-  /**
-   * GET /bookings
-   * List bookings filtered by customer, provider, or status
-   */
   @Get()
-  async getBookings(
-    @Query("customerId") customerId?: string,
-    @Query("providerId") providerId?: string,
-    @Query("status") status?: string
-  ) {
-    return this.bookingsService.findAll(customerId, providerId, status);
+  async getBookings(@Request() req:any,@Query('customerId') customerId?:string,@Query('providerId') providerId?:string,@Query('status') status?:string) {
+    const actor:Actor=req.user;this.role(actor,['CUSTOMER','PROVIDER','ADMIN']);
+    if(actor.role==='CUSTOMER') {
+      if(customerId&&customerId!==actor.id)throw new ForbiddenException('Cannot list another customer\'s bookings.');
+      customerId=actor.id;
+    } else if(actor.role==='PROVIDER') {
+      if(providerId&&providerId!==actor.id)throw new ForbiddenException('Cannot list another provider\'s bookings.');
+      providerId=actor.id;
+    }
+    return this.bookingsService.findAll(customerId,providerId,status);
   }
 
-  /**
-   * GET /bookings/:id
-   * Complete booking details with status transition history
-   */
-  @Get(":id")
-  async getBooking(@Param("id") id: string) {
-    return this.bookingsService.findOne(id);
+  @Get(':id')
+  async getBooking(@Request() req:any,@Param('id') id:string) { return this.owned(req.user,id); }
+
+  @Patch(':id/accept')
+  async acceptBooking(@Request() req:any,@Param('id') id:string,@Body('providerId') providerId?:string) {
+    this.role(req.user,['PROVIDER']);await this.owned(req.user,id);
+    if(providerId&&providerId!==req.user.id)throw new ForbiddenException('Provider identity does not match your account.');
+    return this.bookingsService.acceptBooking(id,req.user.id);
   }
 
-  /**
-   * PATCH /bookings/:id/accept
-   * Provider accepts booking within 30-min window
-   */
-  @Patch(":id/accept")
-  async acceptBooking(
-    @Param("id") id: string,
-    @Body("providerId") providerId: string
-  ) {
-    return this.bookingsService.acceptBooking(id, providerId);
+  @Patch(':id/reject')
+  async rejectBooking(@Request() req:any,@Param('id') id:string,@Body() body:{providerId?:string;reason?:string}) {
+    this.role(req.user,['PROVIDER']);await this.owned(req.user,id);
+    if(body.providerId&&body.providerId!==req.user.id)throw new ForbiddenException('Provider identity does not match your account.');
+    return this.bookingsService.rejectBooking(id,req.user.id,body.reason);
   }
 
-  /**
-   * PATCH /bookings/:id/reject
-   * Provider rejects booking
-   */
-  @Patch(":id/reject")
-  async rejectBooking(
-    @Param("id") id: string,
-    @Body() body: { providerId: string; reason?: string }
-  ) {
-    return this.bookingsService.rejectBooking(id, body.providerId, body.reason);
+  @Post(':id/reschedule')
+  async rescheduleBooking(@Request() req:any,@Param('id') id:string,@Body() dto:RescheduleBookingDto) {
+    await this.owned(req.user,id);
+    return this.bookingsService.rescheduleBooking(id,{...dto,requestedBy:req.user.role});
   }
 
-  /**
-   * POST /bookings/:id/reschedule
-   * Reschedules appointment to new slot with lock validation
-   */
-  @Post(":id/reschedule")
-  async rescheduleBooking(
-    @Param("id") id: string,
-    @Body() dto: RescheduleBookingDto
-  ) {
-    return this.bookingsService.rescheduleBooking(id, dto);
-  }
-
-  /**
-   * PATCH /bookings/:id/status
-   * Job lifecycle progress: SCHEDULED -> IN_PROGRESS -> COMPLETED (or CANCELLED)
-   */
-  @Patch(":id/status")
-  async updateStatus(
-    @Param("id") id: string,
-    @Body() dto: UpdateBookingStatusDto
-  ) {
-    return this.bookingsService.updateStatus(id, dto);
+  @Patch(':id/status')
+  async updateStatus(@Request() req:any,@Param('id') id:string,@Body() dto:UpdateBookingStatusDto) {
+    await this.owned(req.user,id);
+    const allowed:Record<string,string[]>={CUSTOMER:['CANCELLED','DISPUTED'],PROVIDER:['IN_PROGRESS','COMPLETED','CANCELLED','DISPUTED'],ADMIN:['IN_PROGRESS','COMPLETED','CANCELLED','DISPUTED']};
+    if(!allowed[req.user.role]?.includes(dto.status))throw new ForbiddenException('Your role cannot set this booking status.');
+    return this.bookingsService.updateStatus(id,{...dto,changedBy:req.user.role});
   }
 }

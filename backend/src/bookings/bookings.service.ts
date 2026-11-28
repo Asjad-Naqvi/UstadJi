@@ -437,9 +437,9 @@ export class BookingsService {
 
     // Check availability of proposed replacement slot
     const slots = await this.getAvailableSlots(booking.providerId, dto.newDate);
-    const targetSlot = slots.find((s) => s.startTime === dto.newStartTime);
+    const targetSlot = slots.find((s) => s.startTime === dto.newStartTime && s.endTime === dto.newEndTime);
 
-    if (!targetSlot || !targetSlot.isAvailable) {
+    if (!targetSlot || !targetSlot.isAvailable || targetSlot.isLocked) {
       throw new ConflictException(
         "Proposed replacement slot is not available. Please choose another time."
       );

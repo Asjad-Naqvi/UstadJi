@@ -93,7 +93,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
         </View>
 
         <Text style={styles.infoText}>
-          {providerName} has been notified. You can exit this screen anytime — your order is saved under "My Orders" tab and will notify you when accepted!
+          {providerName} has been notified. You can exit this screen anytime — your order is saved under &quot;My Orders&quot; tab and will notify you when accepted!
         </Text>
 
         <View style={styles.btnStack}>

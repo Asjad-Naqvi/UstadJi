@@ -20,6 +20,16 @@ For a phone, both devices must reach the backend on the same LAN. Override
 EXPO_PUBLIC_API_BASE_URL=http://YOUR_PC_LAN_IP:4000 in mobile's local environment
 if Metro host detection doesn't match. Do not set it to the phone's localhost.
 
+All booking API routes now require a backend JWT, not just /agent/chat. Customer
+lists/details and mutations are scoped to that customer; providers access their
+assigned jobs; administrators can view/manage records within the supported role
+policy. Only the assigned provider accepts/rejects jobs or reports work progress.
+Customers can cancel/dispute their own jobs. The server derives actor identity and
+audit roles, ignoring client role claims. Provider preferences are owner/admin only.
+Public signup cannot create administrators. Login failures remain on the login
+screen instead of opening a fake authenticated session. A private JWT_SECRET is
+required; the old public example key is refused. Sign in again after key rotation.
+
 Backend defaults to preview-only agent booking actions. Set
 AGENT_ALLOW_BOOKINGS=true only for your intended test/development database when
 ready to test actual creation. Existing non-agent booking endpoints retain their
@@ -85,6 +95,7 @@ was removed from this screen because there is no speech-to-text integration yet.
 ## Checks (no real database)
 
 ```powershell
+npm test
 npm run test:agent
 npm run test:agent:live
 npm run test:agent:understanding
@@ -119,6 +130,7 @@ server externally. Stop it before ordinary testing against your real backend.
 - Authenticated fixture HTTP booking flow and live Ollama call passed.
 - Mobile web: login, actual model reply, provider/slot selection, date correction,
   summary review, and fixture-only confirmation exercised in the browser.
-- Full mobile lint currently reports pre-existing errors in unrelated screens;
-  the modified chat/API files lint clean. Expo-compatible ESLint setup was added.
+- Full mobile lint passes with zero errors; existing non-blocking warnings remain.
+- Security HTTP fixtures exercise real JWT login, cross-account access, role
+  escalation and forged identity fields. Mobile npm test covers token transport.
 - Physical Android/iOS and production database submission have not been tested.

@@ -4,13 +4,13 @@ import { PassportModule } from "@nestjs/passport";
 import { AuthService } from "./auth.service";
 import { AuthController } from "./auth.controller";
 import { JwtStrategy } from "./jwt.strategy";
+import { jwtSecret } from './jwt-secret';
 
 @Module({
   imports: [
     PassportModule,
-    JwtModule.register({
-      secret: process.env.JWT_SECRET || "ustadji-super-secret-jwt-key-2026",
-      signOptions: { expiresIn: "7d" },
+    JwtModule.registerAsync({
+      useFactory: () => ({secret:jwtSecret(),signOptions:{expiresIn:'7d'}}),
     }),
   ],
   providers: [AuthService, JwtStrategy],

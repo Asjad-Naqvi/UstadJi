@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from "class-validator";
+import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength, IsIn } from "class-validator";
 
 export class SignUpDto {
   @IsEmail()
@@ -18,7 +18,8 @@ export class SignUpDto {
 
   @IsOptional()
   @IsString()
-  role?: "CUSTOMER" | "PROVIDER" | "ADMIN";
+  @IsIn(['CUSTOMER','PROVIDER'])
+  role?: "CUSTOMER" | "PROVIDER";
 
   @IsOptional()
   @IsString()

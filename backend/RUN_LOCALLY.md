@@ -15,6 +15,7 @@ Full offline booking requires local PostgreSQL with customer/provider data.
 - Install Node.js/npm, Ollama, and compatible Expo Go on the Android phone.
 - The existing node_modules folders and Qwen model are already installed here.
   On another machine, run npm ci in backend and ustadji-mobile while online.
+  After backend dependency updates, run npm run prisma:generate before starting it.
 - Run `ollama list`; ensure `qwen3.5:2b-q4_K_M` is listed. If missing, download
   it once with `ollama pull qwen3.5:2b-q4_K_M`.
 - For completely offline use, install/configure PostgreSQL and populate a local
@@ -44,6 +45,9 @@ Opening a plain model chat does not use the project's booking agent.
 
 Edit D:\FYP\backend\.env. Keep existing database/auth settings and add/update:
 
+JWT_SECRET must be a private signing key. Missing values and the old public
+example key are rejected at startup. After changing this key, log in again.
+
 ```dotenv
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=qwen3.5:2b-q4_K_M
@@ -70,6 +74,8 @@ npm run start:dev
 
 Keep this terminal open. Wait for "Nest application successfully started" and
 port 4000. If PostgreSQL cannot connect, check DATABASE_URL and database reachability.
+Startup retries transient database connection failures up to three times, then
+fails rather than reporting an unavailable database as healthy.
 An in-memory slot-lock fallback warning is expected when Redis is unavailable.
 
 ## 4. Get the current PC Wi-Fi IP
@@ -189,6 +195,10 @@ npm run test:agent:understanding:live
 The first two use mocked model/booking data; the last needs local Ollama. These
 are verification scripts, not the phone's normal backend. They do not create
 real bookings.
+
+Run `npm test` in backend for the full security and booking regression suite;
+run `npm test` in ustadji-mobile for authenticated API-client checks. CI runs these
+checks, and production migrations/deployment depend on the validation job.
 
 References: https://docs.expo.dev/more/expo-cli/#offline and
 https://docs.ollama.com/cli
