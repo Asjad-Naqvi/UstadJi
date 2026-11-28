@@ -4,6 +4,7 @@
   "description": "UstadJi Core NestJS Backend with Module 5 Booking & Scheduling",
   "author": "UstadJi Team",
   "private": true,
+  "engines": { "node": "22.x" },
   "license": "UNLICENSED",
   "scripts": {
     "test": "npm run test:security && npm run test:agent:understanding && npm run test:agent",

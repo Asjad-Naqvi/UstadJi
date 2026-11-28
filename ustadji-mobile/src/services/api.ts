@@ -10,16 +10,16 @@ function getHostIp(): string {
       return match[1];
     }
   }
-  return "192.168.1.7";
+  return "localhost";
 }
 
 export const API_HOST_IP = getHostIp();
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL ||
-  (
+  process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") ||
+  (typeof __DEV__ !== "undefined" && __DEV__ ? (
   Platform.OS === "web"
     ? "http://localhost:4000"
-    : `http://${API_HOST_IP}:4000`);
+    : `http://${API_HOST_IP}:4000`) : "");
 
 let accessToken: string | null = null;
 export function clearAgentAuth() { accessToken = null; }
