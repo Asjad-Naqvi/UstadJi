@@ -102,6 +102,33 @@ export const api = {
     return res.json();
   },
 
+  async updateProviderPreferences(
+    id: string,
+    data: {
+      bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
+      bufferMinutes?: number;
+      workingHours?: {
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        isWorkingDay: boolean;
+      }[];
+    }
+  ) {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (agentToken) headers.Authorization = `Bearer ${agentToken}`;
+    const res = await fetch(`${API_BASE_URL}/providers/${id}/preferences`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.message || "Failed to update preferences");
+    }
+    return res.json();
+  },
+
   // Module 5: Booking & Scheduling
   async getAvailability(providerId: string, date: string) {
     const res = await fetch(

@@ -16,6 +16,8 @@ import { HzSplashScreen } from "./src/screens/HzSplashScreen";
 import { HzWelcomeScreen } from "./src/screens/HzWelcomeScreen";
 import { HzCustomerOnboardingScreen } from "./src/screens/HzCustomerOnboardingScreen";
 import { HzProviderOnboardingScreen } from "./src/screens/HzProviderOnboardingScreen";
+import { HzTimePreferenceScreen } from "./src/screens/HzTimePreferenceScreen";
+import { HzMatchingPreferenceScreen } from "./src/screens/HzMatchingPreferenceScreen";
 import { HzLoginScreen } from "./src/screens/HzLoginScreen";
 import { HzRoleSelectionScreen } from "./src/screens/HzRoleSelectionScreen";
 import { HzHomeScreen } from "./src/screens/HzHomeScreen";
@@ -123,7 +125,11 @@ export default function App() {
         return (
           <HzCustomerOnboardingScreen
             onBack={() => setCurrentScreen("role-select")}
-            onSuccess={handleLoginSuccess}
+            onSuccess={(role, user) => {
+              setUserRole(role);
+              setCurrentUser(user);
+              setCurrentScreen("time-preference");
+            }}
           />
         );
 
@@ -131,7 +137,42 @@ export default function App() {
         return (
           <HzProviderOnboardingScreen
             onBack={() => setCurrentScreen("role-select")}
-            onSuccess={handleLoginSuccess}
+            onSuccess={(role, user) => {
+              setUserRole(role);
+              setCurrentUser(user);
+              setCurrentScreen("time-preference");
+            }}
+          />
+        );
+
+      case "time-preference":
+        return (
+          <HzTimePreferenceScreen
+            role={userRole === "provider" ? "provider" : "consumer"}
+            user={currentUser}
+            onBack={() =>
+              setCurrentScreen(
+                userRole === "provider" ? "provider-onboarding" : "customer-onboarding"
+              )
+            }
+            onContinue={(timePrefs) => {
+              setCurrentUser((prev: any) => (prev ? { ...prev, ...timePrefs } : prev));
+              setCurrentScreen("matching-preference");
+            }}
+          />
+        );
+
+      case "matching-preference":
+        return (
+          <HzMatchingPreferenceScreen
+            role={userRole === "provider" ? "provider" : "consumer"}
+            onBack={() => setCurrentScreen("time-preference")}
+            onContinue={(matchingPreferences) => {
+              const updatedUser = currentUser
+                ? { ...currentUser, matchingPreferences }
+                : currentUser;
+              handleLoginSuccess(userRole, updatedUser);
+            }}
           />
         );
 
