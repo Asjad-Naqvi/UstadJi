@@ -29,16 +29,17 @@ import { HzCard, HzButton } from "../components/HzPrimitives";
 interface HomeScreenProps {
   user?: any;
   onNavigate: (screen: string) => void;
+  onSelectTrade?: (trade: string | null) => void;
   onBack?: () => void;
 }
 
 const CATEGORIES = [
-  { id: "plumbing", name: "Plumbing", icon: Wrench, count: "42 Ustads" },
-  { id: "electrician", name: "Electrician", icon: Zap, count: "58 Ustads" },
-  { id: "ac", name: "AC Repair", icon: Wind, count: "31 Ustads" },
-  { id: "cleaning", name: "Cleaning", icon: Sparkles, count: "29 Ustads" },
-  { id: "carpenter", name: "Carpentry", icon: Hammer, count: "19 Ustads" },
-  { id: "appliances", name: "Appliance", icon: Tv, count: "25 Ustads" },
+  { id: "plumbing", name: "Plumbing", trade: "Plumber", icon: Wrench, count: "42 Ustads" },
+  { id: "electrician", name: "Electrician", trade: "Electrician", icon: Zap, count: "58 Ustads" },
+  { id: "ac", name: "AC Repair", trade: "HVAC", icon: Wind, count: "31 Ustads" },
+  { id: "cleaning", name: "Cleaning", trade: "Cleaner", icon: Sparkles, count: "29 Ustads" },
+  { id: "carpenter", name: "Carpentry", trade: "Carpenter", icon: Hammer, count: "19 Ustads" },
+  { id: "appliances", name: "Appliance", trade: "Appliance", icon: Tv, count: "25 Ustads" },
 ];
 
 const FEATURED_USTADS = [
@@ -66,7 +67,7 @@ const FEATURED_USTADS = [
   },
 ];
 
-export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onBack }) => {
+export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSelectTrade, onBack }) => {
   const firstName = user?.fullName ? user.fullName.split(" ")[0] : "Zain";
   const sector = user?.customerProfile?.sector || user?.sector || "F-7/2";
   const city = user?.customerProfile?.city || user?.city || "Islamabad";
@@ -130,7 +131,10 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onBa
       {/* SEARCH BAR */}
       <TouchableOpacity
         style={styles.searchBar}
-        onPress={() => onNavigate("explore")}
+        onPress={() => {
+          onSelectTrade?.(null);
+          onNavigate("explore");
+        }}
         activeOpacity={0.8}
       >
         <Search size={20} color={COLORS.textMuted} />
@@ -140,7 +144,12 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onBa
       {/* CATEGORIES */}
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Service Categories</Text>
-        <TouchableOpacity onPress={() => onNavigate("explore")}>
+        <TouchableOpacity
+          onPress={() => {
+            onSelectTrade?.(null);
+            onNavigate("explore");
+          }}
+        >
           <Text style={styles.seeAll}>See All</Text>
         </TouchableOpacity>
       </View>
@@ -152,7 +161,10 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onBa
             <TouchableOpacity
               key={cat.id}
               style={styles.categoryCard}
-              onPress={() => onNavigate("explore")}
+              onPress={() => {
+                onSelectTrade?.(cat.trade);
+                onNavigate("explore");
+              }}
               activeOpacity={0.8}
             >
               <View style={styles.iconCircle}>
@@ -168,7 +180,12 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onBa
       {/* FEATURED USTADS */}
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Top Verified Ustads</Text>
-        <TouchableOpacity onPress={() => onNavigate("explore")}>
+        <TouchableOpacity
+          onPress={() => {
+            onSelectTrade?.(null);
+            onNavigate("explore");
+          }}
+        >
           <Text style={styles.seeAll}>View All</Text>
         </TouchableOpacity>
       </View>

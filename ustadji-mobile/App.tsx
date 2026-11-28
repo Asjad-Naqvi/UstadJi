@@ -12,6 +12,12 @@ import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { COLORS } from "./src/theme/theme";
 import { HzBottomNav } from "./src/components/HzBottomNav";
+import { HzSplashScreen } from "./src/screens/HzSplashScreen";
+import { HzWelcomeScreen } from "./src/screens/HzWelcomeScreen";
+import { HzCustomerOnboardingScreen } from "./src/screens/HzCustomerOnboardingScreen";
+import { HzProviderOnboardingScreen } from "./src/screens/HzProviderOnboardingScreen";
+import { HzTimePreferenceScreen } from "./src/screens/HzTimePreferenceScreen";
+import { HzMatchingPreferenceScreen } from "./src/screens/HzMatchingPreferenceScreen";
 import { HzLoginScreen } from "./src/screens/HzLoginScreen";
 import { HzRoleSelectionScreen } from "./src/screens/HzRoleSelectionScreen";
 import { HzHomeScreen } from "./src/screens/HzHomeScreen";
@@ -36,8 +42,7 @@ import { HzCard, HzButton } from "./src/components/HzPrimitives";
 import { LogOut, Heart, User, Shield } from "lucide-react-native";
 
 export default function App() {
-  // App opens directly to the Login page as requested
-  const [currentScreen, setCurrentScreen] = useState<string>("login");
+  const [currentScreen, setCurrentScreen] = useState<string>("splash");
   const [userRole, setUserRole] = useState<"consumer" | "provider" | "admin">("consumer");
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>("explore");
@@ -47,6 +52,7 @@ export default function App() {
   const [bookingDate, setBookingDate] = useState("Tomorrow");
   const [bookingTime, setBookingTime] = useState("10:00 AM - 11:00 AM");
   const [currentBooking, setCurrentBooking] = useState<any>(null);
+  const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
 
   const handleLoginSuccess = (role: "consumer" | "provider" | "admin", user?: any) => {
     setUserRole(role);
@@ -70,6 +76,28 @@ export default function App() {
 
   const renderScreen = () => {
     switch (currentScreen) {
+      case "splash":
+        return (
+          <HzSplashScreen
+            onFinish={() => {
+              if (currentUser) {
+                setCurrentScreen(userRole === "admin" ? "admin" : "main");
+              } else {
+                setCurrentScreen("welcome");
+              }
+            }}
+          />
+        );
+
+      case "welcome":
+        return (
+          <HzWelcomeScreen
+            onGetStarted={() => setCurrentScreen("role-select")}
+            onLogin={() => setCurrentScreen("login")}
+            onSkip={() => setCurrentScreen("login")}
+          />
+        );
+
       case "login":
         return (
           <HzLoginScreen
@@ -84,9 +112,68 @@ export default function App() {
           <HzRoleSelectionScreen
             onSelect={(role) => {
               setUserRole(role);
-              handleLoginSuccess(role);
+              if (role === "consumer") {
+                setCurrentScreen("customer-onboarding");
+              } else {
+                setCurrentScreen("provider-onboarding");
+              }
             }}
-            onBack={() => setCurrentScreen("login")}
+            onBack={() => setCurrentScreen("welcome")}
+          />
+        );
+
+      case "customer-onboarding":
+        return (
+          <HzCustomerOnboardingScreen
+            onBack={() => setCurrentScreen("role-select")}
+            onSuccess={(role, user) => {
+              setUserRole(role);
+              setCurrentUser(user);
+              setCurrentScreen("time-preference");
+            }}
+          />
+        );
+
+      case "provider-onboarding":
+        return (
+          <HzProviderOnboardingScreen
+            onBack={() => setCurrentScreen("role-select")}
+            onSuccess={(role, user) => {
+              setUserRole(role);
+              setCurrentUser(user);
+              setCurrentScreen("time-preference");
+            }}
+          />
+        );
+
+      case "time-preference":
+        return (
+          <HzTimePreferenceScreen
+            role={userRole === "provider" ? "provider" : "consumer"}
+            user={currentUser}
+            onBack={() =>
+              setCurrentScreen(
+                userRole === "provider" ? "provider-onboarding" : "customer-onboarding"
+              )
+            }
+            onContinue={(timePrefs) => {
+              setCurrentUser((prev: any) => (prev ? { ...prev, ...timePrefs } : prev));
+              setCurrentScreen("matching-preference");
+            }}
+          />
+        );
+
+      case "matching-preference":
+        return (
+          <HzMatchingPreferenceScreen
+            role={userRole === "provider" ? "provider" : "consumer"}
+            onBack={() => setCurrentScreen("time-preference")}
+            onContinue={(matchingPreferences) => {
+              const updatedUser = currentUser
+                ? { ...currentUser, matchingPreferences }
+                : currentUser;
+              handleLoginSuccess(userRole, updatedUser);
+            }}
           />
         );
 
@@ -108,6 +195,7 @@ export default function App() {
       case "chat":
         return (
           <HzAiBookingChatScreen
+            user={currentUser}
             onNavigate={() => { setActiveTab("explore"); setCurrentScreen("main"); }}
           />
         );
@@ -144,6 +232,8 @@ export default function App() {
       case "issue-summary":
         return (
           <HzIssueSummaryScreen
+            selectedTrade={selectedTrade}
+            onSelectTrade={setSelectedTrade}
             onNavigate={(s) => {
               if (s === "issue_capture") setCurrentScreen("issue-capture");
               else setCurrentScreen("provider-results");
@@ -154,6 +244,8 @@ export default function App() {
       case "provider-results":
         return (
           <HzProviderResultsScreen
+            currentUser={currentUser}
+            selectedTrade={selectedTrade}
             onBack={() => setCurrentScreen("main")}
             onViewProfile={(p) => {
               setSelectedProvider(p);
@@ -262,6 +354,7 @@ export default function App() {
                 {activeTab === "explore" && (
                   <HzHomeScreen
                     user={currentUser}
+                    onSelectTrade={setSelectedTrade}
                     onBack={() => setCurrentScreen("login")}
                     onNavigate={(screen) => {
                       if (screen === "ai_chat") setCurrentScreen("chat");
@@ -274,12 +367,14 @@ export default function App() {
                 )}
                 {activeTab === "chat" && (
                   <HzAiBookingChatScreen
+                    user={currentUser}
                     onNavigate={() => setActiveTab("explore")}
                   />
                 )}
                 {activeTab === "bookings" && (
                   <HzBookingScheduleScreen
                     currentUser={currentUser}
+                    selectedTrade={selectedTrade}
                     onNavigate={(screen) => {
                       if (screen === "home" || screen === "explore") setActiveTab("explore");
                       else if (screen === "bookings") setActiveTab("bookings");

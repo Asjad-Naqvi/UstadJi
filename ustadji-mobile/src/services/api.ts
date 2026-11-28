@@ -61,8 +61,14 @@ export const api = {
     password: string;
     role?: string;
     phone?: string;
+    city?: string;
     sector?: string;
+    address?: string;
     trade?: string;
+    hourlyRate?: number;
+    experienceYears?: number;
+    sectorsCovered?: string;
+    bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
   }) {
     clearAgentAuth();
     const res = await fetch(`${API_BASE_URL}/auth/signup`, {
@@ -72,19 +78,53 @@ export const api = {
     });
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.message || "Signup failed");
+      const msg = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+      throw new Error(msg || "Signup failed");
     }
+<<<<<<< HEAD
     const account = await res.json();
     accessToken = account.accessToken;
     return account;
+=======
+    const result = await res.json();
+    if (result.accessToken) {
+      agentToken = result.accessToken;
+    }
+    return result;
+>>>>>>> ayesha/workspace
   },
 
   // Providers
-  async getProviders(trade?: string, sector?: string) {
+  async getProviders(
+    tradeOrParams?:
+      | string
+      | {
+          trade?: string;
+          sector?: string;
+          date?: string;
+          startTime?: string;
+          endTime?: string;
+          preferredTime?: "morning" | "afternoon" | "evening";
+          prefs?: string[];
+        },
+    sector?: string
+  ) {
     let url = `${API_BASE_URL}/providers`;
     const params = new URLSearchParams();
-    if (trade) params.append("trade", trade);
-    if (sector) params.append("sector", sector);
+    if (typeof tradeOrParams === "object" && tradeOrParams !== null) {
+      if (tradeOrParams.trade) params.append("trade", tradeOrParams.trade);
+      if (tradeOrParams.sector) params.append("sector", tradeOrParams.sector);
+      if (tradeOrParams.date) params.append("date", tradeOrParams.date);
+      if (tradeOrParams.startTime) params.append("startTime", tradeOrParams.startTime);
+      if (tradeOrParams.endTime) params.append("endTime", tradeOrParams.endTime);
+      if (tradeOrParams.preferredTime) params.append("preferredTime", tradeOrParams.preferredTime);
+      if (tradeOrParams.prefs && tradeOrParams.prefs.length > 0) {
+        params.append("prefs", tradeOrParams.prefs.join(","));
+      }
+    } else {
+      if (tradeOrParams) params.append("trade", tradeOrParams);
+      if (sector) params.append("sector", sector);
+    }
     if (params.toString()) url += `?${params.toString()}`;
 
     const res = await fetch(url);
@@ -95,6 +135,33 @@ export const api = {
   async getProvider(id: string) {
     const res = await fetch(`${API_BASE_URL}/providers/${id}`);
     if (!res.ok) throw new Error("Failed to fetch provider details");
+    return res.json();
+  },
+
+  async updateProviderPreferences(
+    id: string,
+    data: {
+      bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
+      bufferMinutes?: number;
+      workingHours?: {
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        isWorkingDay: boolean;
+      }[];
+    }
+  ) {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (agentToken) headers.Authorization = `Bearer ${agentToken}`;
+    const res = await fetch(`${API_BASE_URL}/providers/${id}/preferences`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.message || "Failed to update preferences");
+    }
     return res.json();
   },
 
