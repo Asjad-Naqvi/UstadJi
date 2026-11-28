@@ -12,7 +12,7 @@ Full offline booking requires local PostgreSQL with customer/provider data.
 
 ## One-time preparation while online
 
-- Install Node.js/npm, Ollama, and compatible Expo Go on the Android phone.
+- Install Node.js 22.13 or newer within the supported Node 22 release line, npm, Ollama, and compatible Expo Go on the Android phone.
 - The existing node_modules folders and Qwen model are already installed here.
   On another machine, run npm ci in backend and ustadji-mobile while online.
   After backend dependency updates, run npm run prisma:generate before starting it.
