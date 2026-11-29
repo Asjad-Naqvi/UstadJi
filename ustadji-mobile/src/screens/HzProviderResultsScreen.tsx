@@ -66,58 +66,65 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
 
   React.useEffect(() => {
-    loadProviders();
-  }, [activeFilter, selectedTrade, currentUser]);
+    let cancelled = false;
 
-  const loadProviders = async () => {
-    try {
-      setLoading(true);
-      const preferredTime = currentUser?.preferredTime;
-      const userPrefs: string[] = Array.isArray(currentUser?.matchingPreferences)
-        ? currentUser.matchingPreferences
-        : [];
+    void (async () => {
+      try {
+        const preferredTime = currentUser?.preferredTime;
+        const userPrefs: string[] = Array.isArray(currentUser?.matchingPreferences)
+          ? currentUser.matchingPreferences
+          : [];
 
-      const prefs =
-        activeFilter === "Top Rated"
-          ? Array.from(new Set(["best-rated", ...userPrefs])).slice(0, 2)
-          : userPrefs;
+        const prefs =
+          activeFilter === "Top Rated"
+            ? Array.from(new Set(["best-rated", ...userPrefs])).slice(0, 2)
+            : userPrefs;
 
-      const data = await api.getProviders({
-        trade: selectedTrade || undefined,
-        sector: userSector,
-        preferredTime,
-        prefs,
-      });
+        const data = await api.getProviders({
+          trade: selectedTrade || undefined,
+          sector: userSector,
+          preferredTime,
+          prefs,
+        });
 
-      if (Array.isArray(data) && data.length > 0) {
-        setSectorFallback(Boolean(data[0]?.matching?.sectorFallback));
-        const formatted = data.map((p) => ({
-          id: p.id,
-          name: p.fullName,
-          trade: p.providerProfile?.trade || "Service Professional",
-          rating: p.providerProfile?.rating || 4.9,
-          bayesianRating: p.matching?.breakdown?.rating ?? 0,
-          reviews: p.providerProfile?.reviewCount || 0,
-          rate: p.providerProfile?.hourlyRate || 800,
-          sector: p.providerProfile?.sectorsCovered || "Islamabad",
-          experience: `${p.providerProfile?.experienceYears || 8} yrs exp`,
-          preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
-          matchPercent: p.matching?.matchPercent,
-          matchScore: p.matching?.matchScore ?? 0,
-          avatar: DEFAULT_AVATARS[p.email] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
-          verified: p.providerProfile?.isVerified === true,
-        }));
-        setProviders(formatted);
-      } else {
-        setProviders([]);
-        setSectorFallback(false);
+        if (cancelled) return;
+
+        if (Array.isArray(data) && data.length > 0) {
+          setSectorFallback(Boolean(data[0]?.matching?.sectorFallback));
+          const formatted = data.map((p) => ({
+            id: p.id,
+            name: p.fullName,
+            trade: p.providerProfile?.trade || "Service Professional",
+            rating: p.providerProfile?.rating || 4.9,
+            bayesianRating: p.matching?.breakdown?.rating ?? 0,
+            reviews: p.providerProfile?.reviewCount || 0,
+            rate: p.providerProfile?.hourlyRate || 800,
+            sector: p.providerProfile?.sectorsCovered || "Islamabad",
+            experience: `${p.providerProfile?.experienceYears || 8} yrs exp`,
+            preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
+            matchPercent: p.matching?.matchPercent,
+            matchScore: p.matching?.matchScore ?? 0,
+            avatar: DEFAULT_AVATARS[p.email] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
+            verified: p.providerProfile?.isVerified === true,
+          }));
+          setProviders(formatted);
+        } else {
+          setProviders([]);
+          setSectorFallback(false);
+        }
+      } catch (e) {
+        console.warn("Could not load live providers from API:", e);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
-    } catch (e) {
-      console.warn("Could not load live providers from API:", e);
-    } finally {
-      setLoading(false);
-    }
-  };
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFilter, selectedTrade, currentUser, userSector]);
 
   const displayedProviders = useMemo(() => {
     const list = [...providers];
@@ -230,7 +237,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
               No matching providers found
             </Text>
             <Text style={{ fontSize: 12, color: "#9B9B9B", textAlign: "center" }}>
-              Try switching back to "All Matching" to view all available {tradeLabel || "service"} providers.
+              Try switching back to &quot;All Matching&quot; to view all available {tradeLabel || "service"} providers.
             </Text>
           </HzCard>
         )}

@@ -1,4 +1,4 @@
-name: 🚀 Deploy to Production
+name: Deploy to Production
 
 on:
   push:
@@ -47,25 +47,25 @@ jobs:
   # ─────────────────────────────────────────────────────────
   migrate-db:
     needs: validate
-    name: 🗄️ Prisma Migrate (Production)
+    name: Prisma Migrate (Production)
     runs-on: ubuntu-latest
 
     steps:
-      - name: 📥 Checkout repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: 🟢 Set up Node.js ${{ env.NODE_VERSION }}
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "npm"
           cache-dependency-path: backend/package-lock.json
 
-      - name: 📦 Install dependencies
+      - name: Install dependencies
         working-directory: ./backend
         run: npm ci
 
-      - name: 🗄️ Run Prisma migrations
+      - name: Run Prisma migrations
         working-directory: ./backend
         run: npm run prisma:deploy
         env:
@@ -75,7 +75,7 @@ jobs:
   # JOB 2: Backend — Build & Deploy to Render
   # ─────────────────────────────────────────────────────────
   deploy-backend:
-    name: 🖥️ Deploy Backend → Render
+    name: Deploy Backend to Render
     runs-on: ubuntu-latest
     needs: migrate-db
 
@@ -88,34 +88,34 @@ jobs:
       PORT: "4000"
 
     steps:
-      - name: 📥 Checkout repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: 🟢 Set up Node.js ${{ env.NODE_VERSION }}
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "npm"
           cache-dependency-path: backend/package-lock.json
 
-      - name: 📦 Install dependencies
+      - name: Install dependencies
         working-directory: ./backend
         # The build needs Nest CLI and TypeScript even with NODE_ENV=production.
         run: npm ci --include=dev
 
-      - name: 🗄️ Generate Prisma Client
+      - name: Generate Prisma Client
         working-directory: ./backend
         run: npx prisma generate
 
-      - name: 🔍 TypeScript type check
+      - name: TypeScript type check
         working-directory: ./backend
         run: npx tsc --noEmit
 
-      - name: 🏗️ Compile NestJS
+      - name: Compile NestJS
         working-directory: ./backend
         run: npm run build
 
-      - name: 🚀 Trigger Render Deploy Hook
+      - name: Trigger Render Deploy Hook
         # Set RENDER_DEPLOY_HOOK_URL in GitHub Secrets
         # Get it from: Render Dashboard → Service → Settings → Deploy Hook
         run: |
@@ -130,12 +130,12 @@ jobs:
   # JOB 3: Health Check (after backend deploy)
   # ─────────────────────────────────────────────────────────
   health-check:
-    name: ✅ Backend Health Check
+    name: Backend Health Check
     runs-on: ubuntu-latest
     needs: deploy-backend
 
     steps:
-      - name: 🩺 Poll /health endpoint until HTTP 200
+      - name: Poll /health endpoint until HTTP 200
         run: |
           PROD_URL="${{ secrets.BACKEND_PROD_URL }}"
           if [ -z "$PROD_URL" ]; then
@@ -171,35 +171,35 @@ jobs:
   # JOB 4: EAS Production Submit (Google Play)
   # ─────────────────────────────────────────────────────────
   deploy-mobile:
-    name: 📱 EAS Production Build & Submit
+    name: EAS Production Build & Submit
     runs-on: ubuntu-latest
     needs: health-check     # only ship mobile if backend is confirmed healthy
 
     steps:
-      - name: 📥 Checkout repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: 🟢 Set up Node.js ${{ env.NODE_VERSION }}
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "npm"
           cache-dependency-path: ustadji-mobile/package-lock.json
 
-      - name: 📦 Install dependencies
+      - name: Install dependencies
         working-directory: ./ustadji-mobile
         run: npm ci
 
-      - name: 🔧 Install EAS CLI
+      - name: Install EAS CLI
         run: npm install -g eas-cli
 
-      - name: 🏗️ EAS Build (Production Android)
+      - name: EAS Build (Production Android)
         working-directory: ./ustadji-mobile
         run: eas build --platform android --profile production --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
-      - name: 📤 EAS Submit to Google Play
+      - name: EAS Submit to Google Play
         working-directory: ./ustadji-mobile
         run: eas submit --platform android --latest --non-interactive
         env:

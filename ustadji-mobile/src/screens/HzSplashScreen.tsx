@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -19,11 +19,11 @@ interface HzSplashScreenProps {
 }
 
 export const HzSplashScreen: React.FC<HzSplashScreenProps> = ({ onFinish }) => {
-  const progressWidth = useRef(new Animated.Value(0)).current;
-  const wrenchOpacity = useRef(new Animated.Value(0)).current;
-  const screwdriverOpacity = useRef(new Animated.Value(0)).current;
-  const hammerOpacity = useRef(new Animated.Value(0)).current;
-  const nutOpacity = useRef(new Animated.Value(0)).current;
+  const [progressWidth] = useState(() => new Animated.Value(0));
+  const [wrenchOpacity] = useState(() => new Animated.Value(0));
+  const [screwdriverOpacity] = useState(() => new Animated.Value(0));
+  const [hammerOpacity] = useState(() => new Animated.Value(0));
+  const [nutOpacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     // Animate floating tool icons

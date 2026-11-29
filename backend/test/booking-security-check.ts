@@ -93,7 +93,7 @@ async function main(){
     assert.equal((await request('PATCH','/providers/p2/preferences','p',{})).status,403);
     assert.equal((await request('PATCH','/providers/p/preferences','p',{})).status,200);
     assert.equal((await request('PATCH','/providers/p/preferences','a',{})).status,200);
-    const signup={email:'fixture@example.test',password:'fixture-only-password',fullName:'Fixture User'};
+    const signup={email:'fixture@example.test',phone:'03001234567',password:'fixture-only-password',fullName:'Fixture User'};
     assert.equal((await request('POST','/auth/signup',undefined,{...signup,role:'ADMIN'})).status,400);assert.equal(signups,0);
     assert.equal((await request('POST','/auth/signup',undefined,{...signup,role:'CUSTOMER'})).status,201);
     const auth=new AuthService({} as any,{} as any);await assert.rejects(()=>auth.signup({...signup,role:'ADMIN'} as any),/Public signup/);
@@ -104,10 +104,11 @@ async function main(){
     await assert.rejects(()=>scheduler.rescheduleBooking('b1',{newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'23:00'}),/not available/);assert.equal(acquired,0);
     const configured=process.env.JWT_SECRET;delete process.env.JWT_SECRET;assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET='ustadji-super-secret-jwt-key-2026';assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET=configured;
     let connections=0;
-    await PrismaService.prototype.onModuleInit.call({$connect:async()=>{if(++connections===1)throw new Error('Fixture cold connection');}});
+    const mockLogger={log:()=>{},warn:()=>{},error:()=>{}};
+    await PrismaService.prototype.onModuleInit.call({logger:mockLogger,$connect:async()=>{if(++connections===1)throw new Error('Fixture cold connection');}});
     assert.equal(connections,2);
     connections=0;
-    await assert.rejects(()=>PrismaService.prototype.onModuleInit.call({$connect:async()=>{connections++;throw new Error('Fixture persistent failure');}}),/persistent failure/);
+    await assert.rejects(()=>PrismaService.prototype.onModuleInit.call({logger:mockLogger,$connect:async()=>{connections++;throw new Error('Fixture persistent failure');}}),/persistent failure/);
     assert.equal(connections,3);
     console.log('PASS: JWT authentication, expired/invalid tokens, owner-scoped lists/details, spoofed identities, role-limited mutations, server audit identities, provider preferences, signup privilege escalation and private signing configuration. No real database writes.');
   }finally{await app.close();}
