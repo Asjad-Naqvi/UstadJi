@@ -66,33 +66,6 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
 
   React.useEffect(() => {
-<<<<<<< HEAD
-    let active = true;
-    api.getProviders().then((data) => {
-      if (!active) return;
-      setProviders(Array.isArray(data) ? data.map((p) => ({
-        id: p.id,
-        name: p.fullName,
-        trade: p.providerProfile?.trade || "Service Professional",
-        rating: p.providerProfile?.rating || 4.9,
-        reviews: p.providerProfile?.reviewCount || 98,
-        rate: p.providerProfile?.hourlyRate || 800,
-        sector: p.providerProfile?.sectorsCovered || "Islamabad",
-        experience: `${p.providerProfile?.experienceYears || 8} yrs exp`,
-        preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
-        avatar: DEFAULT_AVATARS[p.email] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
-        verified: p.providerProfile?.isVerified === true,
-      })) : []);
-    }).catch((error) => {
-      console.warn("Could not load live providers from API:", error);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const filters = ["All", "Top Rated", "Plumber", "AC Service", "Electrician"];
-=======
     loadProviders();
   }, [activeFilter, selectedTrade, currentUser]);
 
@@ -132,7 +105,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           matchPercent: p.matching?.matchPercent,
           matchScore: p.matching?.matchScore ?? 0,
           avatar: DEFAULT_AVATARS[p.email] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
-          verified: true,
+          verified: p.providerProfile?.isVerified === true,
         }));
         setProviders(formatted);
       } else {
@@ -161,7 +134,6 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const filters: RefinementFilter[] = ["All Matching", "Top Rated"];
   const activeSortLabel = SORT_OPTIONS.find((s) => s.id === sortBy)?.label || "Best Match";
   const tradeLabel = selectedTrade ? TRADE_LABELS[selectedTrade] || selectedTrade : null;
->>>>>>> ayesha/workspace
 
   return (
     <View style={styles.container}>

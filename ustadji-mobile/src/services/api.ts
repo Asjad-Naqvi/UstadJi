@@ -81,17 +81,11 @@ export const api = {
       const msg = Array.isArray(err.message) ? err.message.join(", ") : err.message;
       throw new Error(msg || "Signup failed");
     }
-<<<<<<< HEAD
-    const account = await res.json();
-    accessToken = account.accessToken;
-    return account;
-=======
     const result = await res.json();
     if (result.accessToken) {
-      agentToken = result.accessToken;
+      accessToken = result.accessToken;
     }
     return result;
->>>>>>> ayesha/workspace
   },
 
   // Providers
@@ -152,7 +146,7 @@ export const api = {
     }
   ) {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (agentToken) headers.Authorization = `Bearer ${agentToken}`;
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     const res = await fetch(`${API_BASE_URL}/providers/${id}/preferences`, {
       method: "PATCH",
       headers,

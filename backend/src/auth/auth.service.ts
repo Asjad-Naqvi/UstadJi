@@ -19,13 +19,12 @@ export class AuthService {
   ) {}
 
   async signup(dto: SignUpDto) {
-<<<<<<< HEAD
-    if(dto.role&&!['CUSTOMER','PROVIDER'].includes(dto.role))throw new ForbiddenException('Public signup supports customer and provider accounts only.');
-=======
+    if (dto.role && !["CUSTOMER", "PROVIDER"].includes(dto.role)) {
+      throw new ForbiddenException("Public signup supports customer and provider accounts only.");
+    }
+
     const normalizedEmail = dto.email.trim().toLowerCase();
     const normalizedPhone = dto.phone?.trim();
-
->>>>>>> ayesha/workspace
     const existing = await this.prisma.user.findFirst({
       where: {
         OR: [

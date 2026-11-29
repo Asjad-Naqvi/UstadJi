@@ -134,16 +134,10 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     try {
       setLoading(true);
       const res = await api.login(email, password);
-<<<<<<< HEAD
-      const role = res.user.role === 'ADMIN' ? 'admin' : res.user.role === 'PROVIDER' ? 'provider' : 'consumer';
+      const role = res.user?.role === "ADMIN" ? "admin" : res.user?.role === "PROVIDER" ? "provider" : "consumer";
       onLoginSuccess(role, res.user);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not log in. Check the backend connection.');
-=======
-      onLoginSuccess(selectedRole, res.user);
     } catch (err: any) {
       setErrorMsg(err?.message || "Invalid email or password. Please check your credentials and connection.");
->>>>>>> ayesha/workspace
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength, IsIn } from "class-validator";
-=======
 import {
   IsEmail,
   IsIn,
@@ -16,7 +13,6 @@ import {
   MinLength,
   ValidateIf,
 } from "class-validator";
->>>>>>> ayesha/workspace
 
 export class SignUpDto {
   @IsEmail({}, { message: "Please provide a valid email address" })
@@ -51,12 +47,7 @@ export class SignUpDto {
 
   @IsOptional()
   @IsString()
-<<<<<<< HEAD
-  @IsIn(['CUSTOMER','PROVIDER'])
-  role?: "CUSTOMER" | "PROVIDER";
-=======
   city?: string;
->>>>>>> ayesha/workspace
 
   @IsOptional()
   @IsString()
