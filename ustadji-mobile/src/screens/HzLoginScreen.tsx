@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import {
-  View,
+  Image, View,
   Text,
   ScrollView,
   TextInput,
@@ -147,10 +147,8 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Top Logo Badge — 32×32 Navy Circle */}
       <View style={styles.topBar}>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoText}>U</Text>
-        </View>
-        <Text style={styles.brandTitle}>Ustaad G</Text>
+        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="UstaadG" />
+        <Text style={styles.brandTitle}>UstaadG</Text>
       </View>
 
       {/* Heading */}
@@ -293,7 +291,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
       {/* Footer link */}
       <View style={styles.footerRow}>
-        <Text style={styles.footerText}>New to Ustaad G? </Text>
+        <Text style={styles.footerText}>New to UstaadG? </Text>
         <TouchableOpacity onPress={onRoleSelect}>
           <Text style={styles.footerLink}>Select Role & Register</Text>
         </TouchableOpacity>
@@ -319,19 +317,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 8,
   },
-  logoBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#161533",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoText: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
+  brandLogo: { width: 56, height: 42 },
   brandTitle: {
     fontSize: 18,
     fontWeight: "700",
