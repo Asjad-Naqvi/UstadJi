@@ -49,17 +49,71 @@ function round4(v: number): number {
   return Math.round(v * 10000) / 10000;
 }
 
+export function getCalendarDayOfWeek(date: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return NaN;
+  const [, year, month, day] = match;
+  return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDay();
+}
+
+function normalizeText(value: string): string {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function normalizeSector(value: string): string {
+  return value
+    .normalize("NFKC")
+    .toUpperCase()
+    .replace(/\s*\/\s*/g, "/")
+    .replace(/\s*-\s*/g, "-")
+    .trim();
+}
+
 @Injectable()
 export class ProvidersService {
   constructor(private readonly prisma: PrismaService) {}
 
   private matchesTrade(providerTrade: string, queryTrade: string): boolean {
-    const pLower = providerTrade.toLowerCase();
-    const qLower = queryTrade.trim().toLowerCase();
-    if (pLower.includes(qLower)) return true;
+    const pNormalized = normalizeText(providerTrade);
+    const qNormalized = normalizeText(queryTrade);
+    if (!qNormalized) return false;
+
+    const providerTokens = pNormalized.split(" ").filter(Boolean);
+    const queryTokens = qNormalized.split(" ").filter(Boolean);
+    if (queryTokens.length === 1 && qNormalized.length >= 3) {
+      if (providerTokens.some((token) => token === qNormalized || token.startsWith(qNormalized))) {
+        return true;
+      }
+    } else if (qNormalized.length >= 3 && pNormalized === qNormalized) {
+      return true;
+    }
 
     for (const terms of Object.values(TRADE_SYNONYMS)) {
-      if (terms.some((t) => qLower.includes(t)) && terms.some((t) => pLower.includes(t))) {
+      const queryMatches = terms.some((term) => {
+        const normalizedTerm = normalizeText(term);
+        if (normalizedTerm.length < 3) {
+          return qNormalized === normalizedTerm || queryTokens.includes(normalizedTerm);
+        }
+        if (qNormalized === normalizedTerm) return true;
+        if (normalizedTerm.includes(" ")) {
+          return ` ${qNormalized} `.includes(` ${normalizedTerm} `);
+        }
+        return qNormalized.length >= 3 && queryTokens.some((token) => token === normalizedTerm);
+      });
+      const providerMatches = terms.some((term) => {
+        const normalizedTerm = normalizeText(term);
+        if (normalizedTerm.length < 3) {
+          return providerTokens.includes(normalizedTerm);
+        }
+        return pNormalized === normalizedTerm ||
+          pNormalized.includes(normalizedTerm) ||
+          providerTokens.includes(normalizedTerm);
+      });
+      if (queryMatches && providerMatches) {
         return true;
       }
     }
@@ -76,14 +130,14 @@ export class ProvidersService {
 
     const tokens = sectorsCovered
       .split(",")
-      .map((s) => s.trim().toUpperCase())
+      .map(normalizeSector)
       .filter(Boolean);
 
-    const target = customerSector.trim().toUpperCase();
+    const target = normalizeSector(customerSector);
     const baseTarget = target.split("/")[0]; // e.g. "F-7/2" -> "F-7"
     const zoneTarget = baseTarget.split("-")[0]; // e.g. "F-7" -> "F"
 
-    if (tokens.some((t) => t === target || t.includes(target))) {
+    if (tokens.some((t) => t === target)) {
       return { matched: true, score: 1.0 };
     }
     if (tokens.some((t) => t.split("/")[0] === baseTarget)) {
@@ -180,8 +234,7 @@ export class ProvidersService {
 
       // Working-hours & booking overlap check when date is provided
       if (query.date) {
-        const targetDate = new Date(query.date);
-        const dayOfWeek = targetDate.getDay();
+        const dayOfWeek = getCalendarDayOfWeek(query.date);
         const wh = profile.workingHours.find((w) => w.dayOfWeek === dayOfWeek);
         if (!wh || !wh.isWorkingDay) return false;
 
@@ -192,7 +245,7 @@ export class ProvidersService {
           const whEnd = toMinutes(wh.endTime);
           if (reqStart < whStart || reqEnd > whEnd) return false;
 
-          const buffer = profile.bufferMinutes || 30;
+          const buffer = profile.bufferMinutes ?? 30;
           const dateKey = query.date;
           const hasConflict = bookings.some((b) => {
             if (!activeBookingStatuses.has(b.status)) return false;
