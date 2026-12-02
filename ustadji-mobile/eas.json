@@ -1,0 +1,37 @@
+{
+  "cli": {
+    "version": ">= 14.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "environment": "preview",
+      "env": {
+        "USTADJI_REQUIRE_HOSTED_API": "1",
+        "EXPO_PUBLIC_API_BASE_URL": "https://ustadji-production.up.railway.app"
+      },
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "environment": "production",
+      "env": {
+        "USTADJI_REQUIRE_HOSTED_API": "1",
+        "EXPO_PUBLIC_API_BASE_URL": "https://ustadji-production.up.railway.app"
+      },
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

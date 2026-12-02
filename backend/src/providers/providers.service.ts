@@ -1,0 +1,393 @@
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { PrismaService } from "../prisma/prisma.service";
+import { GetProvidersQueryDto } from "./dto/get-providers.dto";
+
+type WeightKey = "rating" | "proximity" | "reliability" | "price" | "availability";
+
+const BASE_WEIGHTS: Record<WeightKey, number> = {
+  rating: 0.30,
+  proximity: 0.25,
+  reliability: 0.20,
+  price: 0.15,
+  availability: 0.10,
+};
+
+const PREF_TO_WEIGHT: Record<string, WeightKey> = {
+  "best-rated": "rating",
+  "closest": "proximity",
+  "best-value": "price",
+  "available-soonest": "availability",
+  "most-jobs": "reliability",
+};
+
+const TRADE_SYNONYMS: Record<string, string[]> = {
+  plumber: ["plumber", "plumbing", "sanitary", "pipe"],
+  electrician: ["electrician", "electrical", "wiring"],
+  hvac: ["hvac", "ac", "air conditioning", "cooling"],
+  carpenter: ["carpenter", "carpentry", "wood"],
+  painter: ["painter", "painting", "paint"],
+  cleaner: ["cleaner", "cleaning"],
+  appliance: ["appliance", "appliances"],
+};
+
+const SHIFT_WINDOWS: Record<"morning" | "afternoon" | "evening", [number, number]> = {
+  morning: [7 * 60, 12 * 60],
+  afternoon: [12 * 60, 17 * 60],
+  evening: [17 * 60, 21 * 60],
+};
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function round4(v: number): number {
+  return Math.round(v * 10000) / 10000;
+}
+
+@Injectable()
+export class ProvidersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private matchesTrade(providerTrade: string, queryTrade: string): boolean {
+    const pLower = providerTrade.toLowerCase();
+    const qLower = queryTrade.trim().toLowerCase();
+    if (pLower.includes(qLower)) return true;
+
+    for (const terms of Object.values(TRADE_SYNONYMS)) {
+      if (terms.some((t) => qLower.includes(t)) && terms.some((t) => pLower.includes(t))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private getSectorProximity(sectorsCovered: string, customerSector?: string): {
+    matched: boolean;
+    score: number;
+  } {
+    if (!customerSector || !customerSector.trim()) {
+      return { matched: true, score: 0.5 };
+    }
+
+    const tokens = sectorsCovered
+      .split(",")
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+
+    const target = customerSector.trim().toUpperCase();
+    const baseTarget = target.split("/")[0]; // e.g. "F-7/2" -> "F-7"
+    const zoneTarget = baseTarget.split("-")[0]; // e.g. "F-7" -> "F"
+
+    if (tokens.some((t) => t === target || t.includes(target))) {
+      return { matched: true, score: 1.0 };
+    }
+    if (tokens.some((t) => t.split("/")[0] === baseTarget)) {
+      return { matched: true, score: 0.85 };
+    }
+    if (
+      tokens.some(
+        (t) =>
+          t === "ISLAMABAD" ||
+          (zoneTarget.length === 1 && t.startsWith(`${zoneTarget}-`))
+      )
+    ) {
+      return { matched: true, score: 0.55 };
+    }
+
+    return { matched: false, score: 0.2 };
+  }
+
+  private computeWeights(prefsRaw?: string): Record<WeightKey, number> {
+    const weights: Record<WeightKey, number> = { ...BASE_WEIGHTS };
+    if (prefsRaw) {
+      const uniquePrefs = Array.from(
+        new Set(
+          prefsRaw
+            .split(",")
+            .map((p) => p.trim().toLowerCase())
+            .filter((p) => p in PREF_TO_WEIGHT)
+        )
+      ).slice(0, 2);
+
+      for (const pref of uniquePrefs) {
+        const key = PREF_TO_WEIGHT[pref];
+        weights[key] += 0.20;
+      }
+    }
+
+    const total = Object.values(weights).reduce((acc, w) => acc + w, 0);
+    return {
+      rating: round4(weights.rating / total),
+      proximity: round4(weights.proximity / total),
+      reliability: round4(weights.reliability / total),
+      price: round4(weights.price / total),
+      availability: round4(weights.availability / total),
+    };
+  }
+
+  async findAll(queryOrTrade?: GetProvidersQueryDto | string, sector?: string) {
+    const query: GetProvidersQueryDto =
+      typeof queryOrTrade === "string" || typeof sector === "string"
+        ? {
+            trade: typeof queryOrTrade === "string" ? queryOrTrade : undefined,
+            sector,
+          }
+        : queryOrTrade || {};
+    const providers = await this.prisma.user.findMany({
+      where: { role: "PROVIDER" },
+      include: {
+        providerProfile: {
+          include: { workingHours: true },
+        },
+        providerBookings: {
+          select: {
+            status: true,
+            appointmentDate: true,
+            startTime: true,
+            endTime: true,
+          },
+        },
+      },
+    });
+
+    // Stage 1: Hard Filters (do not gate on isVerified)
+    const activeBookingStatuses = new Set(["PENDING_ACCEPTANCE", "SCHEDULED", "IN_PROGRESS"]);
+    const terminalStatuses = new Set(["COMPLETED", "CANCELLED", "REJECTED", "EXPIRED"]);
+
+    const preSectorCandidates = providers.filter((p) => {
+      const profile = p.providerProfile;
+      if (!profile) return false;
+
+      // Trade filter
+      if (query.trade && !this.matchesTrade(profile.trade, query.trade)) {
+        return false;
+      }
+
+      // Reliability floor for established providers (cold-start protection for < 5 terminal bookings)
+      const bookings = p.providerBookings || [];
+      const terminal = bookings.filter((b) => terminalStatuses.has(b.status));
+      if (terminal.length >= 5) {
+        const completed = terminal.filter((b) => b.status === "COMPLETED").length;
+        if (completed / terminal.length < 0.60) {
+          return false;
+        }
+      }
+
+      // Working-hours & booking overlap check when date is provided
+      if (query.date) {
+        const targetDate = new Date(query.date);
+        const dayOfWeek = targetDate.getDay();
+        const wh = profile.workingHours.find((w) => w.dayOfWeek === dayOfWeek);
+        if (!wh || !wh.isWorkingDay) return false;
+
+        if (query.startTime && query.endTime) {
+          const reqStart = toMinutes(query.startTime);
+          const reqEnd = toMinutes(query.endTime);
+          const whStart = toMinutes(wh.startTime);
+          const whEnd = toMinutes(wh.endTime);
+          if (reqStart < whStart || reqEnd > whEnd) return false;
+
+          const buffer = profile.bufferMinutes || 30;
+          const dateKey = query.date;
+          const hasConflict = bookings.some((b) => {
+            if (!activeBookingStatuses.has(b.status)) return false;
+            const bDate = new Date(b.appointmentDate).toISOString().slice(0, 10);
+            if (bDate !== dateKey) return false;
+            const bStart = toMinutes(b.startTime) - buffer;
+            const bEnd = toMinutes(b.endTime) + buffer;
+            return reqStart < bEnd && reqEnd > bStart;
+          });
+          if (hasConflict) return false;
+        }
+      }
+
+      return true;
+    });
+
+    // Sector filter with controlled fallback
+    const sectorMatched = query.sector
+      ? preSectorCandidates.filter(
+          (p) => this.getSectorProximity(p.providerProfile!.sectorsCovered, query.sector).matched
+        )
+      : preSectorCandidates;
+
+    const sectorFallback = Boolean(query.sector && sectorMatched.length === 0 && preSectorCandidates.length > 0);
+    const candidates = sectorFallback ? preSectorCandidates : sectorMatched;
+
+    if (candidates.length === 0) {
+      return [];
+    }
+
+    // Stage 2: Weighted Sum Model (WSM)
+    const weights = this.computeWeights(query.prefs);
+    const rates = candidates.map((c) => c.providerProfile!.hourlyRate);
+    const minRate = Math.min(...rates);
+    const maxRate = Math.max(...rates);
+
+    const C = 4.2;
+    const m = 10;
+
+    const scored = candidates.map((p) => {
+      const profile = p.providerProfile!;
+      const bookings = p.providerBookings || [];
+      const terminal = bookings.filter((b) => terminalStatuses.has(b.status));
+      const completed = terminal.filter((b) => b.status === "COMPLETED").length;
+
+      // 1. Bayesian Rating [0, 1]
+      const bayesian = (profile.reviewCount * profile.rating + m * C) / (profile.reviewCount + m);
+      const sRating = clamp((bayesian - 1) / 4, 0, 1);
+
+      // 2. Reliability [0, 1] (0.75 cold-start prior)
+      const sReliability =
+        terminal.length < 5
+          ? 0.75
+          : 0.7 * (completed / terminal.length) + 0.3 * Math.min(completed / 50, 1);
+
+      // 3. Sector Proximity [0, 1]
+      const sProximity = this.getSectorProximity(profile.sectorsCovered, query.sector).score;
+
+      // 4. Price Competitiveness [0, 1]
+      const sPrice =
+        maxRate === minRate
+          ? 1.0
+          : clamp(1 - (profile.hourlyRate - minRate) / (maxRate - minRate), 0, 1);
+
+      // 5. Availability & Shift Match [0, 1]
+      let shiftOverlap = 0.6;
+      if (query.preferredTime && SHIFT_WINDOWS[query.preferredTime]) {
+        const [winStart, winEnd] = SHIFT_WINDOWS[query.preferredTime];
+        const hasOverlap = profile.workingHours.some(
+          (wh) =>
+            wh.isWorkingDay &&
+            toMinutes(wh.startTime) < winEnd &&
+            toMinutes(wh.endTime) > winStart
+        );
+        shiftOverlap = hasOverlap ? 0.6 : 0.2;
+      }
+      const confirmBonus = profile.bookingPreference === "AUTO_CONFIRM" ? 0.4 : 0.2;
+      const sAvailability = clamp(shiftOverlap + confirmBonus, 0, 1);
+
+      const matchScore = round4(
+        weights.rating * sRating +
+          weights.proximity * sProximity +
+          weights.reliability * sReliability +
+          weights.price * sPrice +
+          weights.availability * sAvailability
+      );
+
+      const { password, providerBookings, ...safeUser } = p;
+      return {
+        ...safeUser,
+        matching: {
+          matchScore,
+          matchPercent: Math.round(matchScore * 100),
+          sectorFallback,
+          breakdown: {
+            rating: round4(sRating),
+            reliability: round4(sReliability),
+            proximity: round4(sProximity),
+            price: round4(sPrice),
+            availability: round4(sAvailability),
+          },
+          weightsApplied: weights,
+        },
+      };
+    });
+
+    // Sort descending by matchScore, tie-break by reviewCount desc, then hourlyRate asc
+    scored.sort((a, b) => {
+      if (b.matching.matchScore !== a.matching.matchScore) {
+        return b.matching.matchScore - a.matching.matchScore;
+      }
+      const revDiff = (b.providerProfile?.reviewCount || 0) - (a.providerProfile?.reviewCount || 0);
+      if (revDiff !== 0) return revDiff;
+      return (a.providerProfile?.hourlyRate || 0) - (b.providerProfile?.hourlyRate || 0);
+    });
+
+    return scored;
+  }
+
+  async findOne(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        providerProfile: {
+          include: {
+            workingHours: true,
+          },
+        },
+      },
+    });
+
+    if (!user || !user.providerProfile) {
+      throw new NotFoundException("Provider not found");
+    }
+
+    const { password, ...safeUser } = user;
+    return safeUser;
+  }
+
+  async updatePreferences(
+    userId: string,
+    data: {
+      bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
+      bufferMinutes?: number;
+      workingHours?: {
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        isWorkingDay: boolean;
+      }[];
+    }
+  ) {
+    const provider = await this.prisma.providerProfile.findUnique({
+      where: { userId },
+    });
+
+    if (!provider) {
+      throw new NotFoundException("Provider profile not found");
+    }
+
+    // Update base preferences
+    await this.prisma.providerProfile.update({
+      where: { userId },
+      data: {
+        ...(data.bookingPreference && { bookingPreference: data.bookingPreference }),
+        ...(data.bufferMinutes !== undefined && { bufferMinutes: data.bufferMinutes }),
+      },
+    });
+
+    // Update working hours if provided
+    if (data.workingHours && data.workingHours.length > 0) {
+      for (const wh of data.workingHours) {
+        await this.prisma.workingHours.upsert({
+          where: {
+            providerId_dayOfWeek: {
+              providerId: provider.id,
+              dayOfWeek: wh.dayOfWeek,
+            },
+          },
+          update: {
+            startTime: wh.startTime,
+            endTime: wh.endTime,
+            isWorkingDay: wh.isWorkingDay,
+          },
+          create: {
+            providerId: provider.id,
+            dayOfWeek: wh.dayOfWeek,
+            startTime: wh.startTime,
+            endTime: wh.endTime,
+            isWorkingDay: wh.isWorkingDay,
+          },
+        });
+      }
+    }
+
+    return this.findOne(userId);
+  }
+}
