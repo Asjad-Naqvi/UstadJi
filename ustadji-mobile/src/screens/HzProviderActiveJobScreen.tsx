@@ -12,12 +12,13 @@ import {
 import { ArrowLeft, CheckCircle2, Clock, Phone, MapPin, Mic, FileText, Check, AlertTriangle, ShieldAlert } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
-import { api } from "../services/api";
+import { HzProviderCustomerReview } from "../components/HzProviderCustomerReview";
+import { api, Booking } from "../services/api";
 
 interface HzProviderActiveJobScreenProps {
   onBack: () => void;
   onFinishJob: () => void;
-  booking?: any;
+  booking?: Booking;
 }
 
 export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps> = ({
@@ -26,9 +27,12 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
   booking,
 }) => {
   const [jobState, setJobState] = useState<"SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "DISPUTED">(
-    booking?.status || "SCHEDULED"
+    booking?.status === "IN_PROGRESS" || booking?.status === "COMPLETED" || booking?.status === "DISPUTED"
+      ? booking.status
+      : "SCHEDULED"
   );
   const [invoiceGenerated, setInvoiceGenerated] = useState(booking?.status === "COMPLETED");
+  const [showCustomerRating, setShowCustomerRating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [disputeModalVisible, setDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
@@ -61,7 +65,14 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       await api.updateBookingStatus(booking.id, "COMPLETED", "Provider completed job", "PROVIDER");
       setJobState("COMPLETED");
       setInvoiceGenerated(true);
-      Alert.alert("Job Finished! 🎉", "Invoice generated & receipt sent to customer for payout release.");
+      Alert.alert(
+        "Job Finished!",
+        "Invoice generated and receipt sent to the customer.",
+        [
+          { text: "Rate Customer", onPress: () => setShowCustomerRating(true) },
+          { text: "Later", style: "cancel" },
+        ]
+      );
     } catch (e) {
       Alert.alert("Error Completing Job", (e as Error).message);
     } finally {
@@ -234,6 +245,19 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
                 <CheckCircle2 size={20} color={COLORS.green} />
                 <Text style={styles.completedNoticeText}>Job finished! Itemized invoice sent to customer.</Text>
               </View>
+
+              {booking.providerReview || showCustomerRating ? (
+                <HzProviderCustomerReview
+                  bookingId={booking.id}
+                  review={booking.providerReview}
+                />
+              ) : (
+                <HzButton
+                  label="Rate Customer"
+                  variant="secondary"
+                  onPress={() => setShowCustomerRating(true)}
+                />
+              )}
 
               <HzButton
                 label="Return to Dashboard"

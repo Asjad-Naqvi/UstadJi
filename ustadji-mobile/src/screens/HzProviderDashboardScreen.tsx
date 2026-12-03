@@ -5,19 +5,19 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Switch,
   Alert,
 } from "react-native";
-import { ArrowLeft, Bell, Map, ChevronRight, Clock, DollarSign, CheckCircle2, TrendingUp, AlertCircle } from "lucide-react-native";
+import { ArrowLeft, Bell, Map, ChevronRight, Clock } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 
-import { api } from "../services/api";
+import { api, ProviderReviewSummary } from "../services/api";
 
 interface HzProviderDashboardScreenProps {
   onViewJob: (booking?: any) => void;
   onViewInbox: () => void;
   onViewDemandMap: () => void;
+  onViewServiceHistory: () => void;
   onBack?: () => void;
   currentUser?: any;
 }
@@ -26,6 +26,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   onViewJob,
   onViewInbox,
   onViewDemandMap,
+  onViewServiceHistory,
   onBack,
   currentUser,
 }) => {
@@ -34,10 +35,13 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   const [activeJob, setActiveJob] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const providerId = currentUser?.id || "1e1a0343-e483-47f4-bdb3-7e120017ce84";
+  const providerId = currentUser?.id || "";
   const providerName = currentUser?.fullName || "Ustad Tariq Mehmood";
+  const [reviewSummary, setReviewSummary] = useState<ProviderReviewSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
 
   React.useEffect(() => {
+    if (!providerId) return;
     fetchDashboardData();
     const interval = setInterval(() => {
       fetchDashboardDataSilently();
@@ -45,7 +49,33 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
     return () => clearInterval(interval);
   }, [providerId]);
 
+  React.useEffect(() => {
+    let active = true;
+    if (!providerId) return () => {
+      active = false;
+    };
+
+    void api
+      .getProvider(providerId)
+      .then((provider) => {
+        if (active) {
+          setReviewSummary(provider.reviewSummary);
+          setSummaryError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSummaryError(error instanceof Error ? error.message : "Could not load rating summary");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [providerId]);
+
   async function fetchDashboardData() {
+    if (!providerId) return;
     try {
       setLoading(true);
       const pending = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
@@ -68,6 +98,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   }
 
   async function fetchDashboardDataSilently() {
+    if (!providerId) return;
     try {
       const pending = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
       setPendingRequests(pending);
@@ -81,7 +112,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       } else {
         setActiveJob(null);
       }
-    } catch (e) {
+    } catch {
       // silent
     }
   }
@@ -166,10 +197,15 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
         </View>
 
         <View style={styles.statTile}>
-          <Text style={[styles.statVal, { color: COLORS.green }]}>4.9 ★</Text>
+          <Text style={[styles.statVal, { color: COLORS.green }]}>
+            {reviewSummary?.reviewCount
+              ? `${reviewSummary.averageRating?.toFixed(1) ?? "—"} ★`
+              : "No reviews"}
+          </Text>
           <Text style={styles.statLabel}>Rating</Text>
         </View>
       </View>
+      {summaryError ? <Text style={styles.errorText}>{summaryError}</Text> : null}
 
       {/* NEW REQUEST ALERT CARD (MODULE 5) */}
       {latestPending ? (
@@ -252,6 +288,13 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
           />
         </HzCard>
       )}
+
+      <HzButton
+        label="Service History"
+        variant="secondary"
+        style={{ marginTop: 14 }}
+        onPress={onViewServiceHistory}
+      />
 
       <View style={{ height: 30 }} />
     </ScrollView>
@@ -415,6 +458,11 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: "rgba(255, 107, 53, 0.2)",
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 11,
+    marginBottom: 10,
   },
   openInboxText: {
     fontSize: 12,

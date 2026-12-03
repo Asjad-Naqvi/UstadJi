@@ -615,14 +615,32 @@ export class BookingsService {
     if (providerId) where.providerId = providerId;
     if (status) where.status = status;
 
-    return this.prisma.booking.findMany({
+    const bookings = await this.prisma.booking.findMany({
       where,
       include: {
         customer: { select: { id: true, fullName: true, phone: true } },
         provider: { select: { id: true, fullName: true, phone: true } },
         statusHistory: { orderBy: { createdAt: "desc" } },
+        reviews: {
+          select: {
+            id: true,
+            direction: true,
+            rating: true,
+            comment: true,
+            tags: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
+    });
+    return bookings.map(({ reviews, ...booking }) => {
+      const customerReview =
+        reviews.find((review) => review.direction === "CUSTOMER_TO_PROVIDER") ?? null;
+      const providerReview =
+        reviews.find((review) => review.direction === "PROVIDER_TO_CUSTOMER") ?? null;
+      return { ...booking, customerReview, providerReview, review: customerReview };
     });
   }
 
@@ -653,10 +671,31 @@ export class BookingsService {
         },
         statusHistory: { orderBy: { createdAt: "asc" } },
         notifications: { orderBy: { createdAt: "desc" } },
+        reviews: {
+          select: {
+            id: true,
+            direction: true,
+            rating: true,
+            comment: true,
+            tags: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
     if (!booking) throw new NotFoundException("Booking not found");
-    return booking;
+    const { reviews, ...bookingDetails } = booking;
+    const customerReview =
+      reviews.find((review) => review.direction === "CUSTOMER_TO_PROVIDER") ?? null;
+    const providerReview =
+      reviews.find((review) => review.direction === "PROVIDER_TO_CUSTOMER") ?? null;
+    return {
+      ...bookingDetails,
+      customerReview,
+      providerReview,
+      review: customerReview,
+    };
   }
 }

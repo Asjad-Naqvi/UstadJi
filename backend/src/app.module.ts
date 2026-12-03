@@ -10,6 +10,7 @@ import { ProvidersModule } from "./providers/providers.module";
 import { BookingsModule } from "./bookings/bookings.module";
 import { HealthController } from "./health.controller";
 import { AgentModule } from "./agent/agent.module";
+import { ReviewsModule } from "./reviews/reviews.module";
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { AgentModule } from "./agent/agent.module";
     ProvidersModule,
     BookingsModule,
     AgentModule,
+    ReviewsModule,
   ],
   controllers: [HealthController],
 })

@@ -1,6 +1,91 @@
 // Automatically uses dynamic host IP from Metro or LAN IP for physical phones on Expo Go and localhost for Web
 import { Platform, NativeModules } from "react-native";
 
+export interface Review {
+  id: string;
+  bookingId?: string;
+  providerProfileId?: string;
+  direction: "CUSTOMER_TO_PROVIDER" | "PROVIDER_TO_CUSTOMER";
+  rating: number;
+  comment: string | null;
+  tags: string[];
+  createdAt: string;
+  updatedAt?: string;
+  reviewer?: { displayName: string };
+}
+
+export interface CreateReviewInput {
+  bookingId: string;
+  rating: number;
+  comment?: string;
+  tags?: string[];
+}
+
+export interface ProviderReviewSummary {
+  averageRating: number | null;
+  reviewCount: number;
+  histogram: { rating: number; count: number }[];
+}
+
+export interface ProviderReviewPage {
+  reviews: Review[];
+  nextCursor: string | null;
+  summary: ProviderReviewSummary;
+}
+
+export type CustomerReviewPage = ProviderReviewPage;
+
+export interface ProviderProfile {
+  id: string;
+  userId: string;
+  trade: string;
+  experienceYears: number;
+  hourlyRate: number;
+  rating: number;
+  ratingSum: number;
+  reviewCount: number;
+  sectorsCovered: string;
+  isVerified: boolean;
+  bookingPreference: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
+  recentReviews?: Review[];
+}
+
+export interface Provider {
+  id: string;
+  fullName: string;
+  email?: string;
+  phone?: string | null;
+  providerProfile: ProviderProfile | null;
+  reviewSummary: ProviderReviewSummary;
+  matching?: {
+    matchScore: number;
+    matchPercent: number;
+    sectorFallback: boolean;
+    breakdown: Record<string, number>;
+    weightsApplied: Record<string, number>;
+  };
+}
+
+export interface Booking {
+  id: string;
+  bookingCode: string;
+  customerId: string;
+  providerId: string;
+  serviceCategory: string;
+  issueDescription: string;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  estimatedPrice: number;
+  status: string;
+  cancellationReason?: string | null;
+  customer?: { id: string; fullName: string; phone?: string | null };
+  provider?: { id: string; fullName: string; phone?: string | null };
+  customerReview: Review | null;
+  providerReview: Review | null;
+  review: Review | null;
+}
+
 function getHostIp(): string {
   if (Platform.OS === "web") return "localhost";
   const scriptURL = NativeModules.SourceCode?.scriptURL;
@@ -102,7 +187,7 @@ export const api = {
           prefs?: string[];
         },
     sector?: string
-  ) {
+  ): Promise<Provider[]> {
     let url = `${API_BASE_URL}/providers`;
     const params = new URLSearchParams();
     if (typeof tradeOrParams === "object" && tradeOrParams !== null) {
@@ -123,13 +208,64 @@ export const api = {
 
     const res = await fetch(url);
     if (!res.ok) throw new Error("Failed to fetch providers");
-    return res.json();
+    return res.json() as Promise<Provider[]>;
   },
 
-  async getProvider(id: string) {
+  async getProvider(id: string): Promise<Provider> {
     const res = await fetch(`${API_BASE_URL}/providers/${id}`);
     if (!res.ok) throw new Error("Failed to fetch provider details");
-    return res.json();
+    return res.json() as Promise<Provider>;
+  },
+
+  async getProviderReviews(
+    id: string,
+    options: { limit?: number; cursor?: string } = {}
+  ): Promise<ProviderReviewPage> {
+    const params = new URLSearchParams();
+    if (options.limit !== undefined) params.append("limit", String(options.limit));
+    if (options.cursor) params.append("cursor", options.cursor);
+    const query = params.toString();
+    const res = await fetch(
+      `${API_BASE_URL}/providers/${encodeURIComponent(id)}/reviews${query ? `?${query}` : ""}`
+    );
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.message || "Failed to fetch provider reviews");
+    }
+    return res.json() as Promise<ProviderReviewPage>;
+  },
+
+  async getCustomerReviews(
+    customerId: string,
+    options: { limit?: number; cursor?: string } = {}
+  ): Promise<CustomerReviewPage> {
+    const params = new URLSearchParams();
+    if (options.limit !== undefined) params.append("limit", String(options.limit));
+    if (options.cursor) params.append("cursor", options.cursor);
+    const query = params.toString();
+    const res = await fetch(
+      `${API_BASE_URL}/customers/${encodeURIComponent(customerId)}/reviews${query ? `?${query}` : ""}`
+    );
+    if (!res.ok) {
+      const err = await res.json();
+      const message = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+      throw new Error(message || "Failed to fetch customer reviews");
+    }
+    return res.json() as Promise<CustomerReviewPage>;
+  },
+
+  async createReview(input: CreateReviewInput): Promise<Review> {
+    const res = await fetch(`${API_BASE_URL}/reviews`, {
+      method: "POST",
+      headers: authenticatedHeaders(),
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      const message = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+      throw new Error(message || "Failed to submit review");
+    }
+    return res.json() as Promise<Review>;
   },
 
   async updateProviderPreferences(
@@ -190,7 +326,7 @@ export const api = {
     return res.json();
   },
 
-  async getBookings(customerId?: string, providerId?: string, status?: string) {
+  async getBookings(customerId?: string, providerId?: string, status?: string): Promise<Booking[]> {
     let url = `${API_BASE_URL}/bookings`;
     const params = new URLSearchParams();
     if (customerId) params.append("customerId", customerId);
@@ -200,13 +336,13 @@ export const api = {
 
     const res = await fetch(url, {headers:authenticatedHeaders()});
     if (!res.ok) throw new Error("Failed to fetch bookings");
-    return res.json();
+    return res.json() as Promise<Booking[]>;
   },
 
-  async getBooking(id: string) {
+  async getBooking(id: string): Promise<Booking> {
     const res = await fetch(`${API_BASE_URL}/bookings/${id}`, {headers:authenticatedHeaders()});
     if (!res.ok) throw new Error("Failed to fetch booking details");
-    return res.json();
+    return res.json() as Promise<Booking>;
   },
 
   async acceptBooking(bookingId: string, providerId: string) {

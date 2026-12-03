@@ -19,6 +19,7 @@ interface HzProviderResultsScreenProps {
   onBack: () => void;
   onViewProfile: (provider: any) => void;
   onBookProvider: (provider: any) => void;
+  onReadReviews: (provider: any) => void;
 }
 
 type RefinementFilter = "All Matching" | "Top Rated";
@@ -55,6 +56,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   onBack,
   onViewProfile,
   onBookProvider,
+  onReadReviews,
 }) => {
   const [activeFilter, setActiveFilter] = useState<RefinementFilter>("All Matching");
   const [sortBy, setSortBy] = useState<SortOption>("best-match");
@@ -62,6 +64,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const [providers, setProviders] = useState<any[]>([]);
   const [sectorFallback, setSectorFallback] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
 
@@ -70,6 +73,8 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
 
     void (async () => {
       try {
+        setLoading(true);
+        setLoadError(null);
         const preferredTime = currentUser?.preferredTime;
         const userPrefs: string[] = Array.isArray(currentUser?.matchingPreferences)
           ? currentUser.matchingPreferences
@@ -95,16 +100,19 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             id: p.id,
             name: p.fullName,
             trade: p.providerProfile?.trade || "Service Professional",
-            rating: p.providerProfile?.rating || 4.9,
+            rating:
+              p.reviewSummary?.reviewCount > 0
+                ? p.reviewSummary.averageRating
+                : null,
             bayesianRating: p.matching?.breakdown?.rating ?? 0,
-            reviews: p.providerProfile?.reviewCount || 0,
+            reviews: p.reviewSummary?.reviewCount ?? p.providerProfile?.reviewCount ?? 0,
             rate: p.providerProfile?.hourlyRate || 800,
             sector: p.providerProfile?.sectorsCovered || "Islamabad",
             experience: `${p.providerProfile?.experienceYears || 8} yrs exp`,
             preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
             matchPercent: p.matching?.matchPercent,
             matchScore: p.matching?.matchScore ?? 0,
-            avatar: DEFAULT_AVATARS[p.email] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
+            avatar: DEFAULT_AVATARS[p.email || ""] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
             verified: p.providerProfile?.isVerified === true,
           }));
           setProviders(formatted);
@@ -113,7 +121,9 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           setSectorFallback(false);
         }
       } catch (e) {
-        console.warn("Could not load live providers from API:", e);
+        if (!cancelled) {
+          setLoadError(e instanceof Error ? e.message : "Could not load providers");
+        }
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -129,7 +139,12 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const displayedProviders = useMemo(() => {
     const list = [...providers];
     if (sortBy === "top-rated") {
-      list.sort((a, b) => (b.bayesianRating - a.bayesianRating) || (b.rating - a.rating) || (b.reviews - a.reviews));
+      list.sort(
+        (a, b) =>
+          b.bayesianRating - a.bayesianRating ||
+          (b.rating ?? 0) - (a.rating ?? 0) ||
+          b.reviews - a.reviews
+      );
     } else if (sortBy === "lowest-rate") {
       list.sort((a, b) => (a.rate - b.rate) || (b.matchScore - a.matchScore));
     } else if (sortBy === "most-reviews") {
@@ -234,10 +249,10 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
         {!loading && displayedProviders.length === 0 && (
           <HzCard style={{ padding: 20, alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
-              No matching providers found
+              {loadError ? "Unable to load providers" : "No matching providers found"}
             </Text>
             <Text style={{ fontSize: 12, color: "#9B9B9B", textAlign: "center" }}>
-              Try switching back to &quot;All Matching&quot; to view all available {tradeLabel || "service"} providers.
+              {loadError || `Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
             </Text>
           </HzCard>
         )}
@@ -257,7 +272,9 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                   <Text style={styles.pTrade}>{p.trade} • {p.experience}</Text>
                   <View style={styles.metaRow}>
                     <Star size={14} color="#FFC107" fill="#FFC107" />
-                    <Text style={styles.pRating}>{p.rating}</Text>
+                    <Text style={styles.pRating}>
+                      {typeof p.rating === "number" ? p.rating.toFixed(1) : "No ratings yet"}
+                    </Text>
                     <Text style={styles.pReviews}>({p.reviews} reviews)</Text>
                   </View>
                 </View>
@@ -302,6 +319,12 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                   onPress={() => onBookProvider(p)}
                 />
               </View>
+              <HzButton
+                label="Read Reviews"
+                variant="secondary"
+                style={{ height: 38, marginTop: 8 }}
+                onPress={() => onReadReviews(p)}
+              />
             </HzCard>
           );
         })}

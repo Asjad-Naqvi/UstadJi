@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { GetProvidersQueryDto } from "./dto/get-providers.dto";
+import { getReviewSummaries, safeReviewerName } from "../reviews/review-summary";
 
 type WeightKey = "rating" | "proximity" | "reliability" | "price" | "availability";
 
@@ -196,7 +197,21 @@ export class ProvidersService {
       where: { role: "PROVIDER" },
       include: {
         providerProfile: {
-          include: { workingHours: true },
+          include: {
+            workingHours: true,
+            reviews: {
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              take: 3,
+              select: {
+                id: true,
+                rating: true,
+                comment: true,
+                tags: true,
+                createdAt: true,
+                customer: { select: { fullName: true } },
+              },
+            },
+          },
         },
         providerBookings: {
           select: {
@@ -276,6 +291,11 @@ export class ProvidersService {
       return [];
     }
 
+    const reviewSummaries = await getReviewSummaries(
+      this.prisma,
+      candidates.map((candidate) => candidate.providerProfile!.id)
+    );
+
     // Stage 2: Weighted Sum Model (WSM)
     const weights = this.computeWeights(query.prefs);
     const rates = candidates.map((c) => c.providerProfile!.hourlyRate);
@@ -334,8 +354,17 @@ export class ProvidersService {
       );
 
       const { password, providerBookings, ...safeUser } = p;
+      const { reviews, ...safeProfile } = safeUser.providerProfile!;
       return {
         ...safeUser,
+        providerProfile: {
+          ...safeProfile,
+          recentReviews: reviews.map(({ customer, ...review }) => ({
+            ...review,
+            reviewer: { displayName: safeReviewerName(customer.fullName) },
+          })),
+        },
+        reviewSummary: reviewSummaries.get(safeProfile.id),
         matching: {
           matchScore,
           matchPercent: Math.round(matchScore * 100),
@@ -372,6 +401,18 @@ export class ProvidersService {
         providerProfile: {
           include: {
             workingHours: true,
+            reviews: {
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              take: 3,
+              select: {
+                id: true,
+                rating: true,
+                comment: true,
+                tags: true,
+                createdAt: true,
+                customer: { select: { fullName: true } },
+              },
+            },
           },
         },
       },
@@ -382,7 +423,19 @@ export class ProvidersService {
     }
 
     const { password, ...safeUser } = user;
-    return safeUser;
+    const { reviews, ...safeProfile } = safeUser.providerProfile;
+    const summaries = await getReviewSummaries(this.prisma, [safeProfile.id]);
+    return {
+      ...safeUser,
+      providerProfile: {
+        ...safeProfile,
+        recentReviews: reviews.map(({ customer, ...review }) => ({
+          ...review,
+          reviewer: { displayName: safeReviewerName(customer.fullName) },
+        })),
+      },
+      reviewSummary: summaries.get(safeProfile.id),
+    };
   }
 
   async updatePreferences(
