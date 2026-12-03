@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
@@ -9,8 +10,7 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from "react-native";
-import { ChevronRight } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { BriefcaseBusiness, MessageCircle, Search } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
 
 const NAVY = "#1C1B33";
@@ -24,27 +24,27 @@ interface CardData {
   id: string;
   title: string;
   body: string;
-  emoji: string;
+  icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 }
 
 const CARDS: CardData[] = [
   {
     id: "tell-us",
-    emoji: "\u{1F4AC}",
+    icon: MessageCircle,
     title: "Tell Us What You Need",
-    body: "Describe your problem with text, voice, or a photo.",
+    body: "Describe your issue in Urdu or English to get started.",
   },
   {
     id: "find-ustaad",
-    emoji: "\u{2B50}",
+    icon: Search,
     title: "Find the Right Ustaad",
-    body: "Get matched with trusted professionals based on your needs.",
+    body: "Compare local professionals matched and ranked for your job.",
   },
   {
     id: "find-work",
-    emoji: "\u{1F4BC}",
-    title: "Find Work That Fits You",
-    body: "Receive relevant service requests, manage your jobs, and build your reputation.",
+    icon: BriefcaseBusiness,
+    title: "Work on Your Terms",
+    body: "Providers manage requests, schedules, and invoices in one place.",
   },
 ];
 
@@ -99,9 +99,12 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
     <View style={styles.container}>
       {/* Top bar */}
       <View style={styles.topBar}>
-        <View style={styles.logoSmall}>
-          <Text style={styles.logoSmallText}>U</Text>
-        </View>
+        <Image
+          source={require("../../assets/brand-logo.png")}
+          style={styles.logoSmall}
+          resizeMode="contain"
+          accessibilityLabel="Ustaad G logo"
+        />
         <Text style={styles.brandName}>Ustaad G</Text>
         <TouchableOpacity onPress={onSkip} style={styles.skipBtn}>
           <Text style={styles.skipText}>Skip</Text>
@@ -110,15 +113,12 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
 
       {/* Hero */}
       <View style={styles.hero}>
-        <View style={styles.logoLarge}>
-          <Text style={styles.logoLargeText}>U</Text>
-        </View>
         <Text style={styles.headline}>
           Your Expert,{"\n"}
           <Text style={{ color: NAVY }}>At Your Door.</Text>
         </Text>
         <Text style={styles.subtitle}>
-          Connecting customers with trusted professionals through AI-powered booking.
+          Connecting customers with local service professionals through AI-powered booking.
         </Text>
       </View>
 
@@ -139,15 +139,11 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
               key={card.id}
               style={[styles.card, { width: CARD_WIDTH, marginRight: idx < CARDS.length - 1 ? CARD_GAP : 0 }]}
             >
-              <Text style={styles.cardEmoji}>{card.emoji}</Text>
+              <View style={styles.cardIconBadge}>
+                <card.icon size={24} color="#0284C7" strokeWidth={1.8} />
+              </View>
               <Text style={styles.cardTitle}>{card.title}</Text>
               <Text style={styles.cardBody}>{card.body}</Text>
-              {idx < CARDS.length - 1 && (
-                <View style={styles.swipeHint}>
-                  <Text style={styles.swipeText}>Swipe for more</Text>
-                  <ChevronRight size={12} color="#C8C8C8" />
-                </View>
-              )}
             </View>
           ))}
         </ScrollView>
@@ -172,7 +168,7 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
 
       {/* Bottom CTA */}
       <View style={styles.bottom}>
-        <HzButton label="Get Started" onPress={onGetStarted} />
+        <HzButton label="Get Started" onPress={onGetStarted} style={styles.getStartedButton} />
         <View style={styles.loginRow}>
           <Text style={styles.loginText}>Already have an account? </Text>
           <TouchableOpacity onPress={onLogin}>
@@ -196,17 +192,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   logoSmall: {
-    width: 32,
+    width: 46,
     height: 32,
-    borderRadius: 16,
-    backgroundColor: NAVY,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoSmallText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#FFFFFF",
   },
   brandName: {
     marginLeft: 8,
@@ -226,25 +213,6 @@ const styles = StyleSheet.create({
   hero: {
     paddingHorizontal: 24,
     paddingTop: 24,
-  },
-  logoLarge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: NAVY,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-    shadowColor: NAVY,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
-    shadowRadius: 24,
-    elevation: 6,
-  },
-  logoLargeText: {
-    fontSize: 32,
-    fontWeight: "600",
-    color: "#FFFFFF",
   },
   headline: {
     fontSize: 28,
@@ -271,15 +239,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#EEEEF0",
     padding: 20,
+    minHeight: 190,
+    justifyContent: "center",
+    alignItems: "center",
     shadowColor: NAVY,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
   },
-  cardEmoji: {
-    fontSize: 40,
-    marginBottom: 12,
+  cardIconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: "#E0F2FE",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
   },
   cardTitle: {
     fontSize: 16,
@@ -287,22 +263,14 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: "#1A1A1A",
     letterSpacing: -0.15,
+    textAlign: "center",
   },
   cardBody: {
     marginTop: 6,
     fontSize: 13,
     lineHeight: 20,
     color: MUTED,
-  },
-  swipeHint: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 8,
-  },
-  swipeText: {
-    fontSize: 12,
-    color: "#C8C8C8",
+    textAlign: "center",
   },
   dots: {
     flexDirection: "row",
@@ -319,6 +287,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: 32,
     paddingTop: 8,
+  },
+  getStartedButton: {
+    height: 50,
+    borderRadius: 12,
   },
   loginRow: {
     flexDirection: "row",

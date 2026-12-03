@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import {
-  View,
+  Image, View,
   Text,
   ScrollView,
   TextInput,
@@ -8,8 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
-import { Phone, Lock, Eye, EyeOff, Shield, User, Wrench } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { Phone, Lock, Eye, EyeOff } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
 import { api } from "../services/api";
 
@@ -46,6 +45,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
   const [password, setPassword] = useState("password123");
   const [currentEmail, setCurrentEmail] = useState(CONSUMER_PROFILES[0].email);
   const [showPassword, setShowPassword] = useState(false);
+  const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -143,19 +143,28 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     }
   };
 
+  const subtitle =
+    selectedRole === "consumer"
+      ? "Sign in to book services and track your requests."
+      : selectedRole === "provider"
+        ? "Sign in to manage your jobs, schedule, and dashboard."
+        : "Sign in to monitor platform operations and users.";
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Top Logo Badge — 32×32 Navy Circle */}
       <View style={styles.topBar}>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoText}>U</Text>
-        </View>
-        <Text style={styles.brandTitle}>Ustaad G</Text>
+        <Image
+          source={require("../../assets/brand-logo.png")}
+          style={styles.brandLogo}
+          resizeMode="contain"
+          accessibilityLabel="UstaadG"
+        />
+        <Text style={styles.brandTitle}>UstaadG</Text>
       </View>
 
       {/* Heading */}
       <Text style={styles.heading}>Welcome Back</Text>
-      <Text style={styles.subheading}>Log in to test live simulated booking & scheduling.</Text>
+      <Text style={styles.subheading}>{subtitle}</Text>
 
       {/* ROLE SELECTION TABS */}
       <View style={styles.roleGroup}>
@@ -164,8 +173,11 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
           onPress={() => handleRoleChange("consumer")}
           activeOpacity={0.8}
         >
-          <User size={16} color={selectedRole === "consumer" ? "#FFFFFF" : COLORS.navy} />
-          <Text style={[styles.roleTabText, selectedRole === "consumer" && styles.roleTabTextActive]}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[styles.roleTabText, selectedRole === "consumer" && styles.roleTabTextActive]}
+          >
             Consumer
           </Text>
         </TouchableOpacity>
@@ -175,8 +187,11 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
           onPress={() => handleRoleChange("provider")}
           activeOpacity={0.8}
         >
-          <Wrench size={16} color={selectedRole === "provider" ? "#FFFFFF" : COLORS.navy} />
-          <Text style={[styles.roleTabText, selectedRole === "provider" && styles.roleTabTextActive]}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[styles.roleTabText, selectedRole === "provider" && styles.roleTabTextActive]}
+          >
             Service Provider
           </Text>
         </TouchableOpacity>
@@ -186,61 +201,19 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
           onPress={() => handleRoleChange("admin")}
           activeOpacity={0.8}
         >
-          <Shield size={16} color={selectedRole === "admin" ? "#FFFFFF" : COLORS.navy} />
-          <Text style={[styles.roleTabText, selectedRole === "admin" && styles.roleTabTextActive]}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[styles.roleTabText, selectedRole === "admin" && styles.roleTabTextActive]}
+          >
             Admin
           </Text>
         </TouchableOpacity>
       </View>
 
-      {/* QUICK DUMMY PROFILE PICKER CHIPS */}
-      <View style={{ marginBottom: 14 }}>
-        <Text style={{ fontSize: 11, fontWeight: "700", color: "#9B9B9B", textTransform: "uppercase", marginBottom: 6 }}>
-          Quick Demo Profiles ({selectedRole === "consumer" ? "Consumers" : selectedRole === "provider" ? "Providers" : "Admin"})
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {selectedRole === "consumer" &&
-            CONSUMER_PROFILES.map((c, i) => (
-              <TouchableOpacity
-                key={c.email}
-                onPress={() => handleSelectConsumer(i)}
-                style={[
-                  styles.demoChip,
-                  selectedConsumerIndex === i && styles.demoChipActive,
-                ]}
-              >
-                <Text style={[styles.demoChipText, selectedConsumerIndex === i && styles.demoChipTextActive]}>
-                  {c.name} ({c.sector})
-                </Text>
-              </TouchableOpacity>
-            ))}
-
-          {selectedRole === "provider" &&
-            PROVIDER_PROFILES.map((p, i) => (
-              <TouchableOpacity
-                key={p.email}
-                onPress={() => handleSelectProvider(i)}
-                style={[
-                  styles.demoChip,
-                  selectedProviderIndex === i && styles.demoChipActive,
-                ]}
-              >
-                <Text style={[styles.demoChipText, selectedProviderIndex === i && styles.demoChipTextActive]}>
-                  {p.name.split(" ")[1]} • {p.trade.split(" ")[0]}
-                </Text>
-              </TouchableOpacity>
-            ))}
-
-          {selectedRole === "admin" && (
-            <View style={[styles.demoChip, styles.demoChipActive]}>
-              <Text style={styles.demoChipTextActive}>UstadJi Admin Portal</Text>
-            </View>
-          )}
-        </ScrollView>
-      </View>
-
-        {/* Email or Phone Field */}
-        <View style={styles.fields}>
+      <View style={styles.fields}>
+        <View style={styles.field}>
+          <Text style={styles.inputLabel}>Phone Number</Text>
           <View style={styles.fieldBox}>
             <Phone size={20} color="#9B9B9B" />
             <TextInput
@@ -253,21 +226,24 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
               autoCapitalize="none"
             />
           </View>
+        </View>
 
-        {/* Password Field */}
-        <View style={styles.fieldBox}>
-          <Lock size={20} color="#9B9B9B" />
-          <TextInput
-            style={styles.textInput}
-            placeholder="Password"
-            placeholderTextColor="#9B9B9B"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-          />
-          <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}>
-            {showPassword ? <EyeOff size={20} color="#9B9B9B" /> : <Eye size={20} color="#9B9B9B" />}
-          </TouchableOpacity>
+        <View style={styles.field}>
+          <Text style={styles.inputLabel}>Password</Text>
+          <View style={styles.fieldBox}>
+            <Lock size={20} color="#9B9B9B" />
+            <TextInput
+              style={styles.textInput}
+              placeholder="Password"
+              placeholderTextColor="#9B9B9B"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}>
+              {showPassword ? <EyeOff size={20} color="#9B9B9B" /> : <Eye size={20} color="#9B9B9B" />}
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Forgot password */}
@@ -288,15 +264,76 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
           label={loading ? "Logging in..." : `Log In as ${selectedRole === "consumer" ? "Consumer" : selectedRole === "provider" ? "Provider" : "Admin"}`}
           onPress={handleLogin}
           disabled={loading}
+          style={styles.loginButton}
         />
       </View>
 
       {/* Footer link */}
       <View style={styles.footerRow}>
-        <Text style={styles.footerText}>New to Ustaad G? </Text>
+        <Text style={styles.footerText}>New to UstaadG? </Text>
         <TouchableOpacity onPress={onRoleSelect}>
           <Text style={styles.footerLink}>Select Role & Register</Text>
         </TouchableOpacity>
+      </View>
+
+      <View style={styles.demoSection}>
+        <TouchableOpacity
+          style={styles.demoToggle}
+          onPress={() => setShowDemoAccounts((visible) => !visible)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showDemoAccounts }}
+        >
+          <Text style={styles.demoToggleText}>
+            Demo Accounts {showDemoAccounts ? "▴" : "▾"}
+          </Text>
+        </TouchableOpacity>
+
+        {showDemoAccounts && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.demoChips}
+          >
+            {selectedRole === "consumer" &&
+              CONSUMER_PROFILES.map((c, i) => (
+                <TouchableOpacity
+                  key={c.email}
+                  onPress={() => handleSelectConsumer(i)}
+                  style={[
+                    styles.demoChip,
+                    selectedConsumerIndex === i && styles.demoChipActive,
+                  ]}
+                >
+                  <Text style={[styles.demoChipText, selectedConsumerIndex === i && styles.demoChipTextActive]}>
+                    {c.name} ({c.sector})
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+            {selectedRole === "provider" &&
+              PROVIDER_PROFILES.map((p, i) => (
+                <TouchableOpacity
+                  key={p.email}
+                  onPress={() => handleSelectProvider(i)}
+                  style={[
+                    styles.demoChip,
+                    selectedProviderIndex === i && styles.demoChipActive,
+                  ]}
+                >
+                  <Text style={[styles.demoChipText, selectedProviderIndex === i && styles.demoChipTextActive]}>
+                    {p.name.split(" ")[1]} • {p.trade.split(" ")[0]}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+            {selectedRole === "admin" && (
+              <View style={[styles.demoChip, styles.demoChipActive]}>
+                <Text style={styles.demoChipTextActive}>UstadJi Admin Portal</Text>
+              </View>
+            )}
+          </ScrollView>
+        )}
       </View>
     </ScrollView>
   );
@@ -305,33 +342,25 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: "100%",
+    maxWidth: 430,
+    alignSelf: "center",
     backgroundColor: "#FAF8F5",
   },
   content: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 24,
   },
   topBar: {
-    height: 56,
+    height: 72,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginBottom: 8,
+    gap: 12,
+    marginBottom: 12,
   },
-  logoBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#161533",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoText: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
+  brandLogo: { width: 64, height: 45 },
   brandTitle: {
     fontSize: 18,
     fontWeight: "700",
@@ -351,30 +380,28 @@ const styles = StyleSheet.create({
   },
   roleGroup: {
     flexDirection: "row",
-    gap: 8,
+    backgroundColor: "#f1f5f9",
+    padding: 4,
+    borderRadius: 12,
     marginTop: 20,
     marginBottom: 16,
   },
   roleTab: {
     flex: 1,
-    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E8E3DB",
-    paddingVertical: 10,
+    minHeight: 44,
+    borderRadius: 9,
+    paddingHorizontal: 3,
   },
   roleTabActive: {
-    backgroundColor: "#161533",
-    borderColor: "#161533",
+    backgroundColor: "#0f172a",
   },
   roleTabText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#161533",
+    color: "#475569",
+    textAlign: "center",
   },
   roleTabTextActive: {
     color: "#FFFFFF",
@@ -382,10 +409,18 @@ const styles = StyleSheet.create({
   fields: {
     gap: 12,
   },
+  field: {
+    gap: 6,
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#161533",
+  },
   fieldBox: {
     flexDirection: "row",
     alignItems: "center",
-    height: 56,
+    height: 50,
     borderRadius: 12,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -425,6 +460,10 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     textAlign: "center",
   },
+  loginButton: {
+    height: 50,
+    borderRadius: 12,
+  },
   footerRow: {
     flexDirection: "row",
     justifyContent: "center",
@@ -440,10 +479,31 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#161533",
   },
+  demoSection: {
+    alignItems: "center",
+    marginTop: 14,
+  },
+  demoToggle: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: "#f1f5f9",
+  },
+  demoToggleText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#0f172a",
+  },
+  demoChips: {
+    gap: 8,
+    paddingTop: 8,
+  },
   demoChip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#E8E3DB",

@@ -2,17 +2,28 @@ import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
+  Image,
   Animated,
+  Easing,
   StyleSheet,
-  Dimensions,
 } from "react-native";
+import { Drill, Hammer, Nut, Paintbrush, PaintRoller, Wrench, Zap } from "lucide-react-native";
 
 const NAVY = "#161533";
 const BG = "#FAF8F5";
 const MUTED = "#9B9B9B";
 const TRACK = "#E8E3DB";
 
-const { width: SCREEN_W } = Dimensions.get("window");
+const FLOATING_TOOLS = [
+  { icon: Wrench, top: "14%", left: "9%" },
+  { icon: Hammer, top: "14%", right: "9%" },
+  { icon: Paintbrush, top: "33%", left: "7%" },
+  { icon: Zap, top: "33%", right: "7%" },
+  { icon: Nut, top: "68%", left: "8%" },
+  { icon: Drill, top: "68%", right: "8%" },
+  { icon: PaintRoller, top: "84%", left: "22%" },
+  { icon: Wrench, top: "84%", right: "22%" },
+] as const;
 
 interface HzSplashScreenProps {
   onFinish: () => void;
@@ -20,34 +31,32 @@ interface HzSplashScreenProps {
 
 export const HzSplashScreen: React.FC<HzSplashScreenProps> = ({ onFinish }) => {
   const [progressWidth] = useState(() => new Animated.Value(0));
-  const [wrenchOpacity] = useState(() => new Animated.Value(0));
-  const [screwdriverOpacity] = useState(() => new Animated.Value(0));
-  const [hammerOpacity] = useState(() => new Animated.Value(0));
-  const [nutOpacity] = useState(() => new Animated.Value(0));
+  const [floatingToolValues] = useState(() =>
+    FLOATING_TOOLS.map(() => new Animated.Value(0))
+  );
 
   useEffect(() => {
-    // Animate floating tool icons
-    const fadeIn = (anim: Animated.Value, delay: number) =>
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(anim, {
-          toValue: 0.32,
-          duration: 800,
-          useNativeDriver: true,
-        }),
-        Animated.timing(anim, {
-          toValue: 0,
-          duration: 1200,
-          useNativeDriver: true,
-        }),
-      ]);
-
-    Animated.parallel([
-      fadeIn(wrenchOpacity, 300),
-      fadeIn(screwdriverOpacity, 550),
-      fadeIn(hammerOpacity, 750),
-      fadeIn(nutOpacity, 1000),
-    ]).start();
+    const floatingAnimations = floatingToolValues.map((value, index) => {
+      const duration = 2200 + (index % 3) * 250;
+      return Animated.loop(
+        Animated.sequence([
+          Animated.delay(index * 180),
+          Animated.timing(value, {
+            toValue: 1,
+            duration,
+            easing: Easing.inOut(Easing.sin),
+            useNativeDriver: true,
+          }),
+          Animated.timing(value, {
+            toValue: 0,
+            duration,
+            easing: Easing.inOut(Easing.sin),
+            useNativeDriver: true,
+          }),
+        ])
+      );
+    });
+    floatingAnimations.forEach((animation) => animation.start());
 
     // Progress bar fill over 3 seconds
     Animated.timing(progressWidth, {
@@ -58,8 +67,11 @@ export const HzSplashScreen: React.FC<HzSplashScreenProps> = ({ onFinish }) => {
 
     // Auto-transition after 3.2 seconds
     const timer = setTimeout(onFinish, 3200);
-    return () => clearTimeout(timer);
-  }, [onFinish, progressWidth, wrenchOpacity, screwdriverOpacity, hammerOpacity, nutOpacity]);
+    return () => {
+      clearTimeout(timer);
+      floatingAnimations.forEach((animation) => animation.stop());
+    };
+  }, [onFinish, progressWidth, floatingToolValues]);
 
   const barInterpolate = progressWidth.interpolate({
     inputRange: [0, 1],
@@ -68,35 +80,44 @@ export const HzSplashScreen: React.FC<HzSplashScreenProps> = ({ onFinish }) => {
 
   return (
     <View style={styles.container}>
-      {/* Floating tool icon placeholders (simple text-based) */}
-      <Animated.Text
-        style={[styles.toolIcon, { opacity: wrenchOpacity, top: "30%", left: SCREEN_W * 0.15 }]}
-      >
-        {/* Wrench symbol */}
-        {"\u{1F527}"}
-      </Animated.Text>
-      <Animated.Text
-        style={[styles.toolIcon, { opacity: screwdriverOpacity, top: "28%", right: SCREEN_W * 0.15 }]}
-      >
-        {"\u{1FA9B}"}
-      </Animated.Text>
-      <Animated.Text
-        style={[styles.toolIcon, { opacity: hammerOpacity, top: "50%", left: SCREEN_W * 0.1 }]}
-      >
-        {"\u{1F528}"}
-      </Animated.Text>
-      <Animated.Text
-        style={[styles.toolIcon, { opacity: nutOpacity, top: "50%", right: SCREEN_W * 0.1 }]}
-      >
-        {"\u{1F529}"}
-      </Animated.Text>
+      {FLOATING_TOOLS.map((tool, index) => {
+        const Icon = tool.icon;
+        const value = floatingToolValues[index];
+        const translateY = value.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-7, 7],
+        });
+        const opacity = value.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.42, 0.6],
+        });
+        return (
+          <Animated.View
+            key={index}
+            style={[
+              styles.toolIcon,
+              {
+                top: tool.top,
+                left: "left" in tool ? tool.left : undefined,
+                right: "right" in tool ? tool.right : undefined,
+                opacity,
+                transform: [{ translateY }],
+              },
+            ]}
+          >
+            <Icon size={28} color="#9C835F" strokeWidth={1.7} />
+          </Animated.View>
+        );
+      })}
 
       {/* Centre branding */}
       <View style={styles.brandGroup}>
-        {/* Logo circle */}
-        <View style={styles.logoCircle}>
-          <Text style={styles.logoLetter}>U</Text>
-        </View>
+        <Image
+          source={require("../../assets/brand-logo.png")}
+          style={styles.logo}
+          resizeMode="contain"
+          accessibilityLabel="Ustaad G logo"
+        />
 
         {/* Wordmark */}
         <Text style={styles.wordmark}>Ustaad G</Text>
@@ -130,29 +151,17 @@ const styles = StyleSheet.create({
   },
   toolIcon: {
     position: "absolute",
-    fontSize: 28,
+    width: 28,
+    height: 28,
+    alignItems: "center",
+    justifyContent: "center",
   },
   brandGroup: {
     alignItems: "center",
   },
-  logoCircle: {
-    width: 96,
+  logo: {
+    width: 136,
     height: 96,
-    borderRadius: 48,
-    backgroundColor: NAVY,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: NAVY,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 32,
-    elevation: 8,
-  },
-  logoLetter: {
-    fontSize: 44,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    letterSpacing: -1,
   },
   wordmark: {
     marginTop: 16,

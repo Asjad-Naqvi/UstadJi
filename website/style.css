@@ -1,0 +1,104 @@
+:root {
+  --navy: #0c203b;
+  --white: #fff;
+  --line: rgb(12 32 59 / 24%);
+  --light-line: rgb(255 255 255 / 18%);
+  color: var(--navy);
+  background: var(--white);
+  font: 16px/1.55 "Segoe UI", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+html { scroll-behavior: smooth; }
+a { color: inherit; text-decoration: none; }
+a:focus-visible, video:focus-visible { outline: 3px dashed currentColor; outline-offset: 4px; }
+.filter-defs { position: absolute; height: 0; width: 0; }
+.skip { position: absolute; transform: translateY(-150%); }
+.skip:focus { transform: none; background: white; padding: 10px; z-index: 3; }
+.wrap { width: min(1190px, 90%); margin-inline: auto; }
+.bar, nav, .brand, .actions, .eyebrow { display: flex; align-items: center; }
+.bar { min-height: 78px; justify-content: space-between; gap: 18px; }
+.brand { gap: 9px; font-size: 26px; font-weight: 800; letter-spacing: -.07em; }
+.brand img { width: 47px; height: 42px; object-fit: contain; filter: url(#ink); }
+nav { gap: 32px; font-size: 14px; font-weight: 650; }
+nav a:hover, footer a:hover { text-decoration: underline; }
+.navdl, .button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: var(--navy); color: white; border-radius: 7px; font-weight: 700; }
+.navdl { padding: 10px 16px; }
+.hero, .demo { background: var(--navy); color: white; }
+.hero { overflow: hidden; }
+.heroGrid, .demoGrid, .install { display: grid; grid-template-columns: 1.06fr 1fr; align-items: center; gap: 6%; }
+.heroGrid { padding-block: clamp(44px, 6vw, 86px); }
+.eyebrow, .step, .runtime, small { font: 600 12px/1.55 Consolas, "Courier New", monospace; letter-spacing: .09em; }
+.eyebrow { gap: 11px; }
+.eyebrow i { width: 26px; height: 2px; background: currentColor; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.04; letter-spacing: -.055em; }
+h1 { font-size: clamp(46px, 5.9vw, 88px); margin: 22px 0; }
+h1 em { font: italic 1em/1 Georgia, serif; letter-spacing: -.067em; }
+.pitch p, .demo p, .steps p { max-width: 47ch; font-size: 17px; }
+.actions { flex-wrap: wrap; gap: 24px; margin: 28px 0 12px; }
+.button { padding: 13px 21px; }
+.hero .button { color: var(--navy); background: white; }
+.button b { font-size: 22px; line-height: 1; }
+.watch { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; }
+.watch span { display: grid; place-items: center; border: 1px solid; width: 25px; height: 25px; padding-left: 2px; border-radius: 50%; }
+small { letter-spacing: .02em; }
+i { font-style: normal; }
+.art {
+  display: grid; place-items: center; aspect-ratio: 1.15; perspective: 1000px;
+  background-image: linear-gradient(var(--light-line) 1px, transparent 1px), linear-gradient(90deg, var(--light-line) 1px, transparent 1px);
+  background-size: 34px 34px; border: 1px solid var(--light-line); border-radius: 14px; overflow: hidden;
+}
+.drawing { width: 73%; transform: rotateX(10deg) rotateY(-14deg) rotateZ(-5deg); transform-style: preserve-3d; }
+.plate {
+  position: relative; padding: 8% 5%; background: white; border-radius: 15px;
+  box-shadow: 2px 3px var(--navy), 3px 4px white, 5px 7px var(--navy), 6px 8px white, 8px 11px var(--navy), 9px 12px white;
+}
+.plate::before, .plate::after { content: ""; position: absolute; width: 7px; height: 7px; border: 1px solid var(--navy); border-radius: 50%; }
+.plate::before { top: 12px; left: 12px; }
+.plate::after { bottom: 12px; right: 12px; }
+.plate img { display: block; width: 100%; height: auto; filter: url(#ink); }
+.section { padding-block: clamp(48px, 6vw, 86px); }
+h2 { font-size: clamp(36px, 4.3vw, 62px); margin: 14px 0 30px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+.steps article { border: 1px solid var(--line); border-top: 3px solid var(--navy); padding: clamp(18px, 2vw, 30px); border-radius: 4px 4px 12px 12px; }
+h3 { font-size: 26px; margin: 18px 0 12px; }
+.demoGrid { padding-block: 54px; }
+.screen { justify-self: center; padding: 6px; border: 1px solid white; border-radius: 26px; box-shadow: 5px 6px var(--navy), 6px 7px white; overflow: hidden; }
+video { display: block; width: auto; height: 420px; max-width: 100%; border-radius: 20px; background: var(--navy); filter: url(#screen-ink); }
+.demo .runtime { margin-top: 22px; font-size: 12px; }
+.install ol { margin: 0; padding-left: 26px; }
+.install li { padding: 13px 0 13px 8px; border-bottom: 1px solid var(--line); }
+.install li::marker { font-weight: bold; }
+footer { border-top: 1px solid var(--line); }
+footer .brand { font-size: 22px; }
+footer a { font-size: 14px; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes settle { from { transform: translateY(15px) rotateX(22deg) rotateY(-23deg) rotateZ(-8deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .pitch { animation: rise .65s ease-out both; }
+  .drawing { animation: settle 1.1s ease-out both; }
+  .button, .navdl, .steps article { transition: transform .22s ease-out, box-shadow .22s ease-out; }
+  @media (hover: hover) {
+    .button:hover, .navdl:hover { transform: translateY(-3px); box-shadow: 0 3px 0 currentColor; }
+    .steps article:hover { transform: perspective(950px) translateY(-4px) rotateX(2deg); box-shadow: 0 5px 0 var(--navy); }
+  }
+}
+@media (max-width: 760px) {
+  .bar { min-height: 64px; }
+  nav a:not(.navdl) { display: none; }
+  .heroGrid, .demoGrid, .install, .steps { grid-template-columns: 1fr; gap: 24px; }
+  .heroGrid { padding-block: 44px 30px; }
+  .art { aspect-ratio: 1.48; }
+  .drawing { width: 61%; }
+  .steps { gap: 12px; }
+  .demoGrid { padding-block: 40px; }
+  video { height: 370px; }
+  .actions { gap: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.contact { background: var(--navy); color: var(--white); }
+.contact-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px 30px; }
+.contact-links a { display: grid; gap: 5px; border-top: 1px solid var(--light-line); padding-block: 14px; }
+.contact-links a:hover strong, .contact-links a:focus-visible strong { text-decoration: underline; text-underline-offset: 4px; }

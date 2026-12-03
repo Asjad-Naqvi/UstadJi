@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from "react-native";
+import { Image, View, Text, TouchableOpacity, StyleSheet, ScrollView } from "react-native";
 import { ShoppingBag, Wrench, ChevronRight, ArrowLeft } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
@@ -37,13 +37,11 @@ export const HzRoleSelectionScreen: React.FC<HzRoleSelectionScreenProps> = ({
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
           <ArrowLeft size={22} color={COLORS.navy} />
         </TouchableOpacity>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoText}>U</Text>
-        </View>
+        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="UstaadG" />
       </View>
 
       <Text style={styles.heading}>Let&apos;s get started</Text>
-      <Text style={styles.subheading}>How will you be using Ustaad G?</Text>
+      <Text style={styles.subheading}>How will you be using UstaadG?</Text>
 
       {/* Role Cards */}
       <View style={styles.cardsList}>
@@ -102,19 +100,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 20,
   },
-  logoBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#161533",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "700",
-  },
+  brandLogo: { width: 56, height: 42 },
   heading: {
     fontSize: 24,
     fontWeight: "700",

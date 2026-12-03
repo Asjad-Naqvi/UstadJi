@@ -14,6 +14,7 @@ import {
   RescheduleBookingDto,
   UpdateBookingStatusDto,
 } from "./dto/booking.dto";
+import { getCalendarDayOfWeek } from "../providers/providers.service";
 
 export interface TimeSlot {
   startTime: string; // "09:00"
@@ -39,8 +40,7 @@ export class BookingsService {
    * working hours, existing bookings, required buffer gaps, and temporary locks.
    */
   async getAvailableSlots(providerId: string, dateStr: string): Promise<TimeSlot[]> {
-    const targetDate = new Date(dateStr);
-    const dayOfWeek = targetDate.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    const dayOfWeek = getCalendarDayOfWeek(dateStr); // 0 = Sunday, 1 = Monday, etc.
 
     // 1. Fetch provider profile & working hours
     const providerUser = await this.prisma.user.findUnique({
@@ -87,7 +87,7 @@ export class BookingsService {
     const [startHour, startMin] = workingDay.startTime.split(":").map(Number);
     const [endHour, endMin] = workingDay.endTime.split(":").map(Number);
 
-    const bufferMinutes = profile.bufferMinutes || 30;
+    const bufferMinutes = profile.bufferMinutes ?? 30;
     const slots: TimeSlot[] = [];
 
     let currentMinutes = startHour * 60 + startMin;
