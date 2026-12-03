@@ -9,6 +9,7 @@ async function main() {
   // Clear existing
   await prisma.notificationLog.deleteMany();
   await prisma.bookingStatusHistory.deleteMany();
+  await prisma.review.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.workingHours.deleteMany();
   await prisma.providerProfile.deleteMany();
@@ -84,8 +85,9 @@ async function main() {
       trade: "Master Plumber",
       experienceYears: 12,
       hourlyRate: 800.0,
-      rating: 4.9,
-      reviewCount: 128,
+      rating: 0,
+      ratingSum: 0,
+      reviewCount: 0,
       sectorsCovered: "F-6, F-7, F-8, G-9, Blue Area",
       isVerified: true,
       bookingPreference: "MANUAL_APPROVAL",
@@ -118,8 +120,9 @@ async function main() {
       trade: "HVAC & AC Expert",
       experienceYears: 9,
       hourlyRate: 1000.0,
-      rating: 4.8,
-      reviewCount: 94,
+      rating: 0,
+      ratingSum: 0,
+      reviewCount: 0,
       sectorsCovered: "G-10, G-11, F-10, F-11",
       isVerified: true,
       bookingPreference: "AUTO_CONFIRM",
@@ -152,8 +155,9 @@ async function main() {
       trade: "Master Electrician",
       experienceYears: 7,
       hourlyRate: 750.0,
-      rating: 4.9,
-      reviewCount: 76,
+      rating: 0,
+      ratingSum: 0,
+      reviewCount: 0,
       sectorsCovered: "F-6, F-7, G-7, Rawalpindi",
       isVerified: true,
       bookingPreference: "MANUAL_APPROVAL",
@@ -186,8 +190,9 @@ async function main() {
       trade: "Master Carpenter & Woodwork",
       experienceYears: 15,
       hourlyRate: 900.0,
-      rating: 4.8,
-      reviewCount: 112,
+      rating: 0,
+      ratingSum: 0,
+      reviewCount: 0,
       sectorsCovered: "I-8, H-8, Rawalpindi, F-8",
       isVerified: true,
       bookingPreference: "MANUAL_APPROVAL",
@@ -220,8 +225,9 @@ async function main() {
       trade: "Painter & Finishing Specialist",
       experienceYears: 8,
       hourlyRate: 700.0,
-      rating: 4.7,
-      reviewCount: 65,
+      rating: 0,
+      ratingSum: 0,
+      reviewCount: 0,
       sectorsCovered: "F-7, F-8, Blue Area, G-9",
       isVerified: true,
       bookingPreference: "AUTO_CONFIRM",
