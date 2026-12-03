@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import {
-  View,
+  Image, View,
   Text,
   ScrollView,
   TextInput,
@@ -40,7 +40,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
   const [messages, setMessages] = useState<Array<{ sender: "user" | "agent"; text: string }>>([
     {
       sender: "agent",
-      text: "Assalam-o-Alaikum! Main Ustaad G hoon. Mujhe batayein aapko kis service ki zaroorat hai, ya niche diye gaye options mein se select karein.",
+      text: "Assalam-o-Alaikum! Main UstaadG hoon. Mujhe batayein aapko kis service ki zaroorat hai, ya niche diye gaye options mein se select karein.",
     },
   ]);
   const [inputText, setInputText] = useState("");
@@ -63,17 +63,15 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
     <View style={styles.container}>
       {/* Top Bar */}
       <View style={styles.topBar}>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoText}>U</Text>
-        </View>
+        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="UstaadG" />
         <View style={{ flex: 1 }}>
-          <Text style={styles.brandTitle}>Ustaad G</Text>
+          <Text style={styles.brandTitle}>UstaadG</Text>
           <Text style={styles.brandSubtitle}>AI Home Services Assistant</Text>
         </View>
       </View>
 
       <ScrollView style={styles.chatFeed} contentContainerStyle={styles.feedContent}>
-        {/* Thinking Block (Ustaad G Reasoning) */}
+        {/* Thinking Block (UstaadG Reasoning) */}
         <View style={styles.reasoningBox}>
           <TouchableOpacity
             style={styles.reasoningHeader}
@@ -81,7 +79,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             activeOpacity={0.8}
           >
             <Sparkles size={16} color={COLORS.navy} />
-            <Text style={styles.reasoningTitle}>Ustaad G&apos;s Reasoning — Intent Extraction</Text>
+            <Text style={styles.reasoningTitle}>UstaadG&apos;s Reasoning — Intent Extraction</Text>
             {reasoningExpanded ? (
               <ChevronUp size={16} color="#9B9B9B" />
             ) : (
@@ -251,19 +249,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#E8E3DB",
     gap: 12,
   },
-  logoBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#161533",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "700",
-  },
+  brandLogo: { width: 56, height: 42 },
   brandTitle: {
     fontSize: 16,
     fontWeight: "700",
