@@ -7,8 +7,9 @@
   "engines": { "node": "22.x" },
   "license": "UNLICENSED",
   "scripts": {
-    "test": "npm run test:security && npm run test:agent:understanding && npm run test:agent",
+    "test": "npm run test:security && npm run test:reviews && npm run test:agent:understanding && npm run test:agent",
     "test:security": "ts-node --project tsconfig.json test/booking-security-check.ts",
+    "test:reviews": "ts-node --project tsconfig.json test/reviews-security-check.ts",
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\"",
     "start": "ts-node src/main.ts",
