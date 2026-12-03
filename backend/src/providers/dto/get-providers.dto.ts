@@ -1,4 +1,5 @@
-import { IsIn, IsOptional, IsString, Matches } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, ValidateNested } from "class-validator";
+import { Type } from "class-transformer";
 
 export class GetProvidersQueryDto {
   @IsOptional()
@@ -28,4 +29,36 @@ export class GetProvidersQueryDto {
   @IsOptional()
   @IsString()
   prefs?: string;
+}
+
+export class UpdateProviderPreferencesDto {
+  @IsOptional()
+  @IsIn(["AUTO_CONFIRM", "MANUAL_APPROVAL"])
+  bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  bufferMinutes?: number;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => ProviderWorkingHoursDto)
+  workingHours?: ProviderWorkingHoursDto[];
+}
+
+class ProviderWorkingHoursDto {
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  dayOfWeek!: number;
+
+  @Matches(/^\d{2}:\d{2}$/)
+  startTime!: string;
+
+  @Matches(/^\d{2}:\d{2}$/)
+  endTime!: string;
+
+  @IsBoolean()
+  isWorkingDay!: boolean;
 }
