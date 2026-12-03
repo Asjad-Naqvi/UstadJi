@@ -29,12 +29,14 @@ import { HzIssueAnalyzingScreen } from "./src/screens/HzIssueAnalyzingScreen";
 import { HzIssueSummaryScreen } from "./src/screens/HzIssueSummaryScreen";
 import { HzProviderResultsScreen } from "./src/screens/HzProviderResultsScreen";
 import { HzProviderProfileScreen } from "./src/screens/HzProviderProfileScreen";
+import { HzProviderReviewsScreen } from "./src/screens/HzProviderReviewsScreen";
 import { HzDateTimePickerScreen } from "./src/screens/HzDateTimePickerScreen";
 import { HzBookingConfirmationScreen } from "./src/screens/HzBookingConfirmationScreen";
 import { HzAwaitingScreen } from "./src/screens/HzAwaitingScreen";
 import { HzJobStatusScreen } from "./src/screens/HzJobStatusScreen";
 import { HzCustomerInvoiceViewScreen } from "./src/screens/HzCustomerInvoiceViewScreen";
 import { HzProviderDashboardScreen } from "./src/screens/HzProviderDashboardScreen";
+import { HzProviderServiceHistoryScreen } from "./src/screens/HzProviderServiceHistoryScreen";
 import { HzProviderInboxScreen } from "./src/screens/HzProviderInboxScreen";
 import { HzProviderActiveJobScreen } from "./src/screens/HzProviderActiveJobScreen";
 import { HzAdminDashboardScreen } from "./src/screens/HzAdminDashboardScreen";
@@ -49,6 +51,9 @@ export default function App() {
 
   // Flow State
   const [selectedProvider, setSelectedProvider] = useState<any>(null);
+  const [providerReviewsReturnScreen, setProviderReviewsReturnScreen] = useState<
+    "provider-results" | "provider-profile"
+  >("provider-profile");
   const [bookingDate, setBookingDate] = useState("Tomorrow");
   const [bookingTime, setBookingTime] = useState("10:00 AM - 11:00 AM");
   const [currentBooking, setCurrentBooking] = useState<any>(null);
@@ -255,15 +260,44 @@ export default function App() {
               setSelectedProvider(p);
               setCurrentScreen("date-time-picker");
             }}
+            onReadReviews={(p) => {
+              setSelectedProvider(p);
+              setProviderReviewsReturnScreen("provider-results");
+              setCurrentScreen("provider-reviews");
+            }}
           />
         );
 
       case "provider-profile":
         return (
           <HzProviderProfileScreen
+            key={selectedProvider?.id}
             provider={selectedProvider}
             onBack={() => setCurrentScreen("provider-results")}
             onBook={() => setCurrentScreen("date-time-picker")}
+            onReadReviews={() => {
+              setProviderReviewsReturnScreen("provider-profile");
+              setCurrentScreen("provider-reviews");
+            }}
+          />
+        );
+
+      case "provider-reviews":
+        return (
+          <HzProviderReviewsScreen
+            key={selectedProvider?.id}
+            providerId={selectedProvider?.id}
+            providerName={selectedProvider?.name || selectedProvider?.fullName}
+            onBack={() => setCurrentScreen(providerReviewsReturnScreen)}
+          />
+        );
+
+      case "provider-service-history":
+        return (
+          <HzProviderServiceHistoryScreen
+            key={currentUser?.id}
+            providerId={currentUser?.id}
+            onBack={() => setCurrentScreen("main")}
           />
         );
 
@@ -320,7 +354,10 @@ export default function App() {
             booking={currentBooking}
             onBack={() => setCurrentScreen("main")}
             onReschedule={() => setCurrentScreen("date-time-picker")}
-            onViewInvoice={() => setCurrentScreen("invoice-view")}
+            onViewInvoice={(booking) => {
+              if (booking) setCurrentBooking(booking);
+              setCurrentScreen("invoice-view");
+            }}
             onCancel={() => setCurrentScreen("main")}
           />
         );
@@ -328,6 +365,7 @@ export default function App() {
       case "invoice-view":
         return (
           <HzCustomerInvoiceViewScreen
+            key={currentBooking?.id}
             booking={currentBooking}
             onBack={() => setCurrentScreen("job-status")}
             onDone={() => setCurrentScreen("main")}
@@ -432,6 +470,7 @@ export default function App() {
               <>
                 {activeTab === "dashboard" && (
                   <HzProviderDashboardScreen
+                    key={currentUser?.id}
                     currentUser={currentUser}
                     onBack={() => setCurrentScreen("login")}
                     onViewJob={(b) => {
@@ -440,6 +479,7 @@ export default function App() {
                     }}
                     onViewInbox={() => setActiveTab("inbox")}
                     onViewDemandMap={() => {}}
+                    onViewServiceHistory={() => setCurrentScreen("provider-service-history")}
                   />
                 )}
                 {activeTab === "inbox" && (

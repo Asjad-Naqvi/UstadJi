@@ -1,0 +1,237 @@
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { ArrowLeft, Star } from "lucide-react-native";
+import { COLORS } from "../theme/theme";
+import { HzButton, HzCard } from "../components/HzPrimitives";
+import { api, ProviderReviewSummary, Review } from "../services/api";
+
+interface HzProviderReviewsScreenProps {
+  providerId?: string;
+  providerName?: string;
+  onBack: () => void;
+}
+
+const PAGE_SIZE = 10;
+
+export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = ({
+  providerId,
+  providerName,
+  onBack,
+}) => {
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [summary, setSummary] = useState<ProviderReviewSummary | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(providerId));
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(
+    providerId ? null : "Provider information is unavailable."
+  );
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    if (!providerId) return;
+
+    void api
+      .getProviderReviews(providerId, { limit: PAGE_SIZE })
+      .then((page) => {
+        if (!active) return;
+        setReviews(page.reviews);
+        setSummary(page.summary);
+        setNextCursor(page.nextCursor);
+        setError(null);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : "Could not load reviews.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [providerId, reloadKey]);
+
+  const loadMore = async () => {
+    if (!providerId || !nextCursor || loadingMore) return;
+    try {
+      setLoadingMore(true);
+      setError(null);
+      const page = await api.getProviderReviews(providerId, {
+        limit: PAGE_SIZE,
+        cursor: nextCursor,
+      });
+      setReviews((current) => [...current, ...page.reviews]);
+      setSummary(page.summary);
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load more reviews.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const retry = () => {
+    setReviews([]);
+    setSummary(null);
+    setNextCursor(null);
+    setError(null);
+    setLoading(true);
+    setReloadKey((value) => value + 1);
+  };
+
+  const maxRatingCount = Math.max(1, ...(summary?.histogram.map((item) => item.count) ?? [0]));
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+          <ArrowLeft size={22} color={COLORS.navy} />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Provider Reviews</Text>
+          <Text style={styles.subtitle}>{providerName || "Service Provider"}</Text>
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        {loading ? (
+          <ActivityIndicator color={COLORS.navy} style={{ marginTop: 24 }} />
+        ) : (
+          <>
+            {summary && (
+              <HzCard style={styles.summaryCard}>
+                <View style={styles.averageRow}>
+                  <Star size={20} color="#FFC107" fill="#FFC107" />
+                  <Text style={styles.average}>
+                    {summary.averageRating === null ? "—" : summary.averageRating.toFixed(2)}
+                  </Text>
+                  <Text style={styles.count}>({summary.reviewCount} reviews)</Text>
+                </View>
+                {[5, 4, 3, 2, 1].map((rating) => {
+                  const count =
+                    summary.histogram.find((item) => item.rating === rating)?.count ?? 0;
+                  return (
+                    <View key={rating} style={styles.histogramRow}>
+                      <Text style={styles.histogramLabel}>{rating} ★</Text>
+                      <View style={styles.histogramTrack}>
+                        <View
+                          style={[
+                            styles.histogramFill,
+                            { width: `${(count / maxRatingCount) * 100}%` },
+                          ]}
+                        />
+                      </View>
+                      <Text style={styles.histogramCount}>{count}</Text>
+                    </View>
+                  );
+                })}
+              </HzCard>
+            )}
+
+            {error && (
+              <HzCard style={styles.messageCard}>
+                <Text style={styles.errorText}>{error}</Text>
+                <HzButton
+                  label="Retry"
+                  variant="secondary"
+                  style={{ marginTop: 10 }}
+                  onPress={retry}
+                />
+              </HzCard>
+            )}
+
+            {!error && reviews.length === 0 && (
+              <HzCard style={styles.messageCard}>
+                <Text style={styles.emptyText}>No reviews yet.</Text>
+              </HzCard>
+            )}
+
+            {reviews.map((review) => (
+              <HzCard key={review.id} style={styles.reviewCard}>
+                <View style={styles.reviewTop}>
+                  <Text style={styles.reviewer}>
+                    {review.reviewer?.displayName || "Customer"}
+                  </Text>
+                  <Text style={styles.date}>
+                    {new Date(review.createdAt).toLocaleDateString()}
+                  </Text>
+                </View>
+                <View style={styles.stars}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      size={16}
+                      color={star <= review.rating ? "#FFC107" : "#E8E3DB"}
+                      fill={star <= review.rating ? "#FFC107" : "transparent"}
+                    />
+                  ))}
+                </View>
+                {review.comment ? <Text style={styles.comment}>{review.comment}</Text> : null}
+                {review.tags.length > 0 ? (
+                  <Text style={styles.tags}>{review.tags.map((tag) => tag.replace(/-/g, " ")).join(" · ")}</Text>
+                ) : null}
+              </HzCard>
+            ))}
+
+            {nextCursor && (
+              <HzButton
+                label={loadingMore ? "Loading…" : "Load More Reviews"}
+                variant="secondary"
+                disabled={loadingMore}
+                onPress={() => void loadMore()}
+              />
+            )}
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#FAF8F5" },
+  header: {
+    height: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E8E3DB",
+    gap: 12,
+  },
+  backButton: { padding: 4 },
+  title: { fontSize: 16, fontWeight: "700", color: COLORS.navy },
+  subtitle: { fontSize: 11, color: "#777777" },
+  content: { padding: 16, gap: 12 },
+  summaryCard: { padding: 16 },
+  averageRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 },
+  average: { fontSize: 20, fontWeight: "800", color: COLORS.navy },
+  count: { fontSize: 12, color: "#777777" },
+  histogramRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 5 },
+  histogramLabel: { width: 34, color: "#555555", fontSize: 12 },
+  histogramTrack: { flex: 1, height: 8, backgroundColor: "#EEEAE3", borderRadius: 4 },
+  histogramFill: { height: 8, backgroundColor: "#FFC107", borderRadius: 4 },
+  histogramCount: { width: 26, color: "#777777", fontSize: 11, textAlign: "right" },
+  messageCard: { padding: 16, alignItems: "center" },
+  errorText: { color: "#DC2626", fontSize: 13, textAlign: "center" },
+  emptyText: { color: "#777777", fontSize: 13 },
+  reviewCard: { padding: 14 },
+  reviewTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  reviewer: { color: COLORS.navy, fontSize: 13, fontWeight: "700" },
+  date: { color: "#888888", fontSize: 11 },
+  stars: { flexDirection: "row", gap: 3, marginTop: 8 },
+  comment: { color: "#444444", fontSize: 13, marginTop: 8, lineHeight: 18 },
+  tags: { color: COLORS.green, fontSize: 11, marginTop: 8, textTransform: "capitalize" },
+});
