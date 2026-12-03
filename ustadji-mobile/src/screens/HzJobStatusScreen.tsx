@@ -13,14 +13,14 @@ import { ArrowLeft, Clock, Phone, MapPin, CheckCircle2, RotateCcw, XCircle, File
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 
-import { api } from "../services/api";
+import { api, Booking } from "../services/api";
 
 interface HzJobStatusScreenProps {
   onBack: () => void;
   onReschedule: () => void;
-  onViewInvoice: () => void;
+  onViewInvoice: (booking?: Booking) => void;
   onCancel: () => void;
-  booking?: any;
+  booking?: Booking;
 }
 
 export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
@@ -30,10 +30,10 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   onCancel,
   booking,
 }) => {
-  const [jobPhase, setJobPhase] = useState<"SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "DISPUTED">(
+  const [jobPhase, setJobPhase] = useState<string>(
     booking?.status || "SCHEDULED"
   );
-  const [currentBookingData, setCurrentBookingData] = useState<any>(booking);
+  const [currentBookingData, setCurrentBookingData] = useState<Booking | undefined>(booking);
   const [loading, setLoading] = useState(false);
   const [disputeModalVisible, setDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
@@ -45,8 +45,10 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   }, [booking?.id]);
 
   async function loadBooking() {
+    const bookingId = booking?.id;
+    if (!bookingId) return;
     try {
-      const data = await api.getBooking(booking.id);
+      const data = await api.getBooking(bookingId);
       setCurrentBookingData(data);
       if (data.status) {
         setJobPhase(data.status);
@@ -90,6 +92,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   const startTime = currentBookingData?.startTime || "10:00";
   const endTime = currentBookingData?.endTime || "11:00";
   const cancellationReason = currentBookingData?.cancellationReason || booking?.cancellationReason;
+  const savedReview = currentBookingData?.review ?? booking?.review ?? null;
 
   return (
     <View style={styles.container}>
@@ -185,6 +188,20 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
 
         {/* Actions Stack */}
         <View style={{ gap: 10, marginTop: 10 }}>
+          {jobPhase === "COMPLETED" && savedReview && (
+            <HzCard style={styles.savedReviewCard}>
+              <Text style={styles.cardSectionLabel}>Your saved rating</Text>
+              <Text style={styles.savedReviewStars}>
+                {"★".repeat(savedReview.rating)}{"☆".repeat(5 - savedReview.rating)}
+              </Text>
+            </HzCard>
+          )}
+          {jobPhase === "COMPLETED" && !savedReview && (
+            <HzButton
+              label="Rate Service"
+              onPress={() => onViewInvoice(currentBookingData || booking)}
+            />
+          )}
           {jobPhase !== "COMPLETED" && jobPhase !== "DISPUTED" && (
             <>
               <HzButton
@@ -203,8 +220,9 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
           )}
 
           <HzButton
-            label="View Itemized Invoice (M8)"
-            onPress={onViewInvoice}
+            label="View Itemized Invoice"
+            variant="secondary"
+            onPress={() => onViewInvoice(currentBookingData || booking)}
           />
 
           {jobPhase !== "DISPUTED" && jobPhase !== "COMPLETED" && (
@@ -378,6 +396,16 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#9B9B9B",
     textTransform: "uppercase",
+  },
+  savedReviewCard: {
+    padding: 14,
+    alignItems: "center",
+  },
+  savedReviewStars: {
+    color: "#E6A900",
+    fontSize: 18,
+    letterSpacing: 2,
+    marginTop: 4,
   },
   pName: {
     fontSize: 15,
