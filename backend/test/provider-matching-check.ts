@@ -72,6 +72,7 @@ function makeProvider(overrides: ProviderOverrides) {
             bookingPreference: overrides.bookingPreference ?? "MANUAL_APPROVAL",
             bufferMinutes: overrides.omitBufferMinutes ? undefined : (overrides.bufferMinutes ?? 30),
             workingHours: overrides.workingHours ?? defaultWorkingHours(),
+            reviews: [],
           },
     providerBookings: overrides.bookings ?? [],
   };
@@ -95,6 +96,9 @@ function createServiceWithProviders(providers: any[]) {
   const prismaMock = {
     user: {
       findMany: async () => providers,
+    },
+    review: {
+      groupBy: async () => [],
     },
   };
   return new ProvidersService(prismaMock as any);

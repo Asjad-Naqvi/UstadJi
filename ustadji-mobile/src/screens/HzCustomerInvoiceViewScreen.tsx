@@ -1,21 +1,33 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
+  TextInput,
+  ActivityIndicator,
 } from "react-native";
-import { ArrowLeft, FileText, CheckCircle2, Star, ShieldCheck } from "lucide-react-native";
+import { ArrowLeft, CheckCircle2, Star } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { api, Booking, Review } from "../services/api";
+import { formatReviewTag } from "../services/review-tags";
 
 interface HzCustomerInvoiceViewScreenProps {
   onBack: () => void;
   onDone: () => void;
-  booking?: any;
+  booking?: Booking;
 }
+
+const REVIEW_TAGS = [
+  "professional",
+  "on-time",
+  "quality-work",
+  "good-communication",
+  "good-value",
+  "clean-work",
+];
 
 export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenProps> = ({
   onBack,
@@ -23,16 +35,73 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
   booking,
 }) => {
   const [rating, setRating] = useState(5);
-  const [rated, setRated] = useState(false);
+  const [comment, setComment] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [bookingData, setBookingData] = useState<Booking | undefined>(booking);
+  const [submitting, setSubmitting] = useState(false);
+  const [loadingBooking, setLoadingBooking] = useState(Boolean(booking?.id));
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const providerName = booking?.provider?.fullName || "Assigned Provider";
-  const serviceCategory = booking?.serviceCategory || "Service";
-  const bookingCode = booking?.bookingCode ? `INV-${booking.bookingCode}` : "INV-1001";
-  const laborPrice = booking?.estimatedPrice || 800;
+  useEffect(() => {
+    let active = true;
+    const bookingId = booking?.id;
+    if (!bookingId) return;
+    void api
+      .getBooking(bookingId)
+      .then((freshBooking) => {
+        if (active) {
+          setBookingData(freshBooking);
+          setLoadError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(error instanceof Error ? error.message : "Could not refresh booking");
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingBooking(false);
+      });
 
-  const handleSubmitRating = () => {
-    setRated(true);
-    Alert.alert("Shukriya! ⭐", `Your ${rating}-star review has been recorded for ${providerName}.`);
+    return () => {
+      active = false;
+    };
+  }, [booking?.id]);
+
+  const providerName = bookingData?.provider?.fullName || "Assigned Provider";
+  const serviceCategory = bookingData?.serviceCategory || "Service";
+  const bookingCode = bookingData?.bookingCode ? `INV-${bookingData.bookingCode}` : "INV-1001";
+  const laborPrice = bookingData?.estimatedPrice ?? 800;
+  const savedReview: Review | null = bookingData?.customerReview ?? bookingData?.review ?? null;
+  const providerReview: Review | null = bookingData?.providerReview ?? null;
+  const isCompleted = bookingData?.status === "COMPLETED";
+
+  const toggleTag = (tag: string) => {
+    setTags((current) =>
+      current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]
+    );
+  };
+
+  const handleSubmitRating = async () => {
+    if (!bookingData?.id || !isCompleted || savedReview || submitting) return;
+    try {
+      setSubmitting(true);
+      setReviewError(null);
+      const review = await api.createReview({
+        bookingId: bookingData.id,
+        rating,
+        ...(comment.trim() ? { comment: comment.trim() } : {}),
+        tags,
+      });
+      setBookingData((current) =>
+        current ? { ...current, review, customerReview: review } : current
+      );
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : "Could not submit your review");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -51,7 +120,9 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
               <Text style={styles.invCode}>Invoice #{bookingCode}</Text>
-              <Text style={styles.invDate}>Completed • Official Receipt</Text>
+              <Text style={styles.invDate}>
+                {bookingData?.status === "COMPLETED" ? "Completed" : bookingData?.status || "Booking"} • Official Receipt
+              </Text>
             </View>
             <View style={styles.paidBadge}>
               <CheckCircle2 size={14} color={COLORS.green} />
@@ -87,30 +158,123 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
           </View>
         </HzCard>
 
-        {/* Rating Card */}
-        <HzCard style={styles.card}>
-          <Text style={styles.rateHeading}>Rate Your Experience</Text>
-          <Text style={styles.rateSub}>How was Ustad Tariq&apos;s plumbing service?</Text>
-
-          <View style={styles.starsRow}>
-            {[1, 2, 3, 4, 5].map((star) => (
-              <TouchableOpacity key={star} onPress={() => setRating(star)}>
+        {isCompleted && providerReview ? (
+          <HzCard style={styles.card}>
+            <Text style={styles.rateHeading}>
+              Provider rated you {providerReview.rating}/5
+            </Text>
+            <View style={styles.starsRow}>
+              {[1, 2, 3, 4, 5].map((star) => (
                 <Star
-                  size={32}
-                  color={star <= rating ? "#FFC107" : "#E8E3DB"}
-                  fill={star <= rating ? "#FFC107" : "transparent"}
+                  key={star}
+                  size={24}
+                  color={star <= providerReview.rating ? "#FFC107" : "#E8E3DB"}
+                  fill={star <= providerReview.rating ? "#FFC107" : "transparent"}
                 />
-              </TouchableOpacity>
-            ))}
-          </View>
+              ))}
+            </View>
+            {providerReview.comment ? (
+              <Text style={styles.savedComment}>{providerReview.comment}</Text>
+            ) : null}
+            {providerReview.tags.length > 0 ? (
+              <Text style={styles.savedTags}>
+                {providerReview.tags.map(formatReviewTag).join(" · ")}
+              </Text>
+            ) : null}
+          </HzCard>
+        ) : null}
 
-          <HzButton
-            label={rated ? "Review Submitted ✓" : "Submit Rating & Review"}
-            disabled={rated}
-            onPress={handleSubmitRating}
-            style={{ marginTop: 14 }}
-          />
-        </HzCard>
+        {loadingBooking ? (
+          <HzCard style={styles.card}>
+            <ActivityIndicator color={COLORS.navy} />
+            <Text style={styles.rateSub}>Checking saved review…</Text>
+          </HzCard>
+        ) : savedReview ? (
+          <HzCard style={styles.card}>
+            <Text style={styles.rateHeading}>Review Submitted</Text>
+            <View style={styles.starsRow}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <Star
+                  key={star}
+                  size={28}
+                  color={star <= savedReview.rating ? "#FFC107" : "#E8E3DB"}
+                  fill={star <= savedReview.rating ? "#FFC107" : "transparent"}
+                />
+              ))}
+            </View>
+            {savedReview.comment ? <Text style={styles.savedComment}>{savedReview.comment}</Text> : null}
+            {savedReview.tags.length > 0 ? (
+              <Text style={styles.savedTags}>
+                {savedReview.tags.map(formatReviewTag).join(" · ")}
+              </Text>
+            ) : null}
+          </HzCard>
+        ) : isCompleted ? (
+          <HzCard style={styles.card}>
+            <Text style={styles.rateHeading}>Rate Your Experience</Text>
+            <Text style={styles.rateSub}>How was {providerName}&apos;s {serviceCategory.toLowerCase()} service?</Text>
+
+            <View style={styles.starsRow}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <TouchableOpacity
+                  key={star}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${star} star${star === 1 ? "" : "s"}`}
+                  onPress={() => setRating(star)}
+                  disabled={submitting}
+                >
+                  <Star
+                    size={32}
+                    color={star <= rating ? "#FFC107" : "#E8E3DB"}
+                    fill={star <= rating ? "#FFC107" : "transparent"}
+                  />
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput
+              style={styles.commentInput}
+              placeholder="Add an optional comment"
+              value={comment}
+              onChangeText={setComment}
+              multiline
+              maxLength={2000}
+              editable={!submitting}
+            />
+            <View style={styles.tagsRow}>
+              {REVIEW_TAGS.map((tag) => {
+                const selected = tags.includes(tag);
+                return (
+                  <TouchableOpacity
+                    key={tag}
+                    style={[styles.tagChip, selected && styles.tagChipSelected]}
+                    onPress={() => toggleTag(tag)}
+                    disabled={submitting || (!selected && tags.length >= 5)}
+                  >
+                    <Text style={[styles.tagText, selected && styles.tagTextSelected]}>
+                      {tag.replace(/-/g, " ")}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
+            {reviewError ? <Text style={styles.errorText}>{reviewError}</Text> : null}
+            <HzButton
+              label={submitting ? "Submitting…" : "Submit Rating & Review"}
+              disabled={submitting || !bookingData?.id}
+              onPress={() => void handleSubmitRating()}
+              style={{ marginTop: 14 }}
+            />
+          </HzCard>
+        ) : (
+          <HzCard style={styles.card}>
+            <Text style={styles.rateHeading}>Rating unavailable</Text>
+            <Text style={styles.rateSub}>You can review a service after its booking is completed.</Text>
+            {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
+          </HzCard>
+        )}
 
         <HzButton
           label="Return to Home Screen"
@@ -244,5 +408,58 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 12,
     marginTop: 14,
+  },
+  commentInput: {
+    minHeight: 76,
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 14,
+    color: "#161533",
+    textAlignVertical: "top",
+  },
+  tagsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 12,
+  },
+  tagChip: {
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  tagChipSelected: {
+    borderColor: COLORS.green,
+    backgroundColor: "rgba(76, 175, 132, 0.12)",
+  },
+  tagText: {
+    color: "#555555",
+    fontSize: 11,
+    textTransform: "capitalize",
+  },
+  tagTextSelected: {
+    color: COLORS.green,
+    fontWeight: "700",
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 12,
+    marginTop: 10,
+  },
+  savedComment: {
+    color: "#555555",
+    fontSize: 13,
+    marginTop: 12,
+    textAlign: "center",
+  },
+  savedTags: {
+    color: "#777777",
+    fontSize: 11,
+    marginTop: 8,
+    textAlign: "center",
   },
 });

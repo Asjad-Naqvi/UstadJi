@@ -23,6 +23,7 @@ import {
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard, HzChip } from "../components/HzPrimitives";
 import { api } from "../services/api";
+import { formatReviewTag } from "../services/review-tags";
 
 interface Slot {
   startTime: string;
@@ -345,40 +346,75 @@ export const HzBookingScheduleScreen: React.FC<{
           {pastBookings.length > 0 && (
             <View style={{ gap: 8 }}>
               <Text style={styles.groupHeader}>✅ Completed & Dispute History ({pastBookings.length})</Text>
-              {pastBookings.map((b) => (
-                <HzCard key={b.id} style={{ padding: 14 }}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
-                      {b.bookingCode} • {b.serviceCategory}
-                    </Text>
-                    <View
-                      style={[
-                        styles.pastBadge,
-                        b.status === "COMPLETED" && { backgroundColor: "rgba(16, 185, 129, 0.15)" },
-                        b.status === "DISPUTED" && { backgroundColor: "rgba(255, 107, 53, 0.15)" },
-                      ]}
-                    >
-                      <Text
+              {pastBookings.map((b) => {
+                const customerReview = b.customerReview ?? b.review;
+                const providerReview = b.providerReview;
+                return (
+                  <HzCard key={b.id} style={{ padding: 14 }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
+                        {b.bookingCode} • {b.serviceCategory}
+                      </Text>
+                      <View
                         style={[
-                          styles.pastBadgeText,
-                          b.status === "COMPLETED" && { color: COLORS.green },
-                          b.status === "DISPUTED" && { color: COLORS.orange },
+                          styles.pastBadge,
+                          b.status === "COMPLETED" && { backgroundColor: "rgba(16, 185, 129, 0.15)" },
+                          b.status === "DISPUTED" && { backgroundColor: "rgba(255, 107, 53, 0.15)" },
                         ]}
                       >
-                        {b.status}
-                      </Text>
+                        <Text
+                          style={[
+                            styles.pastBadgeText,
+                            b.status === "COMPLETED" && { color: COLORS.green },
+                            b.status === "DISPUTED" && { color: COLORS.orange },
+                          ]}
+                        >
+                          {b.status}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                  <Text style={{ fontSize: 12, color: "#555555", marginTop: 2 }}>
-                    Technician: {b.provider?.fullName || "Provider"} • {String(b.appointmentDate).slice(0, 10)}
-                  </Text>
-                  <HzButton
-                    label="View Itemized Invoice & Details →"
-                    style={{ marginTop: 8, height: 36, backgroundColor: b.status === "COMPLETED" ? COLORS.green : COLORS.navy }}
-                    onPress={() => onSelectBooking && onSelectBooking(b, b.status === "DISPUTED" ? "job-status" : "invoice-view")}
-                  />
-                </HzCard>
-              ))}
+                    <Text style={{ fontSize: 12, color: "#555555", marginTop: 2 }}>
+                      Technician: {b.provider?.fullName || "Provider"} • {String(b.appointmentDate).slice(0, 10)}
+                    </Text>
+                    {b.status === "COMPLETED" && customerReview && (
+                      <View style={styles.savedRating}>
+                        <Text style={styles.savedRatingStars}>
+                          {"★".repeat(customerReview.rating)}{"☆".repeat(5 - customerReview.rating)}
+                        </Text>
+                        <Text style={styles.savedRatingText}>Your saved rating</Text>
+                      </View>
+                    )}
+                    {b.status === "COMPLETED" && customerReview?.tags.length > 0 ? (
+                      <Text style={styles.providerFeedbackComment}>
+                        {customerReview.tags.map(formatReviewTag).join(" · ")}
+                      </Text>
+                    ) : null}
+                    {b.status === "COMPLETED" && providerReview && (
+                      <View style={styles.providerFeedback}>
+                        <Text style={styles.providerFeedbackTitle}>
+                          Provider rated you {providerReview.rating}/5
+                        </Text>
+                        <Text style={styles.savedRatingStars}>
+                          {"★".repeat(providerReview.rating)}{"☆".repeat(5 - providerReview.rating)}
+                        </Text>
+                        {providerReview.comment ? (
+                          <Text style={styles.providerFeedbackComment}>{providerReview.comment}</Text>
+                        ) : null}
+                        {providerReview.tags.length > 0 ? (
+                          <Text style={styles.providerFeedbackComment}>
+                            {providerReview.tags.map(formatReviewTag).join(" · ")}
+                          </Text>
+                        ) : null}
+                      </View>
+                    )}
+                    <HzButton
+                      label={b.status === "COMPLETED" && !customerReview ? "Rate Service" : "View Itemized Invoice & Details →"}
+                      style={{ marginTop: 8, height: 36, backgroundColor: b.status === "COMPLETED" ? COLORS.green : COLORS.navy }}
+                      onPress={() => onSelectBooking && onSelectBooking(b, b.status === "DISPUTED" ? "job-status" : "invoice-view")}
+                    />
+                  </HzCard>
+                );
+              })}
             </View>
           )}
         </View>
@@ -688,6 +724,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#DC2626",
     flex: 1,
+  },
+  savedRating: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+  },
+  savedRatingStars: {
+    color: "#E6A900",
+    fontSize: 15,
+    letterSpacing: 1,
+  },
+  savedRatingText: {
+    color: "#666666",
+    fontSize: 11,
+  },
+  providerFeedback: {
+    borderTopWidth: 1,
+    borderTopColor: "#EEEAE3",
+    marginTop: 8,
+    paddingTop: 8,
+  },
+  providerFeedbackTitle: {
+    color: COLORS.navy,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  providerFeedbackComment: {
+    color: "#555555",
+    fontSize: 12,
+    marginTop: 4,
   },
   sectionTitle: {
     fontSize: 14,

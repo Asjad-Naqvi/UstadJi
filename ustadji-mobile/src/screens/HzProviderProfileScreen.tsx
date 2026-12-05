@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -6,31 +6,80 @@ import {
   TouchableOpacity,
   StyleSheet,
   Image,
+  ActivityIndicator,
 } from "react-native";
-import { ArrowLeft, Star, ShieldCheck, MapPin, Clock, Award, Phone } from "lucide-react-native";
+import { ArrowLeft, Star, ShieldCheck, MapPin, Clock, Award } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { api } from "../services/api";
 
 interface HzProviderProfileScreenProps {
   provider?: any;
   onBack: () => void;
   onBook: () => void;
+  onReadReviews: () => void;
 }
 
 export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = ({
   provider,
   onBack,
   onBook,
+  onReadReviews,
 }) => {
-  const p = provider || {
-    name: "Ustad Tariq Mehmood",
-    trade: "Master Plumber",
-    rating: 4.9,
-    reviews: 128,
-    rate: 800,
-    sector: "Sector F-7 & F-8, Islamabad",
-    experience: "12 years experience",
-    avatar: "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=200&auto=format&fit=crop&q=80",
+  const [profile, setProfile] = useState<any>(provider);
+  const [loading, setLoading] = useState(Boolean(provider?.id));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const providerId = provider?.id;
+
+  useEffect(() => {
+    let active = true;
+    if (!providerId) return;
+    void api
+      .getProvider(providerId)
+      .then((details) => {
+        if (!active) return;
+        const providerProfile = details.providerProfile;
+        const summary = details.reviewSummary;
+        setProfile((current: any) => ({
+          ...current,
+          id: details.id,
+          name: details.fullName,
+          trade: providerProfile?.trade || current?.trade || "Service Professional",
+          rating: summary.reviewCount > 0 ? summary.averageRating : null,
+          reviews: summary.reviewCount,
+          reviewSummary: summary,
+          rate: providerProfile?.hourlyRate ?? current?.rate ?? 0,
+          sector: providerProfile?.sectorsCovered || current?.sector || "Service area unavailable",
+          experience: providerProfile
+            ? `${providerProfile.experienceYears} years experience`
+            : current?.experience || "",
+          verified: providerProfile?.isVerified === true,
+        }));
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(error instanceof Error ? error.message : "Could not load provider details");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [providerId]);
+
+  const p = profile || {
+    name: "Service Provider",
+    trade: "Home Services",
+    rating: null,
+    reviews: 0,
+    rate: 0,
+    sector: "Service area unavailable",
+    experience: "",
+    avatar: "",
+    verified: false,
   };
 
   return (
@@ -44,25 +93,37 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={{ padding: 16, gap: 16 }}>
+        {loading && <ActivityIndicator color={COLORS.navy} />}
+        {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
+
         {/* Profile Card */}
         <HzCard style={styles.profileCard}>
-          <Image source={{ uri: p.avatar }} style={styles.avatar} />
+          {p.avatar ? <Image source={{ uri: p.avatar }} style={styles.avatar} /> : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
             <Text style={styles.name}>{p.name}</Text>
-            <ShieldCheck size={18} color={COLORS.green} />
+            {p.verified && <ShieldCheck size={18} color={COLORS.green} />}
           </View>
           <Text style={styles.trade}>{p.trade} • {p.experience}</Text>
 
           <View style={styles.ratingBadge}>
             <Star size={16} color="#FFC107" fill="#FFC107" />
-            <Text style={styles.ratingNum}>{p.rating}</Text>
-            <Text style={styles.reviewsNum}>({p.reviews} verified reviews)</Text>
+            <Text style={styles.ratingNum}>
+              {typeof p.rating === "number" ? p.rating.toFixed(1) : "No ratings yet"}
+            </Text>
+            <Text style={styles.reviewsNum}>({p.reviews} reviews)</Text>
           </View>
 
           <View style={styles.rateBox}>
             <Text style={styles.rateLabel}>Hourly Base Rate</Text>
             <Text style={styles.rateVal}>PKR {p.rate} / hr</Text>
           </View>
+          <HzButton
+            label="Read Reviews"
+            variant="secondary"
+            disabled={!p.id}
+            style={{ marginTop: 12, alignSelf: "stretch" }}
+            onPress={onReadReviews}
+          />
         </HzCard>
 
         {/* Working Hours & Availability */}
@@ -208,6 +269,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#9B9B9B",
     marginTop: 4,
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 12,
+    textAlign: "center",
   },
   bottomBar: {
     flexDirection: "row",
