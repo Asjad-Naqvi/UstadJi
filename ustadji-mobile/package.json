@@ -4,7 +4,7 @@
   "main": "index.ts",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
-    "expo": "~58.1.0",
+    "expo": "~58.1.1",
     "expo-status-bar": "~58.0.5",
     "lucide-react-native": "^1.53.0",
     "react": "19.3.0",
