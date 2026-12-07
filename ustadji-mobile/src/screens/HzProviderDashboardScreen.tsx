@@ -8,7 +8,7 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { ArrowLeft, Bell, Map, ChevronRight, Clock } from "lucide-react-native";
+import { ArrowLeft, Bell, Clock } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 
@@ -17,7 +17,6 @@ import { api, ProviderReviewSummary } from "../services/api";
 interface HzProviderDashboardScreenProps {
   onViewJob: (booking?: any) => void;
   onViewInbox: () => void;
-  onViewDemandMap: () => void;
   onViewServiceHistory: () => void;
   onBack?: () => void;
   currentUser?: any;
@@ -26,7 +25,6 @@ interface HzProviderDashboardScreenProps {
 export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps> = ({
   onViewJob,
   onViewInbox,
-  onViewDemandMap,
   onViewServiceHistory,
   onBack,
   currentUser,
@@ -326,24 +324,6 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
         </HzCard>
       )}
 
-      {/* DEMAND HEATMAP BANNER */}
-      <TouchableOpacity
-        style={styles.heatmapBanner}
-        activeOpacity={0.9}
-        onPress={onViewDemandMap}
-      >
-        <View style={styles.heatmapContent}>
-          <Map size={24} color="#FFFFFF" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heatmapTitle}>High Demand Zones Active</Text>
-            <Text style={styles.heatmapSub}>
-              Sector F-7 and G-11 have high consumer demand.
-            </Text>
-          </View>
-          <ChevronRight size={20} color="#FFFFFF" />
-        </View>
-      </TouchableOpacity>
-
       {/* ACTIVE JOB BANNER */}
       {activeJob && (
         <HzCard style={{ marginTop: 14 }} onPress={() => onViewJob(activeJob)}>
@@ -558,26 +538,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: COLORS.orange,
-  },
-  heatmapBanner: {
-    backgroundColor: "#161533",
-    borderRadius: 16,
-    padding: 16,
-  },
-  heatmapContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  heatmapTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  heatmapSub: {
-    fontSize: 11,
-    color: "#D1D5DB",
-    marginTop: 2,
-    lineHeight: 16,
   },
 });
