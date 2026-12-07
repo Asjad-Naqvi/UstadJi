@@ -17,6 +17,7 @@ import { api } from "../services/api";
 interface HzProviderResultsScreenProps {
   currentUser?: any;
   selectedTrade?: string | null;
+  navigationParams?: { bookingId: string; excludeProviderId: string };
   onBack: () => void;
   onViewProfile: (provider: any) => void;
   onBookProvider: (provider: any) => void;
@@ -54,6 +55,7 @@ const DEFAULT_AVATARS: Record<string, string> = {
 export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = ({
   currentUser,
   selectedTrade,
+  navigationParams,
   onBack,
   onViewProfile,
   onBookProvider,
@@ -145,7 +147,9 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   };
 
   const displayedProviders = useMemo(() => {
-    const list = [...providers];
+    const list = providers.filter(
+      (provider) => provider.id !== navigationParams?.excludeProviderId
+    );
     if (sortBy === "top-rated") {
       list.sort(
         (a, b) =>
@@ -159,7 +163,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
       list.sort((a, b) => (b.reviews - a.reviews) || (b.matchScore - a.matchScore));
     }
     return list;
-  }, [providers, sortBy]);
+  }, [navigationParams?.excludeProviderId, providers, sortBy]);
 
   const filters: RefinementFilter[] = ["All Matching", "Top Rated"];
   const activeSortLabel = SORT_OPTIONS.find((s) => s.id === sortBy)?.label || "Best Match";
@@ -268,10 +272,14 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
         ) : displayedProviders.length === 0 ? (
           <HzCard style={{ padding: 20, alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
-              No matching providers found
+              {navigationParams?.excludeProviderId
+                ? "No other matching providers found"
+                : "No matching providers found"}
             </Text>
             <Text style={{ fontSize: 12, color: "#9B9B9B", textAlign: "center" }}>
-              {`Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
+              {navigationParams?.excludeProviderId
+                ? `No other ${tradeLabel || "service"} providers are available right now.`
+                : `Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
             </Text>
           </HzCard>
         ) : null}

@@ -337,6 +337,13 @@ export default function App() {
   const [reschedulingBooking, setReschedulingBooking] = useState<Booking | null>(null);
   const [currentBooking, setCurrentBooking] = useState<Booking | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
+  const [providerResultsParams, setProviderResultsParams] = useState<
+    { bookingId: string; excludeProviderId: string } | undefined
+  >();
+
+  useEffect(() => {
+    if (currentScreen !== "provider-results") setProviderResultsParams(undefined);
+  }, [currentScreen]);
 
   const visibleOwnProviderProfile =
     ownProviderProfile?.id === currentUser?.id ? ownProviderProfile : null;
@@ -645,6 +652,7 @@ export default function App() {
           <HzProviderResultsScreen
             currentUser={currentUser}
             selectedTrade={selectedTrade}
+            navigationParams={providerResultsParams}
             onBack={() => setCurrentScreen("main")}
             onViewProfile={(p) => {
               setSelectedProvider(p);
@@ -762,6 +770,15 @@ export default function App() {
               setCurrentScreen("main");
             }}
             onAccepted={() => resetNavigation("job-status", "main")}
+            onFindAlternatives={(params) => {
+              setProviderResultsParams(params);
+              setSelectedTrade(currentBooking?.serviceCategory || selectedTrade);
+              setCurrentScreen("provider-results");
+            }}
+            onGoHome={() => {
+              setActiveTab("explore");
+              setCurrentScreen("main");
+            }}
           />
         );
 

@@ -106,6 +106,7 @@ export interface Booking {
   endTime: string;
   estimatedPrice: number;
   status: string;
+  matchingState?: string;
   cancellationReason?: string | null;
   customer?: {
     id: string;

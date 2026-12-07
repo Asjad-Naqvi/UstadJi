@@ -10,62 +10,100 @@ interface HzAwaitingScreenProps {
   onCancel: (booking: Booking) => void;
   onTerminal: (booking: Booking) => void;
   onAccepted: () => void;
+  onFindAlternatives: (params: { bookingId: string; excludeProviderId: string }) => void;
+  onGoHome: () => void;
   booking?: Booking;
 }
+
+type CustomerActionOutcome = "REJECTED" | "EXPIRED";
+
+const handledBookingOutcomes = new Set<string>();
 
 export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   onBack,
   onCancel,
   onTerminal,
   onAccepted,
+  onFindAlternatives,
+  onGoHome,
   booking,
 }) => {
   const [secondsLeft, setSecondsLeft] = useState(1795); // ~29:55
   const [loading, setLoading] = useState(false);
   const [cancelDialogVisible, setCancelDialogVisible] = useState(false);
+  const [customerActionOutcome, setCustomerActionOutcome] = useState<CustomerActionOutcome | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancellationSubmitted, setCancellationSubmitted] = useState(false);
   const callbacksRef = useRef({ onAccepted, onTerminal });
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollInFlightRef = useRef(false);
 
   useEffect(() => {
     callbacksRef.current = { onAccepted, onTerminal };
   }, [onAccepted, onTerminal]);
 
+  useEffect(() => {
+    setCustomerActionOutcome(null);
+  }, [booking?.id]);
+
   const bookingCode = booking?.bookingCode || "";
   const providerName = booking?.provider?.fullName || "Service Provider";
 
   useEffect(() => {
-    let pollInterval: any;
+    let active = true;
 
     if (booking?.id && !cancelDialogVisible) {
-      // Real-time polling every 3s to detect provider acceptance automatically
-      pollInterval = setInterval(async () => {
+      const currentBookingId = booking.id;
+      const poll = async () => {
+        if (!active || pollInFlightRef.current) return;
+        pollInFlightRef.current = true;
         try {
-          const fresh = await api.getBooking(booking.id);
+          const fresh = await api.getBooking(currentBookingId);
+          if (!active) return;
           if (fresh.status === "SCHEDULED" || fresh.status === "IN_PROGRESS") {
-            clearInterval(pollInterval);
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
             Alert.alert("Request Accepted! 🎉", `${providerName} accepted your booking request. Ustad is on the way!`);
             callbacksRef.current.onAccepted();
-          } else if (fresh.status === "REJECTED" || fresh.status === "EXPIRED" || fresh.status === "CANCELLED") {
-            clearInterval(pollInterval);
+          } else if (
+            (fresh.status === "REJECTED" || fresh.status === "EXPIRED") &&
+            fresh.matchingState === "CUSTOMER_ACTION_REQUIRED"
+          ) {
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+            const outcomeKey = `${fresh.id}:${fresh.status}:${fresh.matchingState}`;
+            if (handledBookingOutcomes.has(outcomeKey)) return;
+            handledBookingOutcomes.add(outcomeKey);
+            setCustomerActionOutcome(fresh.status);
+          } else if (fresh.status === "CANCELLED") {
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
             Alert.alert("Booking Update", `Your booking request was ${fresh.status.toLowerCase()} by provider.`);
             callbacksRef.current.onTerminal(fresh);
           }
         } catch (e) {
-          console.warn("Polling booking status failed:", e);
+          if (active) console.warn("Polling booking status failed:", e);
+        } finally {
+          pollInFlightRef.current = false;
         }
-      }, 3000);
+      };
+      pollIntervalRef.current = setInterval(() => void poll(), 3000);
     }
 
+    return () => {
+      active = false;
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    };
+  }, [booking?.id, cancelDialogVisible, providerName]);
+
+  useEffect(() => {
+    if (customerActionOutcome) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
-
-    return () => {
-      clearInterval(timer);
-      if (pollInterval) clearInterval(pollInterval);
-    };
-  }, [booking?.id, cancelDialogVisible, providerName]);
+    return () => clearInterval(timer);
+  }, [customerActionOutcome]);
 
   const handleCancelBooking = async () => {
     if (!booking?.id) {
@@ -187,6 +225,53 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           </View>
         </View>
       </Modal>
+      <Modal
+        visible={customerActionOutcome !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => undefined}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.outcomeModalContent}>
+            <Text style={styles.outcomeModalTitle}>
+              {customerActionOutcome === "REJECTED"
+                ? "Provider unable to accept"
+                : "Provider did not respond"}
+            </Text>
+            <Text style={styles.outcomeModalMessage}>
+              {customerActionOutcome === "REJECTED"
+                ? "The provider could not accept your booking request."
+                : "The provider did not respond within the allowed 30-minute time."}
+            </Text>
+            <View style={styles.outcomeModalActions}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.outcomeButton}
+                onPress={() => {
+                  if (!booking?.id || !booking.providerId) return;
+                  setCustomerActionOutcome(null);
+                  onFindAlternatives({
+                    bookingId: booking.id,
+                    excludeProviderId: booking.providerId,
+                  });
+                }}
+              >
+                <Text style={styles.outcomeButtonText}>Find me other providers</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.outcomeButton}
+                onPress={() => {
+                  setCustomerActionOutcome(null);
+                  onGoHome();
+                }}
+              >
+                <Text style={styles.outcomeButtonText}>OK</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -302,6 +387,44 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     backgroundColor: "#FFFFFF",
+  },
+  outcomeModalContent: {
+    width: "100%",
+    maxWidth: 400,
+    padding: 20,
+    borderRadius: 16,
+    backgroundColor: COLORS.navy,
+  },
+  outcomeModalTitle: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  outcomeModalMessage: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+  },
+  outcomeModalActions: {
+    gap: 10,
+    marginTop: 18,
+  },
+  outcomeButton: {
+    minHeight: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  outcomeButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
+    textAlign: "center",
   },
   modalTitle: {
     color: COLORS.navy,
