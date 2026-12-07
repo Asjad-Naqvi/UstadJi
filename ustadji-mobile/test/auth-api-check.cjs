@@ -47,8 +47,10 @@ async function main() {
   assert.equal(session.token,'fixture-token');
   const checks = [
     ()=>api.getBookings(), ()=>api.getBooking('fixture-booking'),
+    ()=>api.updateProfile({fullName:'Fixture Customer',phone:'+923001234567',address:'Fixture address',sector:'F-7',city:'Islamabad'}),
     ()=>api.getAvailability('fixture-provider','2030-01-01'),
     ()=>api.updateProviderPreferences('fixture-provider',{isAvailable:false}),
+    ()=>api.updateProviderProfile('fixture-provider',{fullName:'Updated Provider',phone:'+923001234567',trade:'Plumber',experienceYears:5,hourlyRate:1000,sectorsCovered:'F-7'}),
     ()=>api.createBooking({customerId:'fixture-customer',providerId:'fixture-provider',serviceCategory:'Plumbing',issueDescription:'Fixture',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'}),
     ()=>api.acceptBooking('fixture-booking','fixture-provider'),
     ()=>api.rejectBooking('fixture-booking','fixture-provider'),
@@ -60,6 +62,28 @@ async function main() {
     await call();
     assert.equal(calls[calls.length-1].init.headers.Authorization,'Bearer fixture-token');
   }
+  const profileCall=calls.find(call=>call.url==='http://fixture.test/auth/profile');
+  assert.equal(profileCall.init.method,'PATCH');
+  assert.equal(profileCall.init.headers.Authorization,'Bearer fixture-token');
+  assert.deepEqual(JSON.parse(profileCall.init.body),{
+    fullName:'Fixture Customer',phone:'+923001234567',address:'Fixture address',sector:'F-7',city:'Islamabad',
+  });
+  const providerProfileCall=calls.find(call=>call.url==='http://fixture.test/providers/fixture-provider/profile');
+  assert.equal(providerProfileCall.init.method,'PATCH');
+  assert.equal(providerProfileCall.init.headers.Authorization,'Bearer fixture-token');
+  assert.deepEqual(JSON.parse(providerProfileCall.init.body),{
+    fullName:'Updated Provider',phone:'+923001234567',trade:'Plumber',experienceYears:5,hourlyRate:1000,sectorsCovered:'F-7',
+  });
+  await api.getProvider('fixture-provider');
+  assert.equal(calls[calls.length-1].url,'http://fixture.test/providers/fixture-provider');
+  assert.equal(calls[calls.length-1].init.headers,undefined);
+  await api.resetPassword({email:'fixture@example.test',phone:'+923001234567',newPassword:'fixture-new-password'});
+  assert.equal(calls[calls.length-1].url,'http://fixture.test/auth/reset-password');
+  assert.equal(calls[calls.length-1].init.method,'POST');
+  assert.equal(calls[calls.length-1].init.headers.Authorization,undefined);
+  assert.deepEqual(JSON.parse(calls[calls.length-1].init.body),{
+    email:'fixture@example.test',phone:'+923001234567',newPassword:'fixture-new-password',
+  });
   await clearAgentAuth();
   assert.equal(session.token,null);
   await assert.rejects(()=>api.getBooking('fixture-booking'),/log in/);

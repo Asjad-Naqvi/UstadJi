@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Modal,
 } from "react-native";
 import { Phone, Lock, Eye, EyeOff } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
@@ -48,6 +49,13 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
   const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [resetVisible, setResetVisible] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetPhone, setResetPhone] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
 
   const handleRoleChange = (role: "consumer" | "provider" | "admin") => {
     setSelectedRole(role);
@@ -141,6 +149,59 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     }
   };
 
+  const openPasswordReset = () => {
+    setResetEmail("");
+    setResetPhone("");
+    setResetNewPassword("");
+    setResetError(null);
+    setResetSuccess(null);
+    setResetVisible(true);
+  };
+
+  const closePasswordReset = () => {
+    setResetVisible(false);
+    setResetError(null);
+    setResetSuccess(null);
+  };
+
+  const handlePasswordReset = async () => {
+    setResetError(null);
+    setResetSuccess(null);
+    const email = resetEmail.trim().toLowerCase();
+    const phoneNumber = normalizePakistanPhone(resetPhone);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setResetError("Enter the email address registered to your account.");
+      return;
+    }
+    if (!/^\+923[0-9]{9}$/.test(phoneNumber)) {
+      setResetError("Enter your registered Pakistani mobile number.");
+      return;
+    }
+    if (resetNewPassword.length < 6) {
+      setResetError("Your new password must be at least 6 characters.");
+      return;
+    }
+
+    try {
+      setResetLoading(true);
+      const result = await api.resetPassword({
+        email,
+        phone: phoneNumber,
+        newPassword: resetNewPassword,
+      });
+      setPhone(email);
+      setPassword(resetNewPassword);
+      setResetSuccess(result.message || "Password reset successfully. You can now sign in.");
+    } catch (error) {
+      setResetError(
+        error instanceof Error ? error.message : "Could not reset your password. Please try again."
+      );
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
   const subtitle =
     selectedRole === "consumer"
       ? "Sign in to book services and track your requests."
@@ -149,6 +210,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         : "Sign in to monitor platform operations and users.";
 
   return (
+    <>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.topBar}>
         <Image
@@ -245,7 +307,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         </View>
 
         {/* Forgot password */}
-        <TouchableOpacity style={styles.forgotBtn}>
+        <TouchableOpacity style={styles.forgotBtn} onPress={openPasswordReset}>
           <Text style={styles.forgotText}>Forgot password?</Text>
         </TouchableOpacity>
       </View>
@@ -334,6 +396,90 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         )}
       </View>
     </ScrollView>
+    <Modal
+      visible={resetVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={closePasswordReset}
+    >
+      <View style={styles.resetOverlay}>
+        <View style={styles.resetCard}>
+          <Text style={styles.resetTitle}>Reset password</Text>
+          <Text style={styles.resetDescription}>
+            Enter the email and phone number registered to your account.
+          </Text>
+          {!resetSuccess ? (
+            <View style={styles.resetFields}>
+              <View style={styles.field}>
+                <Text style={styles.inputLabel}>Registered email</Text>
+                <TextInput
+                  style={styles.resetInput}
+                  value={resetEmail}
+                  onChangeText={setResetEmail}
+                  placeholder="you@example.com"
+                  placeholderTextColor="#9B9B9B"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                />
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.inputLabel}>Registered phone number</Text>
+                <TextInput
+                  style={styles.resetInput}
+                  value={resetPhone}
+                  onChangeText={setResetPhone}
+                  placeholder="+92 3XX XXXXXXX"
+                  placeholderTextColor="#9B9B9B"
+                  keyboardType="phone-pad"
+                />
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.inputLabel}>New password</Text>
+                <TextInput
+                  style={styles.resetInput}
+                  value={resetNewPassword}
+                  onChangeText={setResetNewPassword}
+                  placeholder="At least 6 characters"
+                  placeholderTextColor="#9B9B9B"
+                  secureTextEntry
+                />
+              </View>
+              {resetError ? (
+                <View style={styles.errorBanner}>
+                  <Text style={styles.errorText}>{resetError}</Text>
+                </View>
+              ) : null}
+              <TouchableOpacity
+                style={styles.resetSubmit}
+                onPress={handlePasswordReset}
+                disabled={resetLoading}
+              >
+                {resetLoading ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.resetSubmitText}>Reset Password</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.resetSuccess}>
+              <Text style={styles.resetSuccessText}>{resetSuccess}</Text>
+            </View>
+          )}
+          <TouchableOpacity
+            style={styles.resetClose}
+            onPress={closePasswordReset}
+            disabled={resetLoading}
+          >
+            <Text style={styles.resetCloseText}>
+              {resetSuccess ? "Back to Login" : "Cancel"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 };
 
@@ -442,6 +588,78 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "500",
     color: "#161533",
+  },
+  resetOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    padding: 20,
+  },
+  resetCard: {
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
+    padding: 20,
+    borderRadius: 18,
+    backgroundColor: "#FAF8F5",
+  },
+  resetTitle: {
+    color: "#161533",
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  resetDescription: {
+    color: "#64748B",
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  resetFields: {
+    gap: 12,
+  },
+  resetInput: {
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 14,
+    color: "#1A1A1A",
+    fontSize: 14,
+  },
+  resetSubmit: {
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#161533",
+    borderRadius: 12,
+    marginTop: 2,
+  },
+  resetSubmitText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  resetSuccess: {
+    backgroundColor: "#DCFCE7",
+    borderRadius: 12,
+    padding: 12,
+  },
+  resetSuccessText: {
+    color: "#166534",
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  resetClose: {
+    alignSelf: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  resetCloseText: {
+    color: "#334155",
+    fontSize: 13,
+    fontWeight: "600",
   },
   errorBanner: {
     backgroundColor: "#FEE2E2",

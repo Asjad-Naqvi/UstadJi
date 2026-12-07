@@ -19,6 +19,11 @@ interface HzBookingConfirmationScreenProps {
   selectedSlot?: AvailabilitySlot | null;
   selectedProvider?: any;
   currentUser?: any;
+  customerProfile?: {
+    address?: string | null;
+    sector?: string | null;
+    city?: string | null;
+  } | null;
   mode?: "booking" | "reschedule";
   existingBooking?: Booking;
 }
@@ -30,6 +35,7 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
   selectedSlot,
   selectedProvider,
   currentUser,
+  customerProfile = currentUser?.customerProfile,
   mode = "booking",
   existingBooking,
 }) => {
@@ -45,6 +51,13 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
   const selectedTime = selectedSlot
     ? `${formatTime(selectedSlot.startTime)} - ${formatTime(selectedSlot.endTime)}`
     : "Select an available time";
+  const customerAddress =
+    customerProfile?.address?.trim() ||
+    [customerProfile?.sector, customerProfile?.city].filter(Boolean).join(", ") ||
+    "Address not provided";
+  const customerArea = [customerProfile?.sector, customerProfile?.city]
+    .filter(Boolean)
+    .join(", ");
 
   const handleConfirm = async () => {
     try {
@@ -129,7 +142,12 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           </View>
           <View style={styles.detailRow}>
             <MapPin size={16} color={COLORS.navy} />
-            <Text style={styles.detailText}>House 24, Street 12, Sector F-7/2, Islamabad</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.detailText}>{customerAddress}</Text>
+              {customerArea && customerAddress !== customerArea ? (
+                <Text style={styles.detailSubText}>{customerArea}</Text>
+              ) : null}
+            </View>
           </View>
         </HzCard>
 
@@ -233,6 +251,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#1A1A1A",
     fontWeight: "500",
+  },
+  detailSubText: {
+    fontSize: 12,
+    color: "#9B9B9B",
+    marginTop: 2,
   },
   policyBox: {
     flexDirection: "row",

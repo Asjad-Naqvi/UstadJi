@@ -42,6 +42,11 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
   const issueDesc = booking?.issueDescription;
   const customerName = booking?.customer?.fullName;
   const customerPhone = booking?.customer?.phone;
+  const customerProfile = booking?.customer?.customerProfile;
+  const customerAddress =
+    customerProfile?.address?.trim() ||
+    [customerProfile?.sector, customerProfile?.city].filter(Boolean).join(", ") ||
+    "Customer address not provided";
   const cancellationReason = booking?.cancellationReason;
 
   const handleStartWork = async () => {
@@ -150,8 +155,15 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           </View>
 
           <Text style={styles.jobTitle}>{issueDesc}</Text>
-          <Text style={styles.customerText}>Customer: {customerName} • {customerPhone}</Text>
-          <Text style={styles.addressText}>📍 House 24, Street 12, Sector F-7/2, Islamabad</Text>
+          <Text style={styles.customerText}>
+            Customer: {customerName || "Name not provided"} • {customerPhone || "Phone not provided"}
+          </Text>
+          <Text style={styles.addressText}>📍 {customerAddress}</Text>
+          {customerProfile?.address && customerProfile.sector && customerProfile.city ? (
+            <Text style={styles.addressSubText}>
+              {customerProfile.sector}, {customerProfile.city}
+            </Text>
+          ) : null}
 
           {/* Stepper */}
           <View style={styles.stepperRow}>
@@ -430,6 +442,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   addressText: {
+    fontSize: 12,
+    color: "#9B9B9B",
+    marginTop: 2,
+  },
+  addressSubText: {
     fontSize: 12,
     color: "#9B9B9B",
     marginTop: 2,
