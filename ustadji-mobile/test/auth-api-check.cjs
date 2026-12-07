@@ -8,18 +8,28 @@ const ts = require('typescript');
 async function main() {
   const calls = [];
   const exports = {};
+  const session = { token: null };
+  let invalidRestore = false;
   const source = fs.readFileSync(require.resolve('../src/services/api.ts'), 'utf8');
   const compiled = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
   const sandbox = {
     exports, module:{exports}, URLSearchParams,
     process:{env:{EXPO_PUBLIC_API_BASE_URL:'http://fixture.test'}}, console:{log(){}},
     require(name) {
-      assert.equal(name, 'react-native');
-      return {Platform:{OS:'web'},NativeModules:{}};
+      if(name==='react-native')return {Platform:{OS:'web'},NativeModules:{}};
+      if(name==='./session-storage')return {
+        readStoredAccessToken:async()=>session.token,
+        storeAccessToken:async(token)=>{session.token=token;},
+        removeStoredAccessToken:async()=>{session.token=null;},
+      };
+      throw new Error(`Unexpected module: ${name}`);
     },
     fetch:async (url, init={}) => {
       calls.push({url,init});
       if(url.endsWith('/auth/signup'))return {ok:true,json:async()=>({accessToken:'fixture-signup-token',user:{id:'fixture-new-customer',role:'CUSTOMER'}})};
+      if(url.endsWith('/auth/me'))return invalidRestore
+        ? {ok:false,status:401,json:async()=>({message:'Unauthorized'})}
+        : {ok:true,status:200,json:async()=>({id:'fixture-restored-user',role:'CUSTOMER'})};
       if(url.endsWith('/auth/login')) {
         const body = JSON.parse(init.body);
         return body.password==='wrong'
@@ -34,9 +44,11 @@ async function main() {
   await assert.rejects(()=>api.getBookings(),/log in/);
   assert.equal(calls.length,0);
   await api.login('fixture@example.test','fixture-password');
+  assert.equal(session.token,'fixture-token');
   const checks = [
     ()=>api.getBookings(), ()=>api.getBooking('fixture-booking'),
     ()=>api.getAvailability('fixture-provider','2030-01-01'),
+    ()=>api.updateProviderPreferences('fixture-provider',{isAvailable:false}),
     ()=>api.createBooking({customerId:'fixture-customer',providerId:'fixture-provider',serviceCategory:'Plumbing',issueDescription:'Fixture',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'}),
     ()=>api.acceptBooking('fixture-booking','fixture-provider'),
     ()=>api.rejectBooking('fixture-booking','fixture-provider'),
@@ -48,14 +60,25 @@ async function main() {
     await call();
     assert.equal(calls[calls.length-1].init.headers.Authorization,'Bearer fixture-token');
   }
-  clearAgentAuth();
+  await clearAgentAuth();
+  assert.equal(session.token,null);
   await assert.rejects(()=>api.getBooking('fixture-booking'),/log in/);
   await assert.rejects(()=>agentChat({message:'Fixture'}),/login/);
   await api.login('fixture@example.test','fixture-password');
   await assert.rejects(()=>api.login('fixture@example.test','wrong'),/Invalid credentials/);
   await assert.rejects(()=>api.getBookings(),/log in/);
   await api.signup({fullName:'Fixture',email:'new@example.test',password:'fixture-password'});
+  assert.equal(session.token,'fixture-signup-token');
   await api.getBookings();assert.equal(calls[calls.length-1].init.headers.Authorization,'Bearer fixture-signup-token');
-  console.log('PASS: booking and agent requests carry login JWT; sign-out and failed login clear access. No network requests.');
+  session.token='fixture-restored-token';
+  const restoredUser=await api.restoreAuthSession();
+  assert.equal(restoredUser.id,'fixture-restored-user');
+  assert.equal(calls[calls.length-1].url,'http://fixture.test/auth/me');
+  assert.equal(calls[calls.length-1].init.headers.Authorization,'Bearer fixture-restored-token');
+  invalidRestore=true;
+  session.token='expired-fixture-token';
+  assert.equal(await api.restoreAuthSession(),null);
+  assert.equal(session.token,null);
+  console.log('PASS: auth sessions persist and restore; booking and agent requests carry login JWT; sign-out and failed login clear access. No network requests.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
