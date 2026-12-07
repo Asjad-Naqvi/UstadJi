@@ -1,5 +1,10 @@
 // Automatically uses dynamic host IP from Metro or LAN IP for physical phones on Expo Go and localhost for Web
 import { Platform, NativeModules } from "react-native";
+import {
+  readStoredAccessToken,
+  removeStoredAccessToken,
+  storeAccessToken,
+} from "./session-storage";
 
 export interface Review {
   id: string;
@@ -46,6 +51,7 @@ export interface ProviderProfile {
   reviewCount: number;
   sectorsCovered: string;
   isVerified: boolean;
+  isAvailable: boolean;
   bookingPreference: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
   recentReviews?: Review[];
 }
@@ -86,6 +92,14 @@ export interface Booking {
   review: Review | null;
 }
 
+export interface AvailabilitySlot {
+  startTime: string;
+  endTime: string;
+  isAvailable: boolean;
+  isLocked: boolean;
+  reason?: string;
+}
+
 function getHostIp(): string {
   if (Platform.OS === "web") return "localhost";
   const scriptURL = NativeModules.SourceCode?.scriptURL;
@@ -107,7 +121,10 @@ export const API_BASE_URL =
     : `http://${API_HOST_IP}:4000`) : "");
 
 let accessToken: string | null = null;
-export function clearAgentAuth() { accessToken = null; }
+export async function clearAgentAuth(): Promise<void> {
+  accessToken = null;
+  await removeStoredAccessToken();
+}
 function authenticatedHeaders() {
   if(!accessToken) throw new Error('Please log in to the backend to access bookings.');
   return {'Content-Type':'application/json',Authorization:`Bearer ${accessToken}`};
@@ -126,6 +143,7 @@ export const api = {
   // Auth
   async login(email: string, password: string) {
     accessToken = null;
+    await removeStoredAccessToken();
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -136,6 +154,10 @@ export const api = {
       throw new Error(err.message || "Login failed");
     }
     const data = await res.json();
+    if (typeof data.accessToken !== "string" || !data.accessToken) {
+      throw new Error("Login response did not contain an access token.");
+    }
+    await storeAccessToken(data.accessToken);
     accessToken = data.accessToken;
     return data;
   },
@@ -155,7 +177,7 @@ export const api = {
     sectorsCovered?: string;
     bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
   }) {
-    clearAgentAuth();
+    await clearAgentAuth();
     const res = await fetch(`${API_BASE_URL}/auth/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -168,9 +190,31 @@ export const api = {
     }
     const result = await res.json();
     if (result.accessToken) {
+      await storeAccessToken(result.accessToken);
       accessToken = result.accessToken;
     }
     return result;
+  },
+
+  async restoreAuthSession() {
+    const storedToken = await readStoredAccessToken();
+    if (!storedToken) {
+      accessToken = null;
+      return null;
+    }
+
+    accessToken = storedToken;
+    const res = await fetch(`${API_BASE_URL}/auth/me`, {
+      headers: authenticatedHeaders(),
+    });
+    if (res.status === 401 || res.status === 403) {
+      await clearAgentAuth();
+      return null;
+    }
+    if (!res.ok) {
+      throw new Error("Could not verify the saved login session.");
+    }
+    return res.json();
   },
 
   // Providers
@@ -271,6 +315,7 @@ export const api = {
   async updateProviderPreferences(
     id: string,
     data: {
+      isAvailable?: boolean;
       bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
       bufferMinutes?: number;
       workingHours?: {
@@ -281,11 +326,9 @@ export const api = {
       }[];
     }
   ) {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     const res = await fetch(`${API_BASE_URL}/providers/${id}/preferences`, {
       method: "PATCH",
-      headers,
+      headers: authenticatedHeaders(),
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -296,12 +339,14 @@ export const api = {
   },
 
   // Module 5: Booking & Scheduling
-  async getAvailability(providerId: string, date: string) {
+  async getAvailability(providerId: string, date: string): Promise<AvailabilitySlot[]> {
+    const params = new URLSearchParams({ date });
     const res = await fetch(
-      `${API_BASE_URL}/bookings/availability/${providerId}?date=${date}`, {headers:authenticatedHeaders()}
+      `${API_BASE_URL}/bookings/availability/${encodeURIComponent(providerId)}?${params.toString()}`,
+      { headers: authenticatedHeaders() }
     );
     if (!res.ok) throw new Error("Failed to fetch available time slots");
-    return res.json();
+    return res.json() as Promise<AvailabilitySlot[]>;
   },
 
   async createBooking(data: {
@@ -411,3 +456,7 @@ export const api = {
     return res.json();
   },
 };
+
+export async function restoreAuthSession() {
+  return api.restoreAuthSession();
+}

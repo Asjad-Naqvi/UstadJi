@@ -1,6 +1,8 @@
-import React, { useState } from "react";
-import { clearAgentAuth } from './src/services/api';
+import React, { useCallback, useEffect, useState } from "react";
+import { clearAgentAuth, restoreAuthSession } from './src/services/api';
 import {
+  BackHandler,
+  Platform,
   StatusBar,
   StyleSheet,
   View,
@@ -31,6 +33,7 @@ import { HzProviderResultsScreen } from "./src/screens/HzProviderResultsScreen";
 import { HzProviderProfileScreen } from "./src/screens/HzProviderProfileScreen";
 import { HzProviderReviewsScreen } from "./src/screens/HzProviderReviewsScreen";
 import { HzDateTimePickerScreen } from "./src/screens/HzDateTimePickerScreen";
+import type { DateTimePickerCaller } from "./src/screens/HzDateTimePickerScreen";
 import { HzBookingConfirmationScreen } from "./src/screens/HzBookingConfirmationScreen";
 import { HzAwaitingScreen } from "./src/screens/HzAwaitingScreen";
 import { HzJobStatusScreen } from "./src/screens/HzJobStatusScreen";
@@ -42,24 +45,157 @@ import { HzProviderActiveJobScreen } from "./src/screens/HzProviderActiveJobScre
 import { HzAdminDashboardScreen } from "./src/screens/HzAdminDashboardScreen";
 import { HzCard, HzButton } from "./src/components/HzPrimitives";
 import { LogOut, Heart, User, Shield } from "lucide-react-native";
+import type { AvailabilitySlot, Booking } from "./src/services/api";
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<string>("splash");
+  const [currentScreen, setRoute] = useState<string>("splash");
+  const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
+  const [signupOrigin, setSignupOrigin] = useState<"welcome" | "login">("welcome");
   const [userRole, setUserRole] = useState<"consumer" | "provider" | "admin">("consumer");
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>("explore");
+  const [splashFinished, setSplashFinished] = useState(false);
+  const [authRestoring, setAuthRestoring] = useState(true);
+  const [initialNavigationDone, setInitialNavigationDone] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  const resetNavigation = useCallback((screen: string, previousScreen?: string) => {
+    setNavigationHistory(previousScreen ? [previousScreen] : []);
+    setRoute(screen);
+  }, []);
+
+  const navigate = useCallback((screen: string) => {
+    if (screen === currentScreen) return;
+
+    if (screen === "main" || screen === "admin") {
+      setNavigationHistory([]);
+    } else if (navigationHistory[navigationHistory.length - 1] === screen) {
+      setNavigationHistory((history) => history.slice(0, -1));
+    } else {
+      setNavigationHistory((history) => [...history, currentScreen]);
+    }
+    setRoute(screen);
+  }, [currentScreen, navigationHistory]);
+
+  const setCurrentScreen = navigate;
+
+  const handleSignOut = useCallback(() => {
+    setCurrentUser(null);
+    setUserRole("consumer");
+    setCurrentBooking(null);
+    setSelectedProvider(null);
+    setActiveTab("explore");
+    setSessionError(null);
+    resetNavigation("login");
+    void clearAgentAuth().catch((error: unknown) => {
+      setSessionError(
+        error instanceof Error ? error.message : "Could not clear the saved login session."
+      );
+    });
+  }, [resetNavigation]);
+
+  const goBack = useCallback((fallbackScreen?: string): boolean => {
+    if (navigationHistory.length > 0) {
+      const previousScreen = navigationHistory[navigationHistory.length - 1];
+      setNavigationHistory((history) => history.slice(0, -1));
+      setRoute(previousScreen);
+      return true;
+    }
+    if (fallbackScreen) {
+      resetNavigation(fallbackScreen);
+      return true;
+    }
+    if (currentUser) {
+      handleSignOut();
+      return true;
+    }
+    if (currentScreen !== "welcome") {
+      resetNavigation("welcome");
+      return true;
+    }
+    return false;
+  }, [currentScreen, currentUser, handleSignOut, navigationHistory, resetNavigation]);
+
+  useEffect(() => {
+    let active = true;
+    void restoreAuthSession()
+      .then((user) => {
+        if (!active || !user) return;
+        const role =
+          user.role === "ADMIN" ? "admin" : user.role === "PROVIDER" ? "provider" : "consumer";
+        setUserRole(role);
+        setCurrentUser(user);
+        setActiveTab(role === "provider" ? "dashboard" : "explore");
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSessionError(
+            error instanceof Error
+              ? `Could not restore your session: ${error.message}`
+              : "Could not restore your session. Please sign in again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setAuthRestoring(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!splashFinished || authRestoring || initialNavigationDone) return;
+    resetNavigation(
+      sessionError ? "login" : currentUser ? (userRole === "admin" ? "admin" : "main") : "welcome"
+    );
+    setInitialNavigationDone(true);
+  }, [
+    authRestoring,
+    currentUser,
+    initialNavigationDone,
+    resetNavigation,
+    sessionError,
+    splashFinished,
+    userRole,
+  ]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => goBack());
+    return () => subscription.remove();
+  }, [goBack]);
 
   // Flow State
   const [selectedProvider, setSelectedProvider] = useState<any>(null);
   const [providerReviewsReturnScreen, setProviderReviewsReturnScreen] = useState<
     "provider-results" | "provider-profile"
   >("provider-profile");
-  const [bookingDate, setBookingDate] = useState("Tomorrow");
-  const [bookingTime, setBookingTime] = useState("10:00 AM - 11:00 AM");
-  const [currentBooking, setCurrentBooking] = useState<any>(null);
+  const [bookingDate, setBookingDate] = useState("");
+  const [bookingSlot, setBookingSlot] = useState<AvailabilitySlot | null>(null);
+  const [dateTimeMode, setDateTimeMode] = useState<"booking" | "reschedule">("booking");
+  const [dateTimeCaller, setDateTimeCaller] = useState<DateTimePickerCaller>("provider-results");
+  const [reschedulingBooking, setReschedulingBooking] = useState<Booking | null>(null);
+  const [currentBooking, setCurrentBooking] = useState<Booking | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
 
+  const openDateTimePicker = (
+    provider: any,
+    caller: DateTimePickerCaller,
+    booking?: Booking
+  ) => {
+    setSelectedProvider(provider);
+    setDateTimeCaller(caller);
+    setDateTimeMode(booking ? "reschedule" : "booking");
+    setReschedulingBooking(booking || null);
+    setBookingDate("");
+    setBookingSlot(null);
+    setCurrentScreen("date-time-picker");
+  };
+
   const handleLoginSuccess = (role: "consumer" | "provider" | "admin", user?: any) => {
+    setSessionError(null);
     setUserRole(role);
     setCurrentUser(user);
     if (role === "consumer") {
@@ -73,31 +209,22 @@ export default function App() {
     }
   };
 
-  const handleSignOut = () => {
-    clearAgentAuth();
-    setCurrentScreen("login");
-    setCurrentUser(null);
-  };
-
   const renderScreen = () => {
     switch (currentScreen) {
       case "splash":
         return (
           <HzSplashScreen
-            onFinish={() => {
-              if (currentUser) {
-                setCurrentScreen(userRole === "admin" ? "admin" : "main");
-              } else {
-                setCurrentScreen("welcome");
-              }
-            }}
+            onFinish={() => setSplashFinished(true)}
           />
         );
 
       case "welcome":
         return (
           <HzWelcomeScreen
-            onGetStarted={() => setCurrentScreen("role-select")}
+            onGetStarted={() => {
+              setSignupOrigin("welcome");
+              setCurrentScreen("role-select");
+            }}
             onLogin={() => setCurrentScreen("login")}
             onSkip={() => setCurrentScreen("login")}
           />
@@ -107,8 +234,14 @@ export default function App() {
         return (
           <HzLoginScreen
             onLoginSuccess={handleLoginSuccess}
-            onRegister={() => setCurrentScreen("role-select")}
-            onRoleSelect={() => setCurrentScreen("role-select")}
+            onRegister={() => {
+              setSignupOrigin("login");
+              setCurrentScreen("role-select");
+            }}
+            onRoleSelect={() => {
+              setSignupOrigin("login");
+              setCurrentScreen("role-select");
+            }}
           />
         );
 
@@ -123,7 +256,7 @@ export default function App() {
                 setCurrentScreen("provider-onboarding");
               }
             }}
-            onBack={() => setCurrentScreen("welcome")}
+            onBack={() => goBack(signupOrigin)}
           />
         );
 
@@ -192,7 +325,7 @@ export default function App() {
                 <Text style={styles.signOutText}>Sign Out</Text>
               </TouchableOpacity>
             </View>
-            <HzAdminDashboardScreen onNavigate={(s) => setCurrentScreen("login")} />
+            <HzAdminDashboardScreen onNavigate={handleSignOut} />
           </View>
         );
 
@@ -257,8 +390,7 @@ export default function App() {
               setCurrentScreen("provider-profile");
             }}
             onBookProvider={(p) => {
-              setSelectedProvider(p);
-              setCurrentScreen("date-time-picker");
+              openDateTimePicker(p, "provider-results");
             }}
             onReadReviews={(p) => {
               setSelectedProvider(p);
@@ -274,7 +406,7 @@ export default function App() {
             key={selectedProvider?.id}
             provider={selectedProvider}
             onBack={() => setCurrentScreen("provider-results")}
-            onBook={() => setCurrentScreen("date-time-picker")}
+            onBook={() => openDateTimePicker(selectedProvider, "provider-profile")}
             onReadReviews={() => {
               setProviderReviewsReturnScreen("provider-profile");
               setCurrentScreen("provider-reviews");
@@ -304,10 +436,16 @@ export default function App() {
       case "date-time-picker":
         return (
           <HzDateTimePickerScreen
-            onBack={() => setCurrentScreen("provider-results")}
-            onConfirm={(d, t) => {
+            providerId={dateTimeMode === "reschedule"
+              ? reschedulingBooking?.providerId
+              : selectedProvider?.id}
+            mode={dateTimeMode}
+            bookingId={reschedulingBooking?.id}
+            callerScreen={dateTimeCaller}
+            onBack={(callerScreen) => setCurrentScreen(callerScreen)}
+            onConfirm={(d, slot) => {
               setBookingDate(d);
-              setBookingTime(t);
+              setBookingSlot(slot);
               setCurrentScreen("booking-confirm");
             }}
           />
@@ -317,17 +455,28 @@ export default function App() {
         return (
           <HzBookingConfirmationScreen
             selectedDate={bookingDate}
-            selectedTime={bookingTime}
-            selectedProvider={selectedProvider}
+            selectedSlot={bookingSlot}
+            selectedProvider={dateTimeMode === "reschedule" && reschedulingBooking
+              ? {
+                  id: reschedulingBooking.providerId,
+                  name: reschedulingBooking.provider?.fullName,
+                  trade: reschedulingBooking.serviceCategory,
+                  rate: reschedulingBooking.estimatedPrice,
+                }
+              : selectedProvider}
             currentUser={currentUser}
+            mode={dateTimeMode}
+            existingBooking={reschedulingBooking || undefined}
             onBack={() => setCurrentScreen("date-time-picker")}
             onConfirm={(b) => {
+              if (!b) return;
               setCurrentBooking(b);
-              if (b?.status === "SCHEDULED") {
-                setCurrentScreen("job-status");
-              } else {
-                setCurrentScreen("awaiting");
-              }
+              resetNavigation(
+                dateTimeMode === "reschedule" || b.status === "SCHEDULED"
+                  ? "job-status"
+                  : "awaiting",
+                "main"
+              );
             }}
           />
         );
@@ -335,30 +484,43 @@ export default function App() {
       case "awaiting":
         return (
           <HzAwaitingScreen
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => {
               setActiveTab("bookings");
               setCurrentScreen("main");
             }}
-            onCancel={() => {
+            onCancel={(booking) => {
+              setCurrentBooking(booking);
               setActiveTab("bookings");
               setCurrentScreen("main");
             }}
-            onAccepted={() => setCurrentScreen("job-status")}
+            onTerminal={(booking) => {
+              setCurrentBooking(booking);
+              setActiveTab("bookings");
+              setCurrentScreen("main");
+            }}
+            onAccepted={() => resetNavigation("job-status", "main")}
           />
         );
 
       case "job-status":
         return (
           <HzJobStatusScreen
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
-            onReschedule={() => setCurrentScreen("date-time-picker")}
+            onReschedule={() =>
+              currentBooking &&
+              openDateTimePicker(null, "job-status", currentBooking)
+            }
             onViewInvoice={(booking) => {
               if (booking) setCurrentBooking(booking);
               setCurrentScreen("invoice-view");
             }}
-            onCancel={() => setCurrentScreen("main")}
+            onCancel={(booking) => {
+              setCurrentBooking(booking);
+              setActiveTab("bookings");
+              setCurrentScreen("main");
+            }}
           />
         );
 
@@ -366,7 +528,7 @@ export default function App() {
         return (
           <HzCustomerInvoiceViewScreen
             key={currentBooking?.id}
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("job-status")}
             onDone={() => setCurrentScreen("main")}
           />
@@ -375,7 +537,7 @@ export default function App() {
       case "provider-active-job":
         return (
           <HzProviderActiveJobScreen
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
             onFinishJob={() => setCurrentScreen("main")}
           />
@@ -393,13 +555,13 @@ export default function App() {
                   <HzHomeScreen
                     user={currentUser}
                     onSelectTrade={setSelectedTrade}
-                    onBack={() => setCurrentScreen("login")}
+                    onBack={goBack}
                     onNavigate={(screen) => {
                       if (screen === "ai_chat") setCurrentScreen("chat");
                       else if (screen === "issue_capture") setCurrentScreen("issue-capture");
                       else if (screen === "explore") setCurrentScreen("provider-results");
                       else if (screen === "provider_profile") setCurrentScreen("provider-results");
-                      else if (screen === "role_selection") setCurrentScreen("login");
+                      else if (screen === "role_selection") handleSignOut();
                     }}
                   />
                 )}
@@ -472,7 +634,7 @@ export default function App() {
                   <HzProviderDashboardScreen
                     key={currentUser?.id}
                     currentUser={currentUser}
-                    onBack={() => setCurrentScreen("login")}
+                    onBack={goBack}
                     onViewJob={(b) => {
                       if (b) setCurrentBooking(b);
                       setCurrentScreen("provider-active-job");
@@ -484,7 +646,7 @@ export default function App() {
                 )}
                 {activeTab === "inbox" && (
                   <HzProviderInboxScreen
-                    providerId={currentUser?.id || "1e1a0343-e483-47f4-bdb3-7e120017ce84"}
+                    providerId={currentUser?.id}
                     onBack={() => setActiveTab("dashboard")}
                     onJobAccepted={(b) => {
                       if (b) setCurrentBooking(b);
@@ -529,7 +691,10 @@ export default function App() {
       <AgentChatProvider key={currentUser?.id || 'signed-out'}>
       <SafeAreaView style={styles.safeArea}>
         <ExpoStatusBar style="dark" />
-        {renderScreen()}
+        <View style={Platform.OS === "web" ? styles.webViewport : styles.mobileViewport}>
+          {sessionError ? <Text style={styles.sessionError}>{sessionError}</Text> : null}
+          {renderScreen()}
+        </View>
       </SafeAreaView>
       </AgentChatProvider>
     </SafeAreaProvider>
@@ -539,8 +704,33 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: Platform.OS === "web" ? "#EFEDE8" : "#FAF8F5",
     paddingTop: StatusBar.currentHeight || 0,
+  },
+  mobileViewport: {
+    flex: 1,
+  },
+  webViewport: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
+    backgroundColor: "#FAF8F5",
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: "#E8E3DB",
+    shadowColor: "#161533",
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  sessionError: {
+    backgroundColor: "#FEE2E2",
+    color: "#B91C1C",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    fontSize: 12,
+    textAlign: "center",
   },
   adminTopBar: {
     height: 52,

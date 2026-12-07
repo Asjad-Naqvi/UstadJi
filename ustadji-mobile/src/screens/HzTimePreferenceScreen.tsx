@@ -43,7 +43,7 @@ const PROVIDER_SLOTS = [
   { id: "morning", label: "Morning (6am-12pm)", startTime: "06:00", endTime: "12:00" },
   { id: "afternoon", label: "Afternoon (12pm-5pm)", startTime: "12:00", endTime: "17:00" },
   { id: "evening", label: "Evening (5pm-9pm)", startTime: "17:00", endTime: "21:00" },
-  { id: "night", label: "Night (9pm-12am)", startTime: "21:00", endTime: "23:59" },
+  { id: "night", label: "Night (9pm-12am)", startTime: "21:00", endTime: "24:00" },
 ];
 
 interface HzTimePreferenceScreenProps {
@@ -63,14 +63,17 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
   const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
   const [selectedSlots, setSelectedSlots] = useState<string[]>(["morning", "afternoon"]);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const toggleDay = (day: number) => {
+    setSaveError(null);
     setSelectedDays((prev) =>
       prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
     );
   };
 
   const toggleSlot = (slotId: string) => {
+    setSaveError(null);
     setSelectedSlots((prev) =>
       prev.includes(slotId) ? prev.filter((s) => s !== slotId) : [...prev, slotId]
     );
@@ -82,26 +85,34 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
       return;
     }
 
-    const activeSlots = PROVIDER_SLOTS.filter((s) => selectedSlots.includes(s.id));
-    const startTime = activeSlots.length > 0 ? activeSlots[0].startTime : "09:00";
-    const endTime = activeSlots.length > 0 ? activeSlots[activeSlots.length - 1].endTime : "18:00";
+    setSaveError(null);
+    if (!user?.id) {
+      setSaveError("Your provider account is not available. Please sign in again before continuing.");
+      return;
+    }
 
-    const workingHours = [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
-      dayOfWeek,
-      startTime,
-      endTime,
-      isWorkingDay: selectedDays.includes(dayOfWeek),
-    }));
+    const activeSlots = PROVIDER_SLOTS.filter((slot) => selectedSlots.includes(slot.id));
+    const workingHours = PROVIDER_DAYS.flatMap(({ dayOfWeek }) =>
+      selectedDays.includes(dayOfWeek)
+        ? activeSlots.map((slot) => ({
+            dayOfWeek,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            isWorkingDay: true,
+          }))
+        : []
+    );
 
-    if (user?.id) {
-      try {
-        setSaving(true);
-        await api.updateProviderPreferences(user.id, { workingHours });
-      } catch (err) {
-        console.warn("Could not persist working hours to backend:", err);
-      } finally {
-        setSaving(false);
-      }
+    try {
+      setSaving(true);
+      await api.updateProviderPreferences(user.id, { workingHours });
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "Could not save your working hours. Please retry."
+      );
+      return;
+    } finally {
+      setSaving(false);
     }
 
     onContinue({ workingHours, selectedDays, selectedSlots });
@@ -241,6 +252,11 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
             </View>
           </>
         )}
+        {saveError ? (
+          <View style={styles.saveError}>
+            <Text style={styles.saveErrorText}>{saveError}</Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* Bottom CTA */}
@@ -340,6 +356,13 @@ const styles = StyleSheet.create({
   chipTextActive: { color: "#FFFFFF" },
   chipTextInactive: { color: "#2A2A2A" },
   summaryText: { fontSize: 12, fontWeight: "500", textAlign: "center", marginBottom: 10 },
+  saveError: {
+    backgroundColor: "#FEE2E2",
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 4,
+  },
+  saveErrorText: { color: "#B91C1C", fontSize: 13, lineHeight: 18 },
   ctaBar: {
     paddingHorizontal: 20,
     paddingBottom: 24,

@@ -11,6 +11,7 @@ import {
 import { Phone, Lock, Eye, EyeOff } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
 import { api } from "../services/api";
+import { normalizePakistanPhone } from "../services/phone";
 
 interface HzLoginScreenProps {
   onLoginSuccess: (role: "consumer" | "provider" | "admin", user?: any) => void;
@@ -43,7 +44,6 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
   const [selectedProviderIndex, setSelectedProviderIndex] = useState(0);
   const [phone, setPhone] = useState(CONSUMER_PROFILES[0].phone);
   const [password, setPassword] = useState("password123");
-  const [currentEmail, setCurrentEmail] = useState(CONSUMER_PROFILES[0].email);
   const [showPassword, setShowPassword] = useState(false);
   const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -55,16 +55,13 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     if (role === "consumer") {
       const p = CONSUMER_PROFILES[selectedConsumerIndex];
       setPhone(p.phone);
-      setCurrentEmail(p.email);
       setPassword("password123");
     } else if (role === "provider") {
       const p = PROVIDER_PROFILES[selectedProviderIndex];
       setPhone(p.phone);
-      setCurrentEmail(p.email);
       setPassword("password123");
     } else {
       setPhone("admin@ustadji.pk");
-      setCurrentEmail("admin@ustadji.pk");
       setPassword("adminpassword");
     }
   };
@@ -73,7 +70,6 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     setSelectedConsumerIndex(index);
     const p = CONSUMER_PROFILES[index];
     setPhone(p.phone);
-    setCurrentEmail(p.email);
     setPassword("password123");
   };
 
@@ -81,7 +77,6 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     setSelectedProviderIndex(index);
     const p = PROVIDER_PROFILES[index];
     setPhone(p.phone);
-    setCurrentEmail(p.email);
     setPassword("password123");
   };
 
@@ -107,7 +102,6 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     // Determine email to use
     let email = "";
     const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const phoneRe = /^((\+92)|(0092)|(0))?3[0-9]{9}$/;
     const strippedPhone = identifier.replace(/[\s\-()]/g, "");
 
     if (identifier.includes("@")) {
@@ -116,14 +110,18 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         return;
       }
       email = identifier.toLowerCase();
-    } else if (phoneRe.test(strippedPhone)) {
-      const cMatch = CONSUMER_PROFILES.find((c) => c.phone.replace(/\s+/g, "") === strippedPhone);
-      const pMatch = PROVIDER_PROFILES.find((p) => p.phone.replace(/\s+/g, "") === strippedPhone);
+    } else if (/^\+923[0-9]{9}$/.test(normalizePakistanPhone(strippedPhone))) {
+      const normalizedPhone = normalizePakistanPhone(strippedPhone);
+      const cMatch = CONSUMER_PROFILES.find(
+        (profile) => normalizePakistanPhone(profile.phone) === normalizedPhone
+      );
+      const pMatch = PROVIDER_PROFILES.find(
+        (profile) => normalizePakistanPhone(profile.phone) === normalizedPhone
+      );
       if (cMatch) email = cMatch.email;
       else if (pMatch) email = pMatch.email;
-      else if (currentEmail) email = currentEmail;
       else {
-        setErrorMsg("Please enter your registered email address to log in.");
+        setErrorMsg("No account was found for that phone number. Enter your registered email address instead.");
         return;
       }
     } else {
