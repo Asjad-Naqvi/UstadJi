@@ -19,6 +19,12 @@ const jwt=new JwtService({secret:process.env.JWT_SECRET});
 const actors:Record<string,any>={c:{id:'c',role:'CUSTOMER'},p:{id:'p',role:'PROVIDER'},a:{id:'a',role:'ADMIN'},c2:{id:'c2',role:'CUSTOMER'},p2:{id:'p2',role:'PROVIDER'}};
 const password=hashSync('fixture-password',4);
 for(const actor of Object.values(actors)){actor.email=actor.id+'@example.test';actor.password=password;}
+actors.c.phone='+923001234567';
+actors.c.customerProfile={userId:'c',address:'Old Street',sector:'F-7',city:'Islamabad'};
+actors.c2.phone='+923001234568';
+actors.c2.customerProfile={userId:'c2',address:null,sector:'G-11',city:'Islamabad'};
+actors.p.providerProfile={userId:'p'};
+actors.demo={id:'demo',role:'CUSTOMER',email:'zain@ustadji.pk',phone:'+923005551234',password,customerProfile:{userId:'demo',address:null,sector:'F-7/2',city:'Islamabad'}};
 const records=[{id:'b1',customerId:'c',providerId:'p',status:'SCHEDULED'},{id:'b2',customerId:'c2',providerId:'p2',status:'SCHEDULED'}];
 const writes:any[]=[];
 const bookings={
@@ -32,13 +38,41 @@ const bookings={
   updateStatus:async(id:string,dto:any)=>{writes.push({action:'status',id,...dto});return dto;},
 };
 let signups=0;
-@Global()
-@Module({providers:[{provide:PrismaService,useValue:{user:{
-  findUnique:async({where}:any)=>where.id?actors[where.id]:Object.values(actors).find(a=>a.email===where.email),
+const fixturePrisma:any={};
+const findActor=(where:any)=>where.id
+  ? actors[Object.keys(actors).find((key)=>actors[key].id===where.id) ?? '']
+  : Object.values(actors).find((actor)=>actor.email===where.email);
+fixturePrisma.user={
+  findUnique:async({where,include}:any)=>{
+    const actor=findActor(where);
+    if(!actor)return null;
+    return {
+      ...actor,
+      ...(include?.customerProfile?{customerProfile:actor.customerProfile??null}:{}),
+      ...(include?.providerProfile?{providerProfile:actor.providerProfile??null}:{}),
+    };
+  },
   findFirst:async()=>null,
   create:async({data}:any)=>{signups++;return {id:'fixture-signup',...data};},
-}}}],exports:[PrismaService]})class FixturePrisma {}
-@Module({imports:[FixturePrisma,AuthModule],controllers:[BookingsController,ProvidersController],providers:[
+  update:async({where,data}:any)=>{
+    const actor=findActor(where);
+    if(!actor)throw new Error('Fixture user not found');
+    Object.assign(actor,data);
+    return actor;
+  },
+};
+fixturePrisma.customerProfile={
+  update:async({where,data}:any)=>{
+    const actor=Object.values(actors).find((candidate:any)=>candidate.id===where.userId) as any;
+    if(!actor?.customerProfile)throw new Error('Fixture customer profile not found');
+    Object.assign(actor.customerProfile,data);
+    return actor.customerProfile;
+  },
+};
+fixturePrisma.$transaction=async(callback:any)=>callback(fixturePrisma);
+@Global()
+@Module({providers:[{provide:PrismaService,useValue:fixturePrisma}],exports:[PrismaService]})class FixturePrismaModule {}
+@Module({imports:[FixturePrismaModule,AuthModule],controllers:[BookingsController,ProvidersController],providers:[
   {provide:BookingsService,useValue:bookings},
   {provide:ProvidersService,useValue:{updatePreferences:async(id:string,body:any)=>{writes.push({action:'preferences',id});return body;}}},
 ]})class SecurityFixture {}
@@ -53,12 +87,35 @@ async function main(){
   const create={providerId:'p',serviceCategory:'Plumbing',issueDescription:'Fixture leak',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'};
   const reschedule={newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'11:00',requestedBy:'ADMIN'};
   try{
-    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['PATCH','/bookings/b1/status']])assert.equal((await request(method,path)).status,401);
+    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['PATCH','/bookings/b1/status'],['PATCH','/auth/profile']])assert.equal((await request(method,path)).status,401);
     assert.equal(writes.length,0);
     const login=await request('POST','/auth/login',undefined,{email:actors.c.email,password:'fixture-password'});
     assert.equal(login.status,201);assert.ok(login.data.accessToken);
     assert.equal((await request('GET','/bookings',undefined,undefined,login.data.accessToken)).status,200);
     assert.equal((await request('POST','/auth/login',undefined,{email:actors.c.email,password:'wrong-password'})).status,401);
+    assert.equal((await request('POST','/auth/reset-password',undefined,{email:actors.c.email,phone:'03001234568',newPassword:'new-password-123'})).status,404);
+    assert.equal((await request('POST','/auth/reset-password',undefined,{email:actors.demo.email,phone:'03005551234',newPassword:'new-password-123'})).status,400);
+    assert.equal((await request('POST','/auth/reset-password',undefined,{email:actors.c.email,phone:'03001234567',newPassword:'short'})).status,400);
+    const reset=await request('POST','/auth/reset-password',undefined,{email:actors.c.email,phone:'03001234567',newPassword:'new-password-123'});
+    assert.equal(reset.status,201);
+    assert.equal((await request('POST','/auth/login',undefined,{email:actors.c.email,password:'new-password-123'})).status,201);
+    const profile=await request('PATCH','/auth/profile','c',{
+      fullName:'Updated Fixture',
+      phone:'00923009998877',
+      address:'House 12, New Street',
+      sector:'G-10/2',
+      city:'Islamabad',
+    });
+    assert.equal(profile.status,200);
+    assert.equal(profile.data.phone,'+923009998877');
+    assert.equal(profile.data.customerProfile.address,'House 12, New Street');
+    assert.equal(profile.data.customerProfile.sector,'G-10/2');
+    assert.equal(profile.data.customerProfile.city,'Islamabad');
+    assert.ok(Object.prototype.hasOwnProperty.call(profile.data,'providerProfile'));
+    assert.equal(profile.data.password,undefined);
+    assert.equal((await request('PATCH','/auth/profile','p',{address:'Provider address'})).status,400);
+    assert.equal((await request('PATCH','/auth/profile','c',{phone:'not-a-phone'})).status,400);
+    assert.equal((await request('PATCH','/auth/profile','c',{})).status,400);
     const expired=jwt.sign({sub:'c'},{expiresIn:-1});assert.equal((await request('GET','/bookings',undefined,undefined,expired)).status,401);
     const invalid=new JwtService({secret:randomUUID()}).sign({sub:'a'});assert.equal((await request('GET','/bookings',undefined,undefined,invalid)).status,401);
     const customer=await request('GET','/bookings','c');assert.deepEqual(customer.data.map((b:any)=>b.id),['b1']);
@@ -110,7 +167,7 @@ async function main(){
     connections=0;
     await assert.rejects(()=>PrismaService.prototype.onModuleInit.call({logger:mockLogger,$connect:async()=>{connections++;throw new Error('Fixture persistent failure');}}),/persistent failure/);
     assert.equal(connections,3);
-    console.log('PASS: JWT authentication, expired/invalid tokens, owner-scoped lists/details, spoofed identities, role-limited mutations, server audit identities, provider preferences, signup privilege escalation and private signing configuration. No real database writes.');
+    console.log('PASS: auth/session security, profile updates, phone normalization, password-reset validation, booking authorization, provider preferences, signup privilege escalation and private signing configuration. No real database writes.');
   }finally{await app.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
