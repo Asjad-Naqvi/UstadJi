@@ -52,6 +52,7 @@ model ProviderProfile {
   reviewCount       Int            @default(0)
   sectorsCovered    String         @default("F-7,F-8,G-11,Islamabad")
   isVerified        Boolean        @default(true)
+  isAvailable       Boolean        @default(true)
   bookingPreference String         @default("MANUAL_APPROVAL") // AUTO_CONFIRM, MANUAL_APPROVAL
   bufferMinutes     Int            @default(30) // Buffer gap between jobs
   createdAt         DateTime       @default(now())
@@ -72,7 +73,7 @@ model WorkingHours {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
-  @@unique([providerId, dayOfWeek])
+  @@index([providerId, dayOfWeek])
 }
 
 model Booking {

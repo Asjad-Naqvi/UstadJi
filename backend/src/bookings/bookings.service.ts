@@ -57,9 +57,13 @@ export class BookingsService {
     }
 
     const profile = providerUser.providerProfile;
-    const workingDay = profile.workingHours.find((wh) => wh.dayOfWeek === dayOfWeek);
+    if (profile.isAvailable === false) return [];
 
-    if (!workingDay || !workingDay.isWorkingDay) {
+    const workingWindows = profile.workingHours
+      .filter((window) => window.dayOfWeek === dayOfWeek && window.isWorkingDay)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+    if (workingWindows.length === 0) {
       return []; // Provider does not work on this day
     }
 
@@ -84,66 +88,62 @@ export class BookingsService {
     });
 
     // 3. Generate hourly slots within working hours (accounting for buffers)
-    const [startHour, startMin] = workingDay.startTime.split(":").map(Number);
-    const [endHour, endMin] = workingDay.endTime.split(":").map(Number);
-
     const bufferMinutes = profile.bufferMinutes ?? 30;
     const slots: TimeSlot[] = [];
 
-    let currentMinutes = startHour * 60 + startMin;
-    const endMinutes = endHour * 60 + endMin;
+    for (const workingWindow of workingWindows) {
+      const [startHour, startMin] = workingWindow.startTime.split(":").map(Number);
+      const [endHour, endMin] = workingWindow.endTime.split(":").map(Number);
+      let currentMinutes = startHour * 60 + startMin;
+      const endMinutes = endHour * 60 + endMin;
 
-    while (currentMinutes + 60 <= endMinutes) {
-      const slotStartH = Math.floor(currentMinutes / 60);
-      const slotStartM = currentMinutes % 60;
-      const slotEndH = Math.floor((currentMinutes + 60) / 60);
-      const slotEndM = (currentMinutes + 60) % 60;
+      while (currentMinutes + 60 <= endMinutes) {
+        const slotStartH = Math.floor(currentMinutes / 60);
+        const slotStartM = currentMinutes % 60;
+        const slotEndH = Math.floor((currentMinutes + 60) / 60);
+        const slotEndM = (currentMinutes + 60) % 60;
 
-      const slotStartTime = `${String(slotStartH).padStart(2, "0")}:${String(slotStartM).padStart(2, "0")}`;
-      const slotEndTime = `${String(slotEndH).padStart(2, "0")}:${String(slotEndM).padStart(2, "0")}`;
+        const slotStartTime = `${String(slotStartH).padStart(2, "0")}:${String(slotStartM).padStart(2, "0")}`;
+        const slotEndTime = `${String(slotEndH).padStart(2, "0")}:${String(slotEndM).padStart(2, "0")}`;
 
-      // Check temporary lock in Redis / memory
-      const isLocked = await this.slotLockService.isSlotLocked(
-        providerId,
-        dateStr,
-        slotStartTime
-      );
+        const isLocked = await this.slotLockService.isSlotLocked(
+          providerId,
+          dateStr,
+          slotStartTime
+        );
 
-      // Check conflict with existing bookings (including required buffer gap)
-      let conflictReason: string | undefined;
+        let conflictReason: string | undefined;
 
-      for (const b of existingBookings) {
-        const [bStartH, bStartM] = b.startTime.split(":").map(Number);
-        const [bEndH, bEndM] = b.endTime.split(":").map(Number);
+        for (const b of existingBookings) {
+          const [bStartH, bStartM] = b.startTime.split(":").map(Number);
+          const [bEndH, bEndM] = b.endTime.split(":").map(Number);
 
-        const bStartMinutes = bStartH * 60 + bStartM;
-        const bEndMinutes = bEndH * 60 + bEndM;
+          const bStartMinutes = bStartH * 60 + bStartM;
+          const bEndMinutes = bEndH * 60 + bEndM;
+          const effectiveBookingStart = bStartMinutes - bufferMinutes;
+          const effectiveBookingEnd = bEndMinutes + bufferMinutes;
 
-        // Slot overlaps booking or required buffer
-        const slotStart = currentMinutes;
-        const slotEnd = currentMinutes + 60;
-
-        const effectiveBookingStart = bStartMinutes - bufferMinutes;
-        const effectiveBookingEnd = bEndMinutes + bufferMinutes;
-
-        if (slotStart < effectiveBookingEnd && slotEnd > effectiveBookingStart) {
-          conflictReason = `Existing booking ${b.bookingCode} with ${bufferMinutes}m buffer gap`;
-          break;
+          if (
+            currentMinutes < effectiveBookingEnd &&
+            currentMinutes + 60 > effectiveBookingStart
+          ) {
+            conflictReason = `Existing booking ${b.bookingCode} with ${bufferMinutes}m buffer gap`;
+            break;
+          }
         }
+
+        const isAvailable = !isLocked && !conflictReason;
+
+        slots.push({
+          startTime: slotStartTime,
+          endTime: slotEndTime,
+          isAvailable,
+          isLocked,
+          reason: conflictReason || (isLocked ? "Slot temporarily held by another customer" : undefined),
+        });
+
+        currentMinutes += 60;
       }
-
-      const isAvailable = !isLocked && !conflictReason;
-
-      slots.push({
-        startTime: slotStartTime,
-        endTime: slotEndTime,
-        isAvailable,
-        isLocked,
-        reason: conflictReason || (isLocked ? "Slot temporarily held by another customer" : undefined),
-      });
-
-      // Increment by 60 mins (or step size)
-      currentMinutes += 60;
     }
 
     return slots;

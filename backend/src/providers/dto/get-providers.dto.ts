@@ -33,6 +33,10 @@ export class GetProvidersQueryDto {
 
 export class UpdateProviderPreferencesDto {
   @IsOptional()
+  @IsBoolean()
+  isAvailable?: boolean;
+
+  @IsOptional()
   @IsIn(["AUTO_CONFIRM", "MANUAL_APPROVAL"])
   bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
 
@@ -53,10 +57,10 @@ class ProviderWorkingHoursDto {
   @Max(6)
   dayOfWeek!: number;
 
-  @Matches(/^\d{2}:\d{2}$/)
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
   startTime!: string;
 
-  @Matches(/^\d{2}:\d{2}$/)
+  @Matches(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/)
   endTime!: string;
 
   @IsBoolean()
