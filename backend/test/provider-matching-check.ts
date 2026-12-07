@@ -643,6 +643,7 @@ async function testAvailabilityAndMultipleDailyShifts() {
     } as any,
     { isSlotLocked: async () => false } as any,
     {} as any,
+    {} as any,
     {} as any
   );
   const slots = await slotsService.getAvailableSlots("split-shift", monday);
@@ -662,6 +663,7 @@ async function testAvailabilityAndMultipleDailyShifts() {
       booking: { findMany: async () => [] },
     } as any,
     { isSlotLocked: async () => false } as any,
+    {} as any,
     {} as any,
     {} as any
   );
