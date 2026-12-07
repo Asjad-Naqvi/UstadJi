@@ -3,12 +3,12 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
-  Logger,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { SlotLockService } from "../redis/slot-lock.service";
 import { NotificationService } from "../notifications/notification.service";
 import { QueueService } from "../queue/queue.service";
+import { BookingMatchingService } from "./booking-matching.service";
 import {
   CreateBookingDto,
   RescheduleBookingDto,
@@ -26,13 +26,12 @@ export interface TimeSlot {
 
 @Injectable()
 export class BookingsService {
-  private readonly logger = new Logger(BookingsService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly slotLockService: SlotLockService,
     private readonly notificationService: NotificationService,
-    private readonly queueService: QueueService
+    private readonly queueService: QueueService,
+    private readonly bookingMatchingService: BookingMatchingService
   ) {}
 
   /**
@@ -156,269 +155,21 @@ export class BookingsService {
    * 3. Starts 30-min response window if manual approval
    */
   async createBooking(dto: CreateBookingDto) {
-    const cleanDateStr = new Date(dto.appointmentDate).toISOString().split("T")[0];
-    const slots = await this.getAvailableSlots(dto.providerId, cleanDateStr);
-    if (!slots.some(s => s.startTime === dto.startTime && s.endTime === dto.endTime && s.isAvailable && !s.isLocked)) {
-      throw new ConflictException("This provider slot is not available. Refresh availability.");
-    }
-
-    // 1. Check if an active booking already exists in DB for this provider & slot
-    const startOfDay = new Date(cleanDateStr);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(cleanDateStr);
-    endOfDay.setHours(23, 59, 59, 999);
-
-    const existingBooking = await this.prisma.booking.findFirst({
-      where: {
-        providerId: dto.providerId,
-        appointmentDate: { gte: startOfDay, lte: endOfDay },
-        startTime: dto.startTime,
-        status: { in: ["PENDING_ACCEPTANCE", "SCHEDULED", "IN_PROGRESS"] },
-      },
-    });
-
-    if (existingBooking) {
-      throw new ConflictException("This time slot is already booked. Please choose another time slot.");
-    }
-
-    // 2. Attempt to acquire temporary slot lock
-    let lockRes = await this.slotLockService.acquireSlotLock(
-      dto.providerId,
-      cleanDateStr,
-      dto.startTime,
-      300
-    );
-
-    // A live lock can belong to an in-flight request; never clear another request's lock.
-    if (!lockRes.success) {
-      throw new ConflictException("This slot is being booked. Refresh availability.");
-    }
-
-    const lockKey = lockRes.lockKey;
-
-    try {
-      const racedBooking = await this.prisma.booking.findFirst({where: {
-        providerId: dto.providerId, appointmentDate: {gte:startOfDay,lte:endOfDay},
-        startTime:dto.startTime, status:{in:["PENDING_ACCEPTANCE","SCHEDULED","IN_PROGRESS"]},
-      }});
-      if(racedBooking)throw new ConflictException("This slot was just booked. Refresh availability.");
-      // 3. Fetch provider & preferences
-      const provider = await this.prisma.user.findUnique({
-        where: { id: dto.providerId },
-        include: { providerProfile: true },
-      });
-
-      if (!provider || !provider.providerProfile) {
-        throw new NotFoundException("Provider not found");
-      }
-
-      const isAutoConfirm = provider.providerProfile.bookingPreference === "AUTO_CONFIRM";
-      const initialStatus = isAutoConfirm ? "SCHEDULED" : "PENDING_ACCEPTANCE";
-      const deadline = isAutoConfirm
-        ? null
-        : new Date(Date.now() + 30 * 60 * 1000); // 30-minute response window
-
-      const bookingCode = `BK-${Math.floor(1000 + Math.random() * 9000)}`;
-      const appointmentDate = new Date(cleanDateStr);
-
-      // 4. Save booking record in PostgreSQL / SQLite
-      const booking = await this.prisma.booking.create({
-        data: {
-          bookingCode,
-          customerId: dto.customerId,
-          providerId: dto.providerId,
-          serviceCategory: dto.serviceCategory,
-          issueDescription: dto.issueDescription,
-          appointmentDate,
-          startTime: dto.startTime,
-          endTime: dto.endTime,
-          estimatedPrice: dto.estimatedPrice || provider.providerProfile.hourlyRate,
-          status: initialStatus,
-          acceptanceDeadline: deadline,
-          lockKey,
-          statusHistory: {
-            create: {
-              fromStatus: null,
-              toStatus: initialStatus,
-              changedBy: isAutoConfirm ? "SYSTEM" : "CUSTOMER",
-              note: isAutoConfirm
-                ? "Auto-confirmed instantly via Provider Auto-Confirm preference"
-                : "Booking created. 30-minute provider acceptance window started.",
-            },
-          },
-        },
-        include: {
-          customer: { select: { id: true, fullName: true, phone: true } },
-          provider: { select: { id: true, fullName: true, phone: true } },
-          statusHistory: true,
-        },
-      });
-
-      // Release temporary lock now that DB record exists
-      await this.slotLockService.releaseSlotLock(lockKey);
-
-      // 4. Handle confirmation vs 30-min provider response timer
-      if (isAutoConfirm) {
-        // Customer notification
-        await this.notificationService.sendNotification({
-          recipientId: dto.customerId,
-          bookingId: booking.id,
-          title: "Booking Confirmed! 🎉",
-          body: `Aapka booking ${booking.bookingCode} for ${dto.serviceCategory} confirm ho gaya hai!`,
-          type: "BOOKING_CONFIRMED",
-        });
-
-        // Provider notification
-        await this.notificationService.sendNotification({
-          recipientId: dto.providerId,
-          bookingId: booking.id,
-          title: "New Confirmed Job Scheduled",
-          body: `New booking ${booking.bookingCode} scheduled for ${dto.appointmentDate} at ${dto.startTime}.`,
-          type: "BOOKING_CONFIRMED",
-        });
-
-        // Schedule automated reminder
-        this.queueService.scheduleAppointmentReminder(
-          booking.id,
-          appointmentDate,
-          dto.startTime
-        );
-      } else {
-        // Manual Approval: Start 30-minute provider response timer
-        this.queueService.scheduleProviderAcceptanceDeadline(booking.id, 30);
-
-        // Notify Provider
-        await this.notificationService.sendNotification({
-          recipientId: dto.providerId,
-          bookingId: booking.id,
-          title: "New Booking Request! ⚡",
-          body: `Naya booking request aaya hai (${booking.serviceCategory}). Aapke paas accept karne ke liye 30 minutes hain!`,
-          type: "NEW_BOOKING_REQUEST",
-        });
-
-        // Notify Customer
-        await this.notificationService.sendNotification({
-          recipientId: dto.customerId,
-          bookingId: booking.id,
-          title: "Booking Request Sent",
-          body: `Aapka request bhej diya gaya hai. Provider ke paas response ke liye 30 minutes hain.`,
-          type: "NEW_BOOKING_REQUEST",
-        });
-      }
-
-      return booking;
-    } catch (err) {
-      // If error occurs during DB creation, release temporary lock
-      await this.slotLockService.releaseSlotLock(lockKey);
-      throw err;
-    }
+    return this.bookingMatchingService.createBooking(dto);
   }
 
   /**
    * Provider accepts a pending booking within the 30-minute window
    */
   async acceptBooking(bookingId: string, providerId: string) {
-    const booking = await this.prisma.booking.findUnique({
-      where: { id: bookingId },
-    });
-
-    if (!booking) throw new NotFoundException("Booking not found");
-    if (booking.providerId !== providerId) throw new BadRequestException("Unauthorized provider");
-
-    if (booking.status !== "PENDING_ACCEPTANCE") {
-      throw new BadRequestException(
-        `Cannot accept booking with current status: ${booking.status}`
-      );
-    }
-
-    // Update status to SCHEDULED
-    const updated = await this.prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        status: "SCHEDULED",
-        statusHistory: {
-          create: {
-            fromStatus: "PENDING_ACCEPTANCE",
-            toStatus: "SCHEDULED",
-            changedBy: "PROVIDER",
-            note: "Booking accepted by provider within the 30-minute response window",
-          },
-        },
-      },
-      include: {
-        customer: true,
-        provider: true,
-        statusHistory: true,
-      },
-    });
-
-    // Cancel 30-min response deadline timer
-    this.queueService.cancelProviderAcceptanceDeadline(bookingId);
-
-    // Schedule appointment reminder
-    this.queueService.scheduleAppointmentReminder(
-      booking.id,
-      booking.appointmentDate,
-      booking.startTime
-    );
-
-    // Notify Customer
-    await this.notificationService.sendNotification({
-      recipientId: booking.customerId,
-      bookingId: booking.id,
-      title: "Booking Accepted! 🛠️",
-      body: `Ustad ne aapka booking request accept kar liya hai! Appointment: ${booking.startTime}`,
-      type: "BOOKING_CONFIRMED",
-    });
-
-    return updated;
+    return this.bookingMatchingService.acceptBooking(bookingId, providerId);
   }
 
   /**
    * Provider rejects a pending booking
    */
   async rejectBooking(bookingId: string, providerId: string, reason?: string) {
-    const booking = await this.prisma.booking.findUnique({
-      where: { id: bookingId },
-    });
-
-    if (!booking) throw new NotFoundException("Booking not found");
-    if (booking.providerId !== providerId) throw new BadRequestException("Unauthorized provider");
-
-    // Update status to REJECTED
-    const updated = await this.prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        status: "REJECTED",
-        statusHistory: {
-          create: {
-            fromStatus: booking.status,
-            toStatus: "REJECTED",
-            changedBy: "PROVIDER",
-            note: reason || "Provider was unavailable at this time slot",
-          },
-        },
-      },
-    });
-
-    // Release slot lock
-    if (booking.lockKey) {
-      await this.slotLockService.releaseSlotLock(booking.lockKey);
-    }
-
-    // Cancel 30-min timer
-    this.queueService.cancelProviderAcceptanceDeadline(bookingId);
-
-    // Notify Customer
-    await this.notificationService.sendNotification({
-      recipientId: booking.customerId,
-      bookingId: booking.id,
-      title: "Booking Request Declined",
-      body: `Ustad filhal available nahi hain. Tap karein aur doosre top Ustads ko dekhein.`,
-      type: "REQUEST_REJECTED",
-    });
-
-    return updated;
+    return this.bookingMatchingService.rejectBooking(bookingId, providerId, reason);
   }
 
   /**
@@ -431,7 +182,15 @@ export class BookingsService {
 
     if (!booking) throw new NotFoundException("Booking not found");
 
-    if (booking.status === "COMPLETED" || booking.status === "CANCELLED" || booking.status === "EXPIRED") {
+    if (
+      booking.status === "COMPLETED" ||
+      booking.status === "CANCELLED" ||
+      booking.status === "EXPIRED" ||
+      booking.status === "REJECTED" ||
+      booking.status === "MATCHING" ||
+      booking.status === "NO_PROVIDERS_AVAILABLE" ||
+      !booking.providerId
+    ) {
       throw new BadRequestException(`Cannot reschedule a ${booking.status} booking`);
     }
 
@@ -504,6 +263,14 @@ export class BookingsService {
       type: "RESCHEDULED",
     });
 
+    if (booking.status === "SCHEDULED") {
+      this.queueService.scheduleAppointmentReminder(
+        booking.id,
+        newAppointmentDate,
+        dto.newStartTime
+      );
+    }
+
     return updated;
   }
 
@@ -520,7 +287,9 @@ export class BookingsService {
 
     // Validate state transitions
     const validTransitions: Record<string, string[]> = {
-      PENDING_ACCEPTANCE: ["CANCELLED", "REJECTED", "EXPIRED", "SCHEDULED"],
+      PENDING_ACCEPTANCE: ["CANCELLED", "SCHEDULED"],
+      MATCHING: ["CANCELLED"],
+      NO_PROVIDERS_AVAILABLE: ["CANCELLED"],
       SCHEDULED: ["IN_PROGRESS", "CANCELLED", "DISPUTED"],
       IN_PROGRESS: ["COMPLETED", "CANCELLED", "DISPUTED"],
       COMPLETED: ["DISPUTED"],
@@ -537,11 +306,19 @@ export class BookingsService {
       );
     }
 
+    if (dto.status === "CANCELLED") {
+      return this.bookingMatchingService.cancelBooking(
+        bookingId,
+        dto.reason,
+        dto.changedBy || "PROVIDER"
+      );
+    }
+
     const updated = await this.prisma.booking.update({
       where: { id: bookingId },
       data: {
         status: dto.status,
-        ...((dto.status === "CANCELLED" || dto.status === "DISPUTED") && { cancellationReason: dto.reason }),
+        ...(dto.status === "DISPUTED" && { cancellationReason: dto.reason }),
         statusHistory: {
           create: {
             fromStatus: booking.status,
@@ -555,12 +332,6 @@ export class BookingsService {
         statusHistory: true,
       },
     });
-
-    // If cancelled, release slot lock
-    if (dto.status === "CANCELLED" && booking.lockKey) {
-      await this.slotLockService.releaseSlotLock(booking.lockKey);
-      this.queueService.cancelProviderAcceptanceDeadline(bookingId);
-    }
 
     // Send notifications based on transition
     if (dto.status === "IN_PROGRESS") {
@@ -579,7 +350,7 @@ export class BookingsService {
         body: `Kaam mukammal ho gaya hai. Invoice check karein aur review dein.`,
         type: "JOB_COMPLETED",
       });
-      await this.notificationService.sendNotification({
+      if (booking.providerId) await this.notificationService.sendNotification({
         recipientId: booking.providerId,
         bookingId: booking.id,
         title: "Job Marked Completed 🎉",
@@ -594,7 +365,7 @@ export class BookingsService {
         body: `Dispute filed for ${booking.bookingCode}. Admin support is reviewing the issue.`,
         type: "DISPUTE_RAISED",
       });
-      await this.notificationService.sendNotification({
+      if (booking.providerId) await this.notificationService.sendNotification({
         recipientId: booking.providerId,
         bookingId: booking.id,
         title: "Dispute Opened ⚠️",
@@ -621,6 +392,10 @@ export class BookingsService {
         customer: { select: { id: true, fullName: true, phone: true } },
         provider: { select: { id: true, fullName: true, phone: true } },
         statusHistory: { orderBy: { createdAt: "desc" } },
+        attempts: {
+          include: { provider: { select: { id: true, fullName: true, phone: true } } },
+          orderBy: { attemptNumber: "asc" },
+        },
         reviews: {
           select: {
             id: true,
@@ -670,6 +445,10 @@ export class BookingsService {
           },
         },
         statusHistory: { orderBy: { createdAt: "asc" } },
+        attempts: {
+          include: { provider: { select: { id: true, fullName: true, phone: true } } },
+          orderBy: { attemptNumber: "asc" },
+        },
         notifications: { orderBy: { createdAt: "desc" } },
         reviews: {
           select: {

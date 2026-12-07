@@ -31,3 +31,5 @@ yarn-error.log*
 
 # Local testing screenshots, Expo manifests and temporary QR codes
 /work/
+
+/backend/env.env

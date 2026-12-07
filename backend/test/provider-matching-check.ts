@@ -493,6 +493,7 @@ async function testBufferSemanticsAndAvailabilityConsistency() {
       prismaMock as any,
       { isSlotLocked: async () => false } as any,
       {} as any,
+      {} as any,
       {} as any
     );
     return bookingsService.getAvailableSlots("provider", monday);

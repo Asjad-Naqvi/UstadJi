@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 
 export interface SendNotificationDto {
+  eventKey?: string;
   recipientId: string;
   bookingId?: string;
   title: string;
@@ -25,16 +26,22 @@ export class NotificationService {
     );
 
     // Save permanent record to PostgreSQL / SQLite
-    const record = await this.prisma.notificationLog.create({
-      data: {
+    const data = {
+      eventKey: dto.eventKey,
         recipientId: dto.recipientId,
         bookingId: dto.bookingId,
         title: dto.title,
         body: dto.body,
         type: dto.type,
         channel: "EXPO_PUSH",
-      },
-    });
+    };
+    const record = dto.eventKey
+      ? await this.prisma.notificationLog.upsert({
+          where: { eventKey: dto.eventKey },
+          create: data,
+          update: {},
+        })
+      : await this.prisma.notificationLog.create({ data });
 
     // If Expo push token is provided, forward to Expo Push Gateway
     if (dto.expoPushToken && dto.expoPushToken.startsWith("ExponentPushToken")) {

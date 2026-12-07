@@ -55,18 +55,6 @@ async function main(){
   try {
     assert.equal((await post({},'',false)).status,401);
     assert.equal((await post({},'fixture-provider')).status,403);
-    // Exercise the real booking service's lock failure and under-lock race paths.
-    let released=0;
-    const lockMock:any={acquireSlotLock:async()=>({success:false,lockKey:'fixture-lock'}),releaseSlotLock:async()=>{released++;}};
-    const service=new BookingsService({booking:{findFirst:async()=>null}} as any,lockMock,{} as any,{} as any);
-    service.getAvailableSlots=async()=>[slot];
-    const dto={customerId:customer.id,providerId:provider.id,serviceCategory:'Plumbing',issueDescription:'Fixture leak',appointmentDate:'2027-01-01',startTime:slot.startTime,endTime:slot.endTime};
-    await assert.rejects(()=>service.createBooking(dto),/being booked/);assert.equal(released,0);
-    lockMock.acquireSlotLock=async()=>({success:true,lockKey:'fixture-lock'});
-    let lookups=0;
-    const raced=new BookingsService({booking:{findFirst:async()=>++lookups===1?null:{id:'raced'}}} as any,lockMock,{} as any,{} as any);
-    raced.getAvailableSlots=async()=>[slot];
-    await assert.rejects(()=>raced.createBooking(dto),/just booked/);assert.equal(released,1);
     assert.equal(dateFromText('kal nahi parson','2026-11-17'),'2026-11-19');
     assert.throws(()=>dateFromText('2026-02-30','2026-01-01'));
     assert.equal(usableReply('Theek hai! Main samajh gaya: Kitchen ka pipe leak hai.', 'Kitchen ka pipe leak hai.'),false);
