@@ -1,7 +1,18 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { GetProvidersQueryDto } from "./dto/get-providers.dto";
+import {
+  GetProvidersQueryDto,
+  UpdateProviderProfileDto,
+} from "./dto/get-providers.dto";
 import { getReviewSummaries, safeReviewerName } from "../reviews/review-summary";
+import { normalizePakistanPhone } from "../auth/dto/auth.dto";
 
 type WeightKey = "rating" | "proximity" | "reliability" | "price" | "availability";
 
@@ -407,6 +418,7 @@ export class ProvidersService {
           include: {
             workingHours: true,
             reviews: {
+              where: { direction: "CUSTOMER_TO_PROVIDER" },
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
               take: 3,
               select: {
@@ -420,6 +432,10 @@ export class ProvidersService {
             },
           },
         },
+        providerBookings: {
+          where: { status: "COMPLETED" },
+          select: { id: true },
+        },
       },
     });
 
@@ -427,20 +443,94 @@ export class ProvidersService {
       throw new NotFoundException("Provider not found");
     }
 
-    const { password, ...safeUser } = user;
+    const { password, providerBookings, ...safeUser } = user;
     const { reviews, ...safeProfile } = safeUser.providerProfile;
     const summaries = await getReviewSummaries(this.prisma, [safeProfile.id]);
+    const summary = summaries.get(safeProfile.id);
+    const recentReviews = reviews.map(({ customer, ...review }) => {
+      const customerName = safeReviewerName(customer.fullName);
+      return {
+        ...review,
+        customerName,
+        reviewer: { displayName: customerName },
+      };
+    });
     return {
       ...safeUser,
+      completedJobs: providerBookings?.length ?? 0,
       providerProfile: {
         ...safeProfile,
-        recentReviews: reviews.map(({ customer, ...review }) => ({
-          ...review,
-          reviewer: { displayName: safeReviewerName(customer.fullName) },
-        })),
+        rating: summary?.averageRating ?? safeProfile.rating,
+        reviewCount: summary?.reviewCount ?? safeProfile.reviewCount,
+        workingHours: safeProfile.workingHours.filter((window) => window.isWorkingDay),
+        reviews: recentReviews,
+        recentReviews,
       },
-      reviewSummary: summaries.get(safeProfile.id),
+      reviewSummary: summary,
     };
+  }
+
+  async updateProfile(
+    providerUserId: string,
+    actorUserId: string,
+    data: UpdateProviderProfileDto
+  ) {
+    const provider = await this.prisma.providerProfile.findUnique({
+      where: { userId: providerUserId },
+      select: { userId: true },
+    });
+
+    if (!provider) {
+      throw new NotFoundException("Provider profile not found");
+    }
+    if (provider.userId !== actorUserId) {
+      throw new ForbiddenException("You can only update your own provider profile.");
+    }
+
+    const userData: { fullName?: string; phone?: string } = {};
+    if (data.fullName !== undefined) userData.fullName = data.fullName.trim();
+    if (data.phone !== undefined) userData.phone = normalizePakistanPhone(data.phone);
+
+    const profileData: {
+      trade?: string;
+      experienceYears?: number;
+      hourlyRate?: number;
+      sectorsCovered?: string;
+    } = {};
+    if (data.trade !== undefined) profileData.trade = data.trade.trim();
+    if (data.experienceYears !== undefined) profileData.experienceYears = data.experienceYears;
+    if (data.hourlyRate !== undefined) profileData.hourlyRate = data.hourlyRate;
+    if (data.sectorsCovered !== undefined) {
+      profileData.sectorsCovered = data.sectorsCovered.trim();
+    }
+
+    if (Object.keys(userData).length === 0 && Object.keys(profileData).length === 0) {
+      throw new BadRequestException("Provide at least one provider profile field to update.");
+    }
+
+    try {
+      await this.prisma.$transaction(async (transaction) => {
+        if (Object.keys(userData).length > 0) {
+          await transaction.user.update({
+            where: { id: providerUserId },
+            data: userData,
+          });
+        }
+        if (Object.keys(profileData).length > 0) {
+          await transaction.providerProfile.update({
+            where: { userId: providerUserId },
+            data: profileData,
+          });
+        }
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("An account with this phone number already exists.");
+      }
+      throw error;
+    }
+
+    return this.findOne(providerUserId);
   }
 
   async updatePreferences(

@@ -1,7 +1,11 @@
 import { Controller, Get, Patch, Param, Body, Query, UseGuards, Request, ForbiddenException } from "@nestjs/common";
 import { ProvidersService } from "./providers.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { GetProvidersQueryDto, UpdateProviderPreferencesDto } from "./dto/get-providers.dto";
+import {
+  GetProvidersQueryDto,
+  UpdateProviderPreferencesDto,
+  UpdateProviderProfileDto,
+} from "./dto/get-providers.dto";
 
 @Controller("providers")
 export class ProvidersController {
@@ -27,5 +31,18 @@ export class ProvidersController {
   ) {
     if(req.user.role!=='ADMIN'&&!(req.user.role==='PROVIDER'&&req.user.id===id))throw new ForbiddenException('Cannot change another provider\'s preferences.');
     return this.providersService.updatePreferences(id, body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch(":id/profile")
+  async updateProfile(
+    @Request() req: any,
+    @Param("id") id: string,
+    @Body() body: UpdateProviderProfileDto
+  ) {
+    if (req.user.role !== "PROVIDER") {
+      throw new ForbiddenException("Only provider accounts can update provider profiles.");
+    }
+    return this.providersService.updateProfile(id, req.user.id, body);
   }
 }
