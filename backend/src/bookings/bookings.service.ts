@@ -290,13 +290,13 @@ export class BookingsService {
       PENDING_ACCEPTANCE: ["CANCELLED", "SCHEDULED"],
       MATCHING: ["CANCELLED"],
       NO_PROVIDERS_AVAILABLE: ["CANCELLED"],
+      REJECTED: ["CANCELLED"],
+      EXPIRED: ["CANCELLED"],
       SCHEDULED: ["IN_PROGRESS", "CANCELLED", "DISPUTED"],
       IN_PROGRESS: ["COMPLETED", "CANCELLED", "DISPUTED"],
       COMPLETED: ["DISPUTED"],
       DISPUTED: ["COMPLETED", "CANCELLED", "IN_PROGRESS"],
       CANCELLED: [],
-      EXPIRED: [],
-      REJECTED: [],
     };
 
     const allowed = validTransitions[booking.status] || [];

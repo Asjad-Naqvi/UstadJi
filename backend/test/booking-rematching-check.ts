@@ -106,12 +106,21 @@ function createFixture(
         }
         return result;
       },
-      findMany: async ({ where }: any) => {
+      findMany: async ({ where, include }: any) => {
         if (where?.providerId) {
-          return state.booking?.providerId === where.providerId &&
-            matches(state.booking, where) ? [clone(state.booking)] : [];
+          if (state.booking?.providerId !== where.providerId || !matches(state.booking, where)) return [];
+        } else if (!state.booking || !matches(state.booking, where)) {
+          return [];
         }
-        return state.booking && matches(state.booking, where) ? [clone(state.booking)] : [];
+        const result = clone(state.booking);
+        if (include?.attempts) {
+          result.attempts = state.attempts
+            .filter((attempt) => attempt.bookingId === result.id)
+            .sort((a, b) => b.attemptNumber - a.attemptNumber)
+            .slice(0, include.attempts.take ?? undefined)
+            .map(clone);
+        }
+        return [result];
       },
       updateMany: async ({ where, data }: any) => {
         if (!state.booking || !matches(state.booking, where)) return { count: 0 };
@@ -326,14 +335,17 @@ async function main() {
     );
 
     const originalBookingId = created.id;
+    first.locks.add("provider-1:2030-01-02:10:00");
+    first.state.booking.lockKey = "provider-1:2030-01-02:10:00";
     const rejected = await first.service.rejectBooking(
       originalBookingId,
       "provider-1",
       "Unavailable"
     );
     assert.equal(rejected.id, originalBookingId);
-    assert.equal(rejected.status, "PENDING_ACCEPTANCE");
-    assert.equal(rejected.providerId, "provider-2");
+    assert.equal(rejected.status, "REJECTED");
+    assert.equal(rejected.matchingState, "CUSTOMER_ACTION_REQUIRED");
+    assert.equal(rejected.providerId, "provider-1");
     assert.equal(rejected.serviceCategory, request.serviceCategory);
     assert.equal(rejected.issueDescription, request.issueDescription);
     assert.equal(rejected.appointmentDate.toISOString().slice(0, 10), request.appointmentDate);
@@ -342,30 +354,29 @@ async function main() {
     assert.equal(rejected.requestedPrice, request.estimatedPrice);
     assert.equal(rejected.estimatedPrice, request.estimatedPrice);
     assert.equal(first.state.attempts[0].status, "REJECTED");
-    assert.deepEqual(
-      first.state.attempts.map((attempt) => attempt.providerId),
-      ["provider-1", "provider-2"]
-    );
+    assert.equal(first.state.attempts[0].responseReason, "Unavailable");
+    assert.equal(first.locks.size, 0);
+    assert.deepEqual(first.state.attempts.map((attempt) => attempt.providerId), ["provider-1"]);
     assert.equal(
-      first.state.attempts[1].acceptanceDeadline.getTime() -
-        first.state.attempts[1].offeredAt.getTime(),
-      30 * 60 * 1000
+      first.state.outbox.some((event) =>
+        event.type === "REQUEST_REJECTED" &&
+        event.recipientId === "customer-1" &&
+        event.body.includes("no other provider was contacted")
+      ),
+      true
     );
+    await first.service.recoverPendingWork();
+    assert.equal(first.state.attempts.length, 1);
 
-    first.state.attempts[1].acceptanceDeadline = new Date(Date.now() - 1);
-    first.state.booking.acceptanceDeadline = first.state.attempts[1].acceptanceDeadline;
-    assert.equal(await first.service.expireAttempt(first.state.attempts[1].id), true);
-    assert.equal(first.state.attempts[1].status, "EXPIRED");
-    assert.equal(first.state.booking.id, originalBookingId);
-    assert.equal(first.state.booking.status, "PENDING_ACCEPTANCE");
-    assert.equal(first.state.booking.providerId, "provider-3");
-
-    const acceptedAttempt = first.state.attempts[2];
-    const accepted = await first.service.acceptBooking(originalBookingId, "provider-3");
+    const acceptedFixture = createFixture([{ id: "accepted-provider" }]);
+    const acceptedCreated = await acceptedFixture.service.createBooking(request);
+    const acceptedAttempt = acceptedFixture.state.attempts[0];
+    const accepted = await acceptedFixture.service.acceptBooking(acceptedCreated.id, "accepted-provider");
     assert.equal(accepted.status, "SCHEDULED");
     assert.equal(acceptedAttempt.status, "ACCEPTED");
-    assert.equal(first.timers.size, 0);
-    assert.equal(first.reminders.length, 1);
+    assert.equal(acceptedFixture.timers.size, 0);
+    assert.equal(acceptedFixture.reminders.length, 1);
+    acceptedFixture.restoreTimers();
 
     await first.service.processNotificationOutbox();
     const notificationCount = first.notificationRecords.size;
@@ -377,6 +388,37 @@ async function main() {
     );
   } finally {
     first.restoreTimers();
+  }
+
+  const timedOut = createFixture([{ id: "timeout-provider-1" }, { id: "timeout-provider-2" }]);
+  try {
+    const created = await timedOut.service.createBooking(request);
+    const attempt = timedOut.state.attempts[0];
+    timedOut.locks.add("timeout-provider-1:2030-01-02:10:00");
+    timedOut.state.booking.lockKey = "timeout-provider-1:2030-01-02:10:00";
+    attempt.acceptanceDeadline = new Date(Date.now() - 1);
+    timedOut.state.booking.acceptanceDeadline = attempt.acceptanceDeadline;
+    Array.from(timedOut.timers.values())[0].callback();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(timedOut.state.booking.id, created.id);
+    assert.equal(timedOut.state.booking.status, "EXPIRED");
+    assert.equal(timedOut.state.booking.matchingState, "CUSTOMER_ACTION_REQUIRED");
+    assert.equal(timedOut.state.booking.providerId, "timeout-provider-1");
+    assert.equal(attempt.status, "EXPIRED");
+    assert.equal(timedOut.state.attempts.length, 1);
+    assert.equal(timedOut.locks.size, 0);
+    assert.equal(
+      timedOut.state.outbox.some((event) =>
+        event.type === "REQUEST_EXPIRED" &&
+        event.recipientId === "customer-1" &&
+        event.body.includes("no other provider was contacted")
+      ),
+      true
+    );
+    await timedOut.service.recoverPendingWork();
+    assert.equal(timedOut.state.attempts.length, 1);
+  } finally {
+    timedOut.restoreTimers();
   }
 
   const locked = createFixture([{ id: "busy-provider" }, { id: "free-provider" }]);
@@ -438,29 +480,25 @@ async function main() {
     exhausted.restoreTimers();
   }
 
-  const exhaustedAfterRetries = createFixture([
-    { id: "last-provider-1" },
-    { id: "last-provider-2" },
-  ]);
+  const singleProviderRejection = createFixture([{ id: "only-provider" }]);
   try {
-    await exhaustedAfterRetries.service.createBooking(request);
-    await exhaustedAfterRetries.service.rejectBooking("request-1", "last-provider-1");
-    const finalResult = await exhaustedAfterRetries.service.rejectBooking(
+    await singleProviderRejection.service.createBooking(request);
+    const result = await singleProviderRejection.service.rejectBooking(
       "request-1",
-      "last-provider-2"
+      "only-provider"
     );
-    assert.equal(finalResult.status, "NO_PROVIDERS_AVAILABLE");
-    assert.equal(finalResult.matchingState, "EXHAUSTED");
+    assert.equal(result.status, "REJECTED");
+    assert.equal(result.matchingState, "CUSTOMER_ACTION_REQUIRED");
     assert.deepEqual(
-      exhaustedAfterRetries.state.attempts.map((attempt) => attempt.status),
-      ["REJECTED", "REJECTED"]
+      singleProviderRejection.state.attempts.map((attempt) => attempt.status),
+      ["REJECTED"]
     );
-    assert.equal(
-      exhaustedAfterRetries.state.outbox.filter((event) => event.type === "NO_PROVIDERS_AVAILABLE").length,
-      1
-    );
+    assert.equal(singleProviderRejection.state.booking.providerId, "only-provider");
+    assert.equal(singleProviderRejection.state.outbox.some(
+      (event) => event.type === "NO_PROVIDERS_AVAILABLE"
+    ), false);
   } finally {
-    exhaustedAfterRetries.restoreTimers();
+    singleProviderRejection.restoreTimers();
   }
 
   const racing = createFixture([{ id: "race-provider-1" }, { id: "race-provider-2" }]);
@@ -476,8 +514,9 @@ async function main() {
     ]);
     assert.ok(results.some((result) => result.status === "fulfilled"));
     assert.equal(attempt.status, "EXPIRED");
-    assert.equal(racing.state.attempts.length, 2);
-    assert.equal(racing.state.attempts[1].providerId, "race-provider-2");
+    assert.equal(racing.state.booking.status, "EXPIRED");
+    assert.equal(racing.state.booking.matchingState, "CUSTOMER_ACTION_REQUIRED");
+    assert.equal(racing.state.attempts.length, 1);
     assert.equal(
       racing.state.attempts.filter((item) => item.providerId === "race-provider-1").length,
       1
@@ -501,9 +540,9 @@ async function main() {
     ]);
     assert.ok(results.some((result) => result.status === "fulfilled"));
     assert.equal(attempt.status, "EXPIRED");
-    assert.equal(acceptanceRace.state.attempts.length, 2);
-    assert.equal(acceptanceRace.state.attempts[1].providerId, "accept-race-2");
-    assert.equal(acceptanceRace.state.booking.status, "PENDING_ACCEPTANCE");
+    assert.equal(acceptanceRace.state.attempts.length, 1);
+    assert.equal(acceptanceRace.state.booking.status, "EXPIRED");
+    assert.equal(acceptanceRace.state.booking.matchingState, "CUSTOMER_ACTION_REQUIRED");
   } finally {
     acceptanceRace.restoreTimers();
   }
@@ -520,14 +559,44 @@ async function main() {
     recovered.state.booking.acceptanceDeadline = recovered.state.attempts[0].acceptanceDeadline;
     await recovered.service.recoverPendingWork();
     assert.equal(recovered.state.attempts[0].status, "EXPIRED");
-    assert.equal(recovered.state.attempts[1].providerId, "recovery-2");
-    assert.equal(recovered.state.booking.status, "PENDING_ACCEPTANCE");
+    assert.equal(recovered.state.attempts.length, 1);
+    assert.equal(recovered.state.booking.status, "EXPIRED");
+    assert.equal(recovered.state.booking.matchingState, "CUSTOMER_ACTION_REQUIRED");
+    await recovered.service.recoverPendingWork();
+    assert.equal(recovered.state.attempts.length, 1);
   } finally {
     recovered.restoreTimers();
   }
 
+  const staleRecovery = createFixture([{ id: "legacy-provider-1" }, { id: "legacy-provider-2" }]);
+  try {
+    await staleRecovery.service.createBooking(request);
+    const previousAttempt = staleRecovery.state.attempts[0];
+    previousAttempt.status = "REJECTED";
+    previousAttempt.responseReason = "Legacy rejection";
+    staleRecovery.state.booking.status = "MATCHING";
+    staleRecovery.state.booking.matchingState = "MATCHING";
+    staleRecovery.state.booking.providerId = null;
+    staleRecovery.state.booking.matchingClaimedAt = new Date(Date.now() - 3 * 60 * 1000);
+    staleRecovery.service.onModuleDestroy();
+
+    await staleRecovery.service.recoverPendingWork();
+    assert.equal(staleRecovery.state.attempts.length, 1);
+    assert.equal(staleRecovery.state.booking.status, "REJECTED");
+    assert.equal(staleRecovery.state.booking.matchingState, "CUSTOMER_ACTION_REQUIRED");
+    assert.equal(staleRecovery.state.booking.providerId, "legacy-provider-1");
+    assert.equal(
+      staleRecovery.state.outbox.filter((event) => event.type === "REQUEST_REJECTED").length,
+      1
+    );
+    await staleRecovery.service.recoverPendingWork();
+    assert.equal(staleRecovery.state.attempts.length, 1);
+  } finally {
+    staleRecovery.restoreTimers();
+  }
+
   console.log(
-    "PASS: ranked offers, original booking identity, rejection/timeout rematching, unique provider attempts, fresh deadlines, acceptance, AUTO_CONFIRM, exhaustion, outbox deduplication, and concurrent expiry/rejection."
+    "PASS: initial ranked offers, customer-action-required rejection/timeout, preserved attempt history, deadline/recovery handling without rematching, acceptance, AUTO_CONFIRM, exhaustion, outbox deduplication, and expiry races."
   );
 }
 

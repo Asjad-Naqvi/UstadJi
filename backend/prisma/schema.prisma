@@ -120,7 +120,7 @@ model Booking {
   notifications      NotificationLog[]
   notificationOutbox NotificationOutbox[]
   reviews            Review[]
-  matchingState      String                 @default("ACTIVE")
+  matchingState      String                 @default("ACTIVE") // ACTIVE, MATCHING, CUSTOMER_ACTION_REQUIRED, EXHAUSTED
   matchingClaimToken String?
   matchingClaimedAt  DateTime?
 

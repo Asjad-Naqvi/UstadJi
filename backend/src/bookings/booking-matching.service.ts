@@ -114,13 +114,24 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
 
       const matchingBookings = await this.prisma.booking.findMany({
         where: { matchingState: "MATCHING" },
-        select: { id: true, matchingClaimedAt: true },
+        include: {
+          attempts: {
+            orderBy: { attemptNumber: "desc" },
+            take: 1,
+            select: { providerId: true, status: true, responseReason: true },
+          },
+        },
       });
 
       const reclaimBefore = Date.now() - MATCHING_LEASE_MS;
       for (const booking of matchingBookings) {
         if (!booking.matchingClaimedAt || booking.matchingClaimedAt.getTime() <= reclaimBefore) {
-          await this.rematchBooking(booking.id);
+          const lastAttempt = booking.attempts[0];
+          if (lastAttempt && ["REJECTED", "EXPIRED"].includes(lastAttempt.status)) {
+            await this.requireCustomerAction(booking, lastAttempt);
+          } else {
+            await this.rematchBooking(booking.id);
+          }
         }
       }
     } finally {
@@ -380,9 +391,8 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
           acceptanceDeadline: { gt: now },
         },
         data: {
-          providerId: null,
-          status: "MATCHING",
-          matchingState: "MATCHING",
+          status: "REJECTED",
+          matchingState: "CUSTOMER_ACTION_REQUIRED",
           acceptanceDeadline: null,
           lockKey: null,
           matchingClaimToken: null,
@@ -397,9 +407,9 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         data: {
           bookingId,
           fromStatus: "PENDING_ACCEPTANCE",
-          toStatus: "MATCHING",
+          toStatus: "REJECTED",
           changedBy: "PROVIDER",
-          note: reason || "Provider declined; searching for another eligible provider.",
+          note: reason || "Provider declined; customer action is required.",
         },
       });
       await this.enqueue(tx, [{
@@ -407,7 +417,7 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         recipientId: attempt.booking.customerId,
         bookingId,
         title: "Provider Declined",
-        body: "The provider declined this request. We are finding another eligible provider.",
+        body: "The provider declined this request. Choose what to do next; no other provider was contacted.",
         type: "REQUEST_REJECTED",
       }]);
       return true;
@@ -418,7 +428,6 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       if (attempt.booking.lockKey) {
         await this.slotLockService.releaseSlotLock(attempt.booking.lockKey);
       }
-      await this.rematchBooking(bookingId);
     }
     return this.getBooking(bookingId);
   }
@@ -459,9 +468,8 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
           acceptanceDeadline: { lte: now },
         },
         data: {
-          providerId: null,
-          status: "MATCHING",
-          matchingState: "MATCHING",
+          status: "EXPIRED",
+          matchingState: "CUSTOMER_ACTION_REQUIRED",
           acceptanceDeadline: null,
           lockKey: null,
           matchingClaimToken: null,
@@ -476,9 +484,9 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         data: {
           bookingId: attempt.bookingId,
           fromStatus: "PENDING_ACCEPTANCE",
-          toStatus: "MATCHING",
+          toStatus: "EXPIRED",
           changedBy: "SYSTEM",
-          note: "Provider did not respond within 30 minutes; searching for another provider.",
+          note: "Provider did not respond within 30 minutes; customer action is required.",
         },
       });
       await this.enqueue(tx, [
@@ -487,7 +495,7 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
           recipientId: attempt.booking.customerId,
           bookingId: attempt.bookingId,
           title: "Booking Request Expired",
-          body: "The provider did not respond within 30 minutes. We are finding another eligible provider.",
+          body: "The provider did not respond within 30 minutes. Choose what to do next; no other provider was contacted.",
           type: "REQUEST_EXPIRED",
         },
         {
@@ -508,8 +516,74 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
     if (attempt.booking.lockKey) {
       await this.slotLockService.releaseSlotLock(attempt.booking.lockKey);
     }
-    await this.rematchBooking(attempt.bookingId);
     return true;
+  }
+
+  private async requireCustomerAction(
+    booking: {
+      id: string;
+      customerId: string;
+      matchingClaimToken: string | null;
+      lockKey: string | null;
+    },
+    attempt: {
+      providerId: string;
+      status: string;
+      responseReason: string | null;
+    }
+  ) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.booking.updateMany({
+        where: {
+          id: booking.id,
+          status: "MATCHING",
+          matchingState: "MATCHING",
+          matchingClaimToken: booking.matchingClaimToken ?? null,
+        },
+        data: {
+          status: attempt.status,
+          matchingState: "CUSTOMER_ACTION_REQUIRED",
+          providerId: attempt.providerId,
+          acceptanceDeadline: null,
+          lockKey: null,
+          matchingClaimToken: null,
+          matchingClaimedAt: null,
+        },
+      });
+      if (result.count !== 1) return false;
+
+      await tx.bookingStatusHistory.create({
+        data: {
+          bookingId: booking.id,
+          fromStatus: "MATCHING",
+          toStatus: attempt.status,
+          changedBy: attempt.status === "REJECTED" ? "PROVIDER" : "SYSTEM",
+          note: attempt.responseReason ||
+            (attempt.status === "REJECTED"
+              ? "Provider declined; customer action is required."
+              : "Provider did not respond within 30 minutes; customer action is required."),
+        },
+      });
+      await tx.notificationOutbox.createMany({
+        data: [{
+          eventKey: `${attempt.status.toLowerCase()}:${booking.id}:${attempt.providerId}:customer-action`,
+          recipientId: booking.customerId,
+          bookingId: booking.id,
+          title: attempt.status === "REJECTED" ? "Provider Declined" : "Booking Request Expired",
+          body: attempt.status === "REJECTED"
+            ? "The provider declined this request. Choose what to do next; no other provider was contacted."
+            : "The provider did not respond within 30 minutes. Choose what to do next; no other provider was contacted.",
+          type: attempt.status === "REJECTED" ? "REQUEST_REJECTED" : "REQUEST_EXPIRED",
+        }],
+        skipDuplicates: true,
+      });
+      return true;
+    });
+
+    if (updated && booking.lockKey) {
+      await this.slotLockService.releaseSlotLock(booking.lockKey);
+    }
+    return updated;
   }
 
   async cancelBooking(bookingId: string, reason?: string, changedBy = "CUSTOMER") {
@@ -525,6 +599,8 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       IN_PROGRESS: ["CANCELLED"],
       DISPUTED: ["CANCELLED"],
       NO_PROVIDERS_AVAILABLE: ["CANCELLED"],
+      REJECTED: ["CANCELLED"],
+      EXPIRED: ["CANCELLED"],
     };
     if (!cancellableStatuses[booking.status]?.includes("CANCELLED")) {
       throw new BadRequestException(`Cannot cancel a ${booking.status} booking`);
