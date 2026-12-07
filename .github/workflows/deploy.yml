@@ -205,6 +205,8 @@ jobs:
         env:
           GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
         run: |
+          set -euo pipefail
+
           if [ -z "$GOOGLE_SERVICE_ACCOUNT_KEY" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Google Play service account key is not configured; skipping EAS submission."
@@ -213,12 +215,18 @@ jobs:
 
           umask 077
           printf '%s' "$GOOGLE_SERVICE_ACCOUNT_KEY" > google-service-account.json
+          test -s google-service-account.json
           jq -e '.type == "service_account"' google-service-account.json > /dev/null
           echo "configured=true" >> "$GITHUB_OUTPUT"
 
       - name: EAS Submit to Google Play
         if: ${{ steps.google-play-service-account.outputs.configured == 'true' }}
         working-directory: ./ustadji-mobile
-        run: eas submit --platform android --latest --non-interactive
+        run: eas submit --platform android --profile production --latest --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Remove Google Play service account key
+        if: ${{ always() }}
+        working-directory: ./ustadji-mobile
+        run: rm -f -- google-service-account.json
