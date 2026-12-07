@@ -28,7 +28,7 @@ export const HzProviderCustomerReview: React.FC<HzProviderCustomerReviewProps> =
     bookingId: string;
     review: Review;
   } | null>(null);
-  const [rating, setRating] = useState(5);
+  const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -44,6 +44,10 @@ export const HzProviderCustomerReview: React.FC<HzProviderCustomerReviewProps> =
 
   const submitReview = async () => {
     if (submitting || savedReview) return;
+    if (rating < 1 || rating > 5) {
+      setError("Please select a star rating from 1 to 5 before submitting.");
+      return;
+    }
     try {
       setSubmitting(true);
       setError(null);
@@ -103,6 +107,9 @@ export const HzProviderCustomerReview: React.FC<HzProviderCustomerReviewProps> =
               </TouchableOpacity>
             ))}
           </View>
+          {rating === 0 ? (
+            <Text style={styles.ratingHint}>Select 1–5 stars to enable submission.</Text>
+          ) : null}
           <TextInput
             style={styles.input}
             placeholder="Optional comment"
@@ -119,7 +126,7 @@ export const HzProviderCustomerReview: React.FC<HzProviderCustomerReviewProps> =
                 <TouchableOpacity
                   key={tag.value}
                   style={[styles.tag, selected && styles.selectedTag]}
-                  disabled={submitting}
+                  disabled={submitting || rating === 0}
                   onPress={() => toggleTag(tag.value)}
                 >
                   <Text style={[styles.tagText, selected && styles.selectedTagText]}>
@@ -151,6 +158,7 @@ const styles = StyleSheet.create({
   },
   heading: { color: COLORS.navy, fontSize: 12, fontWeight: "700" },
   subtitle: { color: "#777777", fontSize: 11, marginTop: 4 },
+  ratingHint: { color: "#777777", fontSize: 11, marginTop: 5 },
   stars: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 },
   ratingText: { color: COLORS.navy, fontSize: 12, fontWeight: "700", marginLeft: 3 },
   comment: { color: "#444444", fontSize: 12, marginTop: 7, lineHeight: 17 },

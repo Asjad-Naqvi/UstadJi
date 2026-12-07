@@ -11,6 +11,7 @@ import { ArrowLeft, Star } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { api, ProviderReviewSummary, Review } from "../services/api";
+import { formatReviewTag } from "../services/review-tags";
 
 interface HzProviderReviewsScreenProps {
   providerId?: string;
@@ -37,7 +38,16 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
 
   useEffect(() => {
     let active = true;
-    if (!providerId) return;
+    if (!providerId) {
+      setReviews([]);
+      setSummary(null);
+      setNextCursor(null);
+      setLoading(false);
+      setError("Provider information is unavailable.");
+      return () => {
+        active = false;
+      };
+    }
 
     void api
       .getProviderReviews(providerId, { limit: PAGE_SIZE })
@@ -82,6 +92,11 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
   };
 
   const retry = () => {
+    if (!providerId) {
+      setLoading(false);
+      setError("Provider information is unavailable.");
+      return;
+    }
     setReviews([]);
     setSummary(null);
     setNextCursor(null);
@@ -142,12 +157,14 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
             {error && (
               <HzCard style={styles.messageCard}>
                 <Text style={styles.errorText}>{error}</Text>
-                <HzButton
-                  label="Retry"
-                  variant="secondary"
-                  style={{ marginTop: 10 }}
-                  onPress={retry}
-                />
+                {providerId ? (
+                  <HzButton
+                    label="Retry"
+                    variant="secondary"
+                    style={{ marginTop: 10 }}
+                    onPress={retry}
+                  />
+                ) : null}
               </HzCard>
             )}
 
@@ -179,7 +196,7 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
                 </View>
                 {review.comment ? <Text style={styles.comment}>{review.comment}</Text> : null}
                 {review.tags.length > 0 ? (
-                  <Text style={styles.tags}>{review.tags.map((tag) => tag.replace(/-/g, " ")).join(" · ")}</Text>
+                  <Text style={styles.tags}>{review.tags.map(formatReviewTag).join(" · ")}</Text>
                 ) : null}
               </HzCard>
             ))}

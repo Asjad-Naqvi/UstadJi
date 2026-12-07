@@ -40,7 +40,14 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
 
   useEffect(() => {
     let active = true;
-    if (!providerId) return;
+    if (!providerId) {
+      setBookings([]);
+      setLoading(false);
+      setError("Provider account is unavailable.");
+      return () => {
+        active = false;
+      };
+    }
 
     void api
       .getBookings(undefined, providerId)
@@ -72,6 +79,11 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
   }, [providerId, reloadKey]);
 
   const retry = () => {
+    if (!providerId) {
+      setLoading(false);
+      setError("Provider account is unavailable.");
+      return;
+    }
     setError(null);
     setLoading(true);
     setReloadKey((value) => value + 1);
@@ -95,12 +107,14 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
         ) : error ? (
           <HzCard style={styles.messageCard}>
             <Text style={styles.errorText}>{error}</Text>
-            <HzButton
-              label="Retry"
-              variant="secondary"
-              style={{ marginTop: 10 }}
-              onPress={retry}
-            />
+            {providerId ? (
+              <HzButton
+                label="Retry"
+                variant="secondary"
+                style={{ marginTop: 10 }}
+                onPress={retry}
+              />
+            ) : null}
           </HzCard>
         ) : bookings.length === 0 ? (
           <HzCard style={styles.messageCard}>

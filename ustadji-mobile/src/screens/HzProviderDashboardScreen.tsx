@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import { ArrowLeft, Bell, Map, ChevronRight, Clock } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
@@ -30,10 +31,16 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   onBack,
   currentUser,
 }) => {
-  const [isAvailable, setIsAvailable] = useState(true);
+  const [isAvailable, setIsAvailable] = useState(
+    currentUser?.providerProfile?.isAvailable ?? true
+  );
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [activeJob, setActiveJob] = useState<any | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(currentUser?.id));
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   const providerId = currentUser?.id || "";
   const providerName = currentUser?.fullName || "Ustad Tariq Mehmood";
@@ -41,13 +48,44 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!providerId) return;
-    fetchDashboardData();
+    if (!providerId) {
+      setLoading(false);
+      setDashboardError("Provider account is unavailable.");
+      return;
+    }
+
+    void fetchDashboardData();
     const interval = setInterval(() => {
-      fetchDashboardDataSilently();
+      void fetchDashboardDataSilently();
     }, 4000);
     return () => clearInterval(interval);
-  }, [providerId]);
+  }, [providerId, retryKey]);
+
+  const handleAvailabilityToggle = async () => {
+    if (!providerId) {
+      setAvailabilityError("Your provider account could not be identified.");
+      return;
+    }
+
+    const previousValue = isAvailable;
+    const nextValue = !previousValue;
+    setIsAvailable(nextValue);
+    setAvailabilitySaving(true);
+    setAvailabilityError(null);
+    try {
+      const updatedProvider = await api.updateProviderPreferences(providerId, {
+        isAvailable: nextValue,
+      });
+      setIsAvailable(updatedProvider.providerProfile?.isAvailable ?? nextValue);
+    } catch (error) {
+      setIsAvailable(previousValue);
+      setAvailabilityError(
+        error instanceof Error ? error.message : "Could not update your availability."
+      );
+    } finally {
+      setAvailabilitySaving(false);
+    }
+  };
 
   React.useEffect(() => {
     let active = true;
@@ -60,6 +98,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       .then((provider) => {
         if (active) {
           setReviewSummary(provider.reviewSummary);
+          setIsAvailable(provider.providerProfile?.isAvailable ?? true);
           setSummaryError(null);
         }
       })
@@ -75,9 +114,14 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   }, [providerId]);
 
   async function fetchDashboardData() {
-    if (!providerId) return;
+    if (!providerId) {
+      setDashboardError("Provider account is unavailable.");
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
+      setDashboardError(null);
       const pending = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
       setPendingRequests(pending);
 
@@ -90,8 +134,10 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       } else {
         setActiveJob(null);
       }
-    } catch (e) {
-      console.warn("Could not load provider dashboard data:", e);
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : "Could not load provider dashboard data."
+      );
     } finally {
       setLoading(false);
     }
@@ -112,10 +158,19 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       } else {
         setActiveJob(null);
       }
-    } catch {
-      // silent
+      setDashboardError(null);
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : "Could not refresh provider dashboard data."
+      );
     }
   }
+
+  const retryDashboard = () => {
+    setDashboardError(null);
+    setLoading(true);
+    setRetryKey((value) => value + 1);
+  };
 
   const handleAcceptDirect = async (booking: any) => {
     try {
@@ -175,14 +230,37 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
           </View>
           <TouchableOpacity
             style={[styles.statusTogglePill, { backgroundColor: isAvailable ? COLORS.green : "#9B9B9B" }]}
-            onPress={() => setIsAvailable(!isAvailable)}
+            onPress={() => void handleAvailabilityToggle()}
+            disabled={availabilitySaving}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: isAvailable, disabled: availabilitySaving }}
           >
-            <Text style={styles.statusToggleText}>
-              {isAvailable ? "Online ✓" : "Offline"}
-            </Text>
+            {availabilitySaving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.statusToggleText}>
+                {isAvailable ? "Online ✓" : "Offline"}
+              </Text>
+            )}
           </TouchableOpacity>
         </View>
       </HzCard>
+      {availabilityError ? (
+        <Text style={styles.errorText}>{availabilityError}</Text>
+      ) : null}
+      {loading ? (
+        <View style={styles.dataStatusCard}>
+          <ActivityIndicator color={COLORS.navy} />
+          <Text style={styles.dataStatusText}>Loading dashboard…</Text>
+        </View>
+      ) : dashboardError ? (
+        <View style={styles.dataStatusCard}>
+          <Text style={styles.dataErrorText}>{dashboardError}</Text>
+          {providerId ? (
+            <HzButton label="Retry" variant="secondary" onPress={retryDashboard} />
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Stats Row */}
       <View style={styles.statsGrid}>
@@ -208,7 +286,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       {summaryError ? <Text style={styles.errorText}>{summaryError}</Text> : null}
 
       {/* NEW REQUEST ALERT CARD (MODULE 5) */}
-      {latestPending ? (
+      {dashboardError ? null : latestPending ? (
         <HzCard style={styles.alertCard}>
           <View style={styles.alertHeader}>
             <View style={styles.newBadge}>
@@ -464,6 +542,18 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginBottom: 10,
   },
+  dataStatusCard: {
+    alignItems: "center",
+    gap: 8,
+    padding: 14,
+    marginBottom: 14,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+  },
+  dataStatusText: { color: "#555555", fontSize: 12 },
+  dataErrorText: { color: "#DC2626", fontSize: 12, textAlign: "center" },
   openInboxText: {
     fontSize: 12,
     fontWeight: "700",

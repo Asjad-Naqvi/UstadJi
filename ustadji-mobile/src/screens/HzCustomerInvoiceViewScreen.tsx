@@ -34,7 +34,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
   onDone,
   booking,
 }) => {
-  const [rating, setRating] = useState(5);
+  const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [bookingData, setBookingData] = useState<Booking | undefined>(booking);
@@ -85,6 +85,10 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
 
   const handleSubmitRating = async () => {
     if (!bookingData?.id || !isCompleted || savedReview || submitting) return;
+    if (rating < 1 || rating > 5) {
+      setReviewError("Please select a star rating from 1 to 5 before submitting.");
+      return;
+    }
     try {
       setSubmitting(true);
       setReviewError(null);
@@ -173,6 +177,9 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
                 />
               ))}
             </View>
+            {rating === 0 ? (
+              <Text style={styles.ratingHint}>Select 1–5 stars to enable submission.</Text>
+            ) : null}
             {providerReview.comment ? (
               <Text style={styles.savedComment}>{providerReview.comment}</Text>
             ) : null}
@@ -252,7 +259,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
                     disabled={submitting || (!selected && tags.length >= 5)}
                   >
                     <Text style={[styles.tagText, selected && styles.tagTextSelected]}>
-                      {tag.replace(/-/g, " ")}
+                      {formatReviewTag(tag)}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -263,7 +270,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
             {reviewError ? <Text style={styles.errorText}>{reviewError}</Text> : null}
             <HzButton
               label={submitting ? "Submitting…" : "Submit Rating & Review"}
-              disabled={submitting || !bookingData?.id}
+              disabled={submitting || !bookingData?.id || rating === 0}
               onPress={() => void handleSubmitRating()}
               style={{ marginTop: 14 }}
             />
@@ -408,6 +415,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 12,
     marginTop: 14,
+  },
+  ratingHint: {
+    color: "#777777",
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 6,
   },
   commentInput: {
     minHeight: 76,
