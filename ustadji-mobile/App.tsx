@@ -1,10 +1,14 @@
-import React, { useState } from "react";
-import { clearAgentAuth } from './src/services/api';
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { api, clearAgentAuth, restoreAuthSession } from './src/services/api';
 import {
+  ActivityIndicator,
+  BackHandler,
+  Platform,
   StatusBar,
   StyleSheet,
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   ScrollView,
 } from "react-native";
@@ -31,6 +35,7 @@ import { HzProviderResultsScreen } from "./src/screens/HzProviderResultsScreen";
 import { HzProviderProfileScreen } from "./src/screens/HzProviderProfileScreen";
 import { HzProviderReviewsScreen } from "./src/screens/HzProviderReviewsScreen";
 import { HzDateTimePickerScreen } from "./src/screens/HzDateTimePickerScreen";
+import type { DateTimePickerCaller } from "./src/screens/HzDateTimePickerScreen";
 import { HzBookingConfirmationScreen } from "./src/screens/HzBookingConfirmationScreen";
 import { HzAwaitingScreen } from "./src/screens/HzAwaitingScreen";
 import { HzJobStatusScreen } from "./src/screens/HzJobStatusScreen";
@@ -42,24 +47,416 @@ import { HzProviderActiveJobScreen } from "./src/screens/HzProviderActiveJobScre
 import { HzAdminDashboardScreen } from "./src/screens/HzAdminDashboardScreen";
 import { HzCard, HzButton } from "./src/components/HzPrimitives";
 import { LogOut, Heart, User, Shield } from "lucide-react-native";
+import type { AvailabilitySlot, Booking, Provider } from "./src/services/api";
+import { normalizePakistanPhone } from "./src/services/phone";
+
+type ConsumerProfileForm = {
+  fullName: string;
+  phone: string;
+  address: string;
+  sector: string;
+  city: string;
+};
+
+const CUSTOMER_PROFILE_FIELDS: Array<{
+  key: keyof ConsumerProfileForm;
+  label: string;
+  placeholder: string;
+}> = [
+  { key: "fullName", label: "Full name", placeholder: "Your full name" },
+  { key: "phone", label: "Phone number", placeholder: "+92 3XX XXXXXXX" },
+  { key: "address", label: "Street address", placeholder: "House / street address" },
+  { key: "sector", label: "Sector", placeholder: "Your sector" },
+  { key: "city", label: "City", placeholder: "Your city" },
+];
+
+type ProviderProfileForm = {
+  fullName: string;
+  phone: string;
+  trade: string;
+  experienceYears: string;
+  hourlyRate: string;
+  sectorsCovered: string;
+};
+
+const PROVIDER_PROFILE_FIELDS: Array<{
+  key: keyof ProviderProfileForm;
+  label: string;
+  placeholder: string;
+}> = [
+  { key: "fullName", label: "Full name", placeholder: "Your full name" },
+  { key: "phone", label: "Phone number", placeholder: "+92 3XX XXXXXXX" },
+  { key: "trade", label: "Trade / service", placeholder: "Plumber, electrician, etc." },
+  { key: "experienceYears", label: "Experience (years)", placeholder: "Years of experience" },
+  { key: "hourlyRate", label: "Hourly rate (PKR)", placeholder: "Hourly rate" },
+  { key: "sectorsCovered", label: "Service sectors", placeholder: "F-7, G-11, Islamabad" },
+];
+
+const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function formatProviderShiftTime(time: string): string {
+  const [hours, minutes] = time.split(":").map(Number);
+  const period = hours >= 12 ? "PM" : "AM";
+  const hour = hours % 12 || 12;
+  return `${hour}:${String(minutes).padStart(2, "0")} ${period}`;
+}
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<string>("splash");
+  const [currentScreen, setRoute] = useState<string>("splash");
+  const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
+  const [signupOrigin, setSignupOrigin] = useState<"welcome" | "login">("welcome");
   const [userRole, setUserRole] = useState<"consumer" | "provider" | "admin">("consumer");
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>("explore");
+  const [splashFinished, setSplashFinished] = useState(false);
+  const [authRestoring, setAuthRestoring] = useState(true);
+  const [initialNavigationDone, setInitialNavigationDone] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [profileEditing, setProfileEditing] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
+  const [profileForm, setProfileForm] = useState<ConsumerProfileForm>({
+    fullName: "",
+    phone: "",
+    address: "",
+    sector: "",
+    city: "",
+  });
+  const [ownProviderProfile, setOwnProviderProfile] = useState<Provider | null>(null);
+  const [ownProviderProfileLoadError, setOwnProviderProfileLoadError] = useState<{
+    providerId: string;
+    message: string;
+  } | null>(null);
+  const [ownProviderProfileRefreshing, setOwnProviderProfileRefreshing] = useState(false);
+  const [ownProviderProfileEditing, setOwnProviderProfileEditing] = useState(false);
+  const [ownProviderProfileSaving, setOwnProviderProfileSaving] = useState(false);
+  const [ownProviderProfileSaveError, setOwnProviderProfileSaveError] = useState<string | null>(null);
+  const [ownProviderProfileSuccess, setOwnProviderProfileSuccess] = useState<string | null>(null);
+  const [ownProviderProfileForm, setOwnProviderProfileForm] = useState<ProviderProfileForm>({
+    fullName: "",
+    phone: "",
+    trade: "",
+    experienceYears: "",
+    hourlyRate: "",
+    sectorsCovered: "",
+  });
+  const ownProviderProfileRequestId = useRef(0);
+
+  const resetNavigation = useCallback((screen: string, previousScreen?: string) => {
+    setNavigationHistory(previousScreen ? [previousScreen] : []);
+    setRoute(screen);
+  }, []);
+
+  const navigate = useCallback((screen: string) => {
+    if (screen === currentScreen) return;
+
+    if (screen === "main" || screen === "admin") {
+      setNavigationHistory([]);
+    } else if (navigationHistory[navigationHistory.length - 1] === screen) {
+      setNavigationHistory((history) => history.slice(0, -1));
+    } else {
+      setNavigationHistory((history) => [...history, currentScreen]);
+    }
+    setRoute(screen);
+  }, [currentScreen, navigationHistory]);
+
+  const setCurrentScreen = navigate;
+
+  const handleSignOut = useCallback(() => {
+    ownProviderProfileRequestId.current += 1;
+    setCurrentUser(null);
+    setUserRole("consumer");
+    setCurrentBooking(null);
+    setSelectedProvider(null);
+    setActiveTab("explore");
+    setSessionError(null);
+    setProfileEditing(false);
+    setProfileError(null);
+    setProfileSuccess(null);
+    setOwnProviderProfile(null);
+    setOwnProviderProfileLoadError(null);
+    setOwnProviderProfileRefreshing(false);
+    setOwnProviderProfileEditing(false);
+    setOwnProviderProfileSaveError(null);
+    setOwnProviderProfileSuccess(null);
+    resetNavigation("login");
+    void clearAgentAuth().catch((error: unknown) => {
+      setSessionError(
+        error instanceof Error ? error.message : "Could not clear the saved login session."
+      );
+    });
+  }, [resetNavigation]);
+
+  const beginProfileEdit = () => {
+    setProfileForm({
+      fullName: currentUser?.fullName || "",
+      phone: currentUser?.phone || "",
+      address: currentUser?.customerProfile?.address || "",
+      sector: currentUser?.customerProfile?.sector || "",
+      city: currentUser?.customerProfile?.city || "",
+    });
+    setProfileError(null);
+    setProfileSuccess(null);
+    setProfileEditing(true);
+  };
+
+  const saveProfile = async () => {
+    const normalizedPhone = normalizePakistanPhone(profileForm.phone);
+    if (!/^\+923[0-9]{9}$/.test(normalizedPhone)) {
+      setProfileError("Enter a valid Pakistani mobile number, such as +923001234567.");
+      return;
+    }
+
+    try {
+      setProfileSaving(true);
+      setProfileError(null);
+      const updatedUser = await api.updateProfile({
+        ...profileForm,
+        phone: normalizedPhone,
+      });
+      setCurrentUser(updatedUser);
+      setProfileEditing(false);
+      setProfileSuccess("Your profile was updated.");
+    } catch (error) {
+      setProfileError(
+        error instanceof Error ? error.message : "Could not update your profile. Please try again."
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const loadOwnProviderProfile = useCallback(async (providerId: string) => {
+    const requestId = ++ownProviderProfileRequestId.current;
+    try {
+      const details = await api.getProvider(providerId);
+      if (currentUser?.id !== providerId || ownProviderProfileRequestId.current !== requestId) return;
+      setOwnProviderProfile(details);
+      setOwnProviderProfileLoadError(null);
+    } catch (error) {
+      if (currentUser?.id !== providerId || ownProviderProfileRequestId.current !== requestId) return;
+      setOwnProviderProfileLoadError({
+        providerId,
+        message: error instanceof Error ? error.message : "Could not load provider profile.",
+      });
+    }
+  }, [currentUser?.id]);
+
+  const goBack = useCallback((fallbackScreen?: string): boolean => {
+    if (navigationHistory.length > 0) {
+      const previousScreen = navigationHistory[navigationHistory.length - 1];
+      setNavigationHistory((history) => history.slice(0, -1));
+      setRoute(previousScreen);
+      return true;
+    }
+    if (fallbackScreen) {
+      resetNavigation(fallbackScreen);
+      return true;
+    }
+    if (currentUser) {
+      handleSignOut();
+      return true;
+    }
+    if (currentScreen !== "welcome") {
+      resetNavigation("welcome");
+      return true;
+    }
+    return false;
+  }, [currentScreen, currentUser, handleSignOut, navigationHistory, resetNavigation]);
+
+  useEffect(() => {
+    let active = true;
+    void restoreAuthSession()
+      .then((user) => {
+        if (!active || !user) return;
+        const role =
+          user.role === "ADMIN" ? "admin" : user.role === "PROVIDER" ? "provider" : "consumer";
+        setUserRole(role);
+        setCurrentUser(user);
+        setActiveTab(role === "provider" ? "dashboard" : "explore");
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSessionError(
+            error instanceof Error
+              ? `Could not restore your session: ${error.message}`
+              : "Could not restore your session. Please sign in again."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setAuthRestoring(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!splashFinished || authRestoring || initialNavigationDone) return;
+    resetNavigation(
+      sessionError ? "login" : currentUser ? (userRole === "admin" ? "admin" : "main") : "welcome"
+    );
+    setInitialNavigationDone(true);
+  }, [
+    authRestoring,
+    currentUser,
+    initialNavigationDone,
+    resetNavigation,
+    sessionError,
+    splashFinished,
+    userRole,
+  ]);
+
+  useEffect(() => {
+    const providerId = currentUser?.id;
+    if (userRole !== "provider" || activeTab !== "profile" || !providerId) return;
+    void loadOwnProviderProfile(providerId);
+    return () => {
+      ownProviderProfileRequestId.current += 1;
+    };
+  }, [activeTab, currentUser?.id, loadOwnProviderProfile, userRole]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => goBack());
+    return () => subscription.remove();
+  }, [goBack]);
 
   // Flow State
   const [selectedProvider, setSelectedProvider] = useState<any>(null);
   const [providerReviewsReturnScreen, setProviderReviewsReturnScreen] = useState<
     "provider-results" | "provider-profile"
   >("provider-profile");
-  const [bookingDate, setBookingDate] = useState("Tomorrow");
-  const [bookingTime, setBookingTime] = useState("10:00 AM - 11:00 AM");
-  const [currentBooking, setCurrentBooking] = useState<any>(null);
+  const [bookingDate, setBookingDate] = useState("");
+  const [bookingSlot, setBookingSlot] = useState<AvailabilitySlot | null>(null);
+  const [dateTimeMode, setDateTimeMode] = useState<"booking" | "reschedule">("booking");
+  const [dateTimeCaller, setDateTimeCaller] = useState<DateTimePickerCaller>("provider-results");
+  const [reschedulingBooking, setReschedulingBooking] = useState<Booking | null>(null);
+  const [currentBooking, setCurrentBooking] = useState<Booking | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
 
+  const visibleOwnProviderProfile =
+    ownProviderProfile?.id === currentUser?.id ? ownProviderProfile : null;
+  const ownProviderProfileError = !currentUser?.id
+    ? "Provider profile is unavailable for this account."
+    : ownProviderProfileLoadError && ownProviderProfileLoadError.providerId === currentUser.id
+      ? ownProviderProfileLoadError.message
+      : null;
+  const ownProviderProfileLoading = Boolean(
+    currentUser?.id &&
+    !visibleOwnProviderProfile &&
+    !ownProviderProfileError
+  ) || ownProviderProfileRefreshing;
+  const ownProviderProfileData = visibleOwnProviderProfile?.providerProfile;
+  const ownProviderRating =
+    visibleOwnProviderProfile?.reviewSummary.averageRating ?? ownProviderProfileData?.rating;
+
+  const beginOwnProviderProfileEdit = () => {
+    const details = visibleOwnProviderProfile;
+    if (!details?.providerProfile) return;
+    setOwnProviderProfileForm({
+      fullName: details.fullName,
+      phone: details.phone || "",
+      trade: details.providerProfile.trade,
+      experienceYears: String(details.providerProfile.experienceYears),
+      hourlyRate: String(details.providerProfile.hourlyRate),
+      sectorsCovered: details.providerProfile.sectorsCovered,
+    });
+    setOwnProviderProfileSaveError(null);
+    setOwnProviderProfileSuccess(null);
+    setOwnProviderProfileEditing(true);
+  };
+
+  const saveOwnProviderProfile = async () => {
+    const providerId = currentUser?.id;
+    const normalizedPhone = normalizePakistanPhone(ownProviderProfileForm.phone);
+    const experienceYears = Number(ownProviderProfileForm.experienceYears);
+    const hourlyRate = Number(ownProviderProfileForm.hourlyRate);
+
+    if (!providerId) {
+      setOwnProviderProfileSaveError("Provider profile is unavailable.");
+      return;
+    }
+    if (!/^\+923[0-9]{9}$/.test(normalizedPhone)) {
+      setOwnProviderProfileSaveError("Enter a valid Pakistani mobile number.");
+      return;
+    }
+    if (
+      !Number.isInteger(experienceYears) ||
+      experienceYears < 0 ||
+      experienceYears > 50
+    ) {
+      setOwnProviderProfileSaveError("Experience must be a whole number from 0 to 50.");
+      return;
+    }
+    if (!Number.isFinite(hourlyRate) || hourlyRate < 200 || hourlyRate > 50000) {
+      setOwnProviderProfileSaveError("Hourly rate must be between PKR 200 and PKR 50,000.");
+      return;
+    }
+    if (
+      !ownProviderProfileForm.fullName.trim() ||
+      !ownProviderProfileForm.trade.trim() ||
+      !ownProviderProfileForm.sectorsCovered.trim()
+    ) {
+      setOwnProviderProfileSaveError("Complete the name, trade, and service sectors.");
+      return;
+    }
+
+    try {
+      setOwnProviderProfileSaving(true);
+      setOwnProviderProfileSaveError(null);
+      const updated = await api.updateProviderProfile(providerId, {
+        fullName: ownProviderProfileForm.fullName.trim(),
+        phone: normalizedPhone,
+        trade: ownProviderProfileForm.trade.trim(),
+        experienceYears,
+        hourlyRate,
+        sectorsCovered: ownProviderProfileForm.sectorsCovered.trim(),
+      });
+      setOwnProviderProfile(updated);
+      setCurrentUser((user: any) =>
+        user?.id === updated.id
+          ? { ...user, fullName: updated.fullName, phone: updated.phone, providerProfile: updated.providerProfile }
+          : user
+      );
+      setOwnProviderProfileEditing(false);
+      setOwnProviderProfileSuccess("Your provider profile was updated.");
+    } catch (error) {
+      setOwnProviderProfileSaveError(
+        error instanceof Error ? error.message : "Could not save your profile. Please try again."
+      );
+    } finally {
+      setOwnProviderProfileSaving(false);
+    }
+  };
+
+  const retryOwnProviderProfile = () => {
+    const providerId = currentUser?.id;
+    if (!providerId) return;
+    setOwnProviderProfileLoadError(null);
+    setOwnProviderProfileRefreshing(true);
+    void loadOwnProviderProfile(providerId).finally(() => setOwnProviderProfileRefreshing(false));
+  };
+
+  const openDateTimePicker = (
+    provider: any,
+    caller: DateTimePickerCaller,
+    booking?: Booking
+  ) => {
+    setSelectedProvider(provider);
+    setDateTimeCaller(caller);
+    setDateTimeMode(booking ? "reschedule" : "booking");
+    setReschedulingBooking(booking || null);
+    setBookingDate("");
+    setBookingSlot(null);
+    setCurrentScreen("date-time-picker");
+  };
+
   const handleLoginSuccess = (role: "consumer" | "provider" | "admin", user?: any) => {
+    setSessionError(null);
     setUserRole(role);
     setCurrentUser(user);
     if (role === "consumer") {
@@ -73,31 +470,22 @@ export default function App() {
     }
   };
 
-  const handleSignOut = () => {
-    clearAgentAuth();
-    setCurrentScreen("login");
-    setCurrentUser(null);
-  };
-
   const renderScreen = () => {
     switch (currentScreen) {
       case "splash":
         return (
           <HzSplashScreen
-            onFinish={() => {
-              if (currentUser) {
-                setCurrentScreen(userRole === "admin" ? "admin" : "main");
-              } else {
-                setCurrentScreen("welcome");
-              }
-            }}
+            onFinish={() => setSplashFinished(true)}
           />
         );
 
       case "welcome":
         return (
           <HzWelcomeScreen
-            onGetStarted={() => setCurrentScreen("role-select")}
+            onGetStarted={() => {
+              setSignupOrigin("welcome");
+              setCurrentScreen("role-select");
+            }}
             onLogin={() => setCurrentScreen("login")}
             onSkip={() => setCurrentScreen("login")}
           />
@@ -107,8 +495,14 @@ export default function App() {
         return (
           <HzLoginScreen
             onLoginSuccess={handleLoginSuccess}
-            onRegister={() => setCurrentScreen("role-select")}
-            onRoleSelect={() => setCurrentScreen("role-select")}
+            onRegister={() => {
+              setSignupOrigin("login");
+              setCurrentScreen("role-select");
+            }}
+            onRoleSelect={() => {
+              setSignupOrigin("login");
+              setCurrentScreen("role-select");
+            }}
           />
         );
 
@@ -123,7 +517,7 @@ export default function App() {
                 setCurrentScreen("provider-onboarding");
               }
             }}
-            onBack={() => setCurrentScreen("welcome")}
+            onBack={() => goBack(signupOrigin)}
           />
         );
 
@@ -192,7 +586,7 @@ export default function App() {
                 <Text style={styles.signOutText}>Sign Out</Text>
               </TouchableOpacity>
             </View>
-            <HzAdminDashboardScreen onNavigate={(s) => setCurrentScreen("login")} />
+            <HzAdminDashboardScreen onNavigate={handleSignOut} />
           </View>
         );
 
@@ -257,8 +651,7 @@ export default function App() {
               setCurrentScreen("provider-profile");
             }}
             onBookProvider={(p) => {
-              setSelectedProvider(p);
-              setCurrentScreen("date-time-picker");
+              openDateTimePicker(p, "provider-results");
             }}
             onReadReviews={(p) => {
               setSelectedProvider(p);
@@ -274,7 +667,7 @@ export default function App() {
             key={selectedProvider?.id}
             provider={selectedProvider}
             onBack={() => setCurrentScreen("provider-results")}
-            onBook={() => setCurrentScreen("date-time-picker")}
+            onBook={() => openDateTimePicker(selectedProvider, "provider-profile")}
             onReadReviews={() => {
               setProviderReviewsReturnScreen("provider-profile");
               setCurrentScreen("provider-reviews");
@@ -304,10 +697,16 @@ export default function App() {
       case "date-time-picker":
         return (
           <HzDateTimePickerScreen
-            onBack={() => setCurrentScreen("provider-results")}
-            onConfirm={(d, t) => {
+            providerId={dateTimeMode === "reschedule"
+              ? reschedulingBooking?.providerId
+              : selectedProvider?.id}
+            mode={dateTimeMode}
+            bookingId={reschedulingBooking?.id}
+            callerScreen={dateTimeCaller}
+            onBack={(callerScreen) => setCurrentScreen(callerScreen)}
+            onConfirm={(d, slot) => {
               setBookingDate(d);
-              setBookingTime(t);
+              setBookingSlot(slot);
               setCurrentScreen("booking-confirm");
             }}
           />
@@ -317,17 +716,29 @@ export default function App() {
         return (
           <HzBookingConfirmationScreen
             selectedDate={bookingDate}
-            selectedTime={bookingTime}
-            selectedProvider={selectedProvider}
+            selectedSlot={bookingSlot}
+            selectedProvider={dateTimeMode === "reschedule" && reschedulingBooking
+              ? {
+                  id: reschedulingBooking.providerId,
+                  name: reschedulingBooking.provider?.fullName,
+                  trade: reschedulingBooking.serviceCategory,
+                  rate: reschedulingBooking.estimatedPrice,
+                }
+              : selectedProvider}
             currentUser={currentUser}
+            customerProfile={currentUser?.customerProfile}
+            mode={dateTimeMode}
+            existingBooking={reschedulingBooking || undefined}
             onBack={() => setCurrentScreen("date-time-picker")}
             onConfirm={(b) => {
+              if (!b) return;
               setCurrentBooking(b);
-              if (b?.status === "SCHEDULED") {
-                setCurrentScreen("job-status");
-              } else {
-                setCurrentScreen("awaiting");
-              }
+              resetNavigation(
+                dateTimeMode === "reschedule" || b.status === "SCHEDULED"
+                  ? "job-status"
+                  : "awaiting",
+                "main"
+              );
             }}
           />
         );
@@ -335,30 +746,43 @@ export default function App() {
       case "awaiting":
         return (
           <HzAwaitingScreen
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => {
               setActiveTab("bookings");
               setCurrentScreen("main");
             }}
-            onCancel={() => {
+            onCancel={(booking) => {
+              setCurrentBooking(booking);
               setActiveTab("bookings");
               setCurrentScreen("main");
             }}
-            onAccepted={() => setCurrentScreen("job-status")}
+            onTerminal={(booking) => {
+              setCurrentBooking(booking);
+              setActiveTab("bookings");
+              setCurrentScreen("main");
+            }}
+            onAccepted={() => resetNavigation("job-status", "main")}
           />
         );
 
       case "job-status":
         return (
           <HzJobStatusScreen
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
-            onReschedule={() => setCurrentScreen("date-time-picker")}
+            onReschedule={() =>
+              currentBooking &&
+              openDateTimePicker(null, "job-status", currentBooking)
+            }
             onViewInvoice={(booking) => {
               if (booking) setCurrentBooking(booking);
               setCurrentScreen("invoice-view");
             }}
-            onCancel={() => setCurrentScreen("main")}
+            onCancel={(booking) => {
+              setCurrentBooking(booking);
+              setActiveTab("bookings");
+              setCurrentScreen("main");
+            }}
           />
         );
 
@@ -366,7 +790,7 @@ export default function App() {
         return (
           <HzCustomerInvoiceViewScreen
             key={currentBooking?.id}
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("job-status")}
             onDone={() => setCurrentScreen("main")}
           />
@@ -375,7 +799,7 @@ export default function App() {
       case "provider-active-job":
         return (
           <HzProviderActiveJobScreen
-            booking={currentBooking}
+            booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
             onFinishJob={() => setCurrentScreen("main")}
           />
@@ -393,13 +817,13 @@ export default function App() {
                   <HzHomeScreen
                     user={currentUser}
                     onSelectTrade={setSelectedTrade}
-                    onBack={() => setCurrentScreen("login")}
+                    onBack={goBack}
                     onNavigate={(screen) => {
                       if (screen === "ai_chat") setCurrentScreen("chat");
                       else if (screen === "issue_capture") setCurrentScreen("issue-capture");
                       else if (screen === "explore") setCurrentScreen("provider-results");
                       else if (screen === "provider_profile") setCurrentScreen("provider-results");
-                      else if (screen === "role_selection") setCurrentScreen("login");
+                      else if (screen === "role_selection") handleSignOut();
                     }}
                   />
                 )}
@@ -448,12 +872,78 @@ export default function App() {
                     <HzCard style={styles.profileCard}>
                       <View style={styles.avatar}>
                         <Text style={styles.avatarText}>
-                          {currentUser?.fullName ? currentUser.fullName.charAt(0) : "Z"}
+                          {currentUser?.fullName ? currentUser.fullName.charAt(0) : "?"}
                         </Text>
                       </View>
-                      <Text style={styles.profileName}>{currentUser?.fullName || "Zain Khan"}</Text>
-                      <Text style={styles.profileMeta}>{currentUser?.email || "zain@ustadji.pk"} • {currentUser?.phone || "+92 300 5551234"}</Text>
-                      <Text style={styles.profileSector}>📍 Sector F-7/2, Islamabad</Text>
+                      <Text style={styles.profileName}>{currentUser?.fullName || "Name not provided"}</Text>
+                      <Text style={styles.profileMeta}>{currentUser?.email || "Email not provided"}</Text>
+                      {!profileEditing ? (
+                        <>
+                          <Text style={styles.profileDetail}>
+                            {currentUser?.phone || "Phone not provided"}
+                          </Text>
+                          <Text style={styles.profileSector}>
+                            {[currentUser?.customerProfile?.sector, currentUser?.customerProfile?.city]
+                              .filter(Boolean)
+                              .join(", ") || "Location not provided"}
+                          </Text>
+                          <Text style={styles.profileDetail}>
+                            {currentUser?.customerProfile?.address || "Address not provided"}
+                          </Text>
+                          {profileSuccess ? (
+                            <Text style={styles.profileSuccess}>{profileSuccess}</Text>
+                          ) : null}
+                          <TouchableOpacity
+                            style={styles.editProfileButton}
+                            onPress={beginProfileEdit}
+                          >
+                            <User size={16} color="#FFFFFF" />
+                            <Text style={styles.editProfileButtonText}>Edit Profile</Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <View style={styles.profileForm}>
+                          {CUSTOMER_PROFILE_FIELDS.map((field) => (
+                            <View key={field.key} style={styles.profileFormField}>
+                              <Text style={styles.profileFormLabel}>{field.label}</Text>
+                              <TextInput
+                                style={styles.profileInput}
+                                value={profileForm[field.key]}
+                                placeholder={field.placeholder}
+                                placeholderTextColor="#9B9B9B"
+                                keyboardType={field.key === "phone" ? "phone-pad" : "default"}
+                                autoCapitalize={field.key === "phone" ? "none" : "words"}
+                                onChangeText={(value) =>
+                                  setProfileForm((form) => ({ ...form, [field.key]: value }))
+                                }
+                              />
+                            </View>
+                          ))}
+                          {profileError ? (
+                            <Text style={styles.profileError}>{profileError}</Text>
+                          ) : null}
+                          <View style={styles.profileActions}>
+                            <TouchableOpacity
+                              style={[styles.profileActionButton, styles.profileCancelButton]}
+                              onPress={() => setProfileEditing(false)}
+                              disabled={profileSaving}
+                            >
+                              <Text style={styles.profileCancelText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.profileActionButton, styles.profileSaveButton]}
+                              onPress={saveProfile}
+                              disabled={profileSaving}
+                            >
+                              {profileSaving ? (
+                                <ActivityIndicator size="small" color="#FFFFFF" />
+                              ) : (
+                                <Text style={styles.profileSaveText}>Save Changes</Text>
+                              )}
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
 
                       <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
                         <LogOut size={16} color="#DC2626" />
@@ -472,19 +962,18 @@ export default function App() {
                   <HzProviderDashboardScreen
                     key={currentUser?.id}
                     currentUser={currentUser}
-                    onBack={() => setCurrentScreen("login")}
+                    onBack={goBack}
                     onViewJob={(b) => {
                       if (b) setCurrentBooking(b);
                       setCurrentScreen("provider-active-job");
                     }}
                     onViewInbox={() => setActiveTab("inbox")}
-                    onViewDemandMap={() => {}}
                     onViewServiceHistory={() => setCurrentScreen("provider-service-history")}
                   />
                 )}
                 {activeTab === "inbox" && (
                   <HzProviderInboxScreen
-                    providerId={currentUser?.id || "1e1a0343-e483-47f4-bdb3-7e120017ce84"}
+                    providerId={currentUser?.id}
                     onBack={() => setActiveTab("dashboard")}
                     onJobAccepted={(b) => {
                       if (b) setCurrentBooking(b);
@@ -496,12 +985,167 @@ export default function App() {
                   <ScrollView style={styles.tabContent}>
                     <Text style={styles.tabHeading}>Service Provider Profile</Text>
                     <HzCard style={styles.profileCard}>
-                      <View style={[styles.avatar, { backgroundColor: COLORS.navy }]}>
-                        <Text style={styles.avatarText}>T</Text>
-                      </View>
-                      <Text style={styles.profileName}>Ustad Tariq Mehmood</Text>
-                      <Text style={styles.profileMeta}>Master Plumber • 12 yrs exp</Text>
-                      <Text style={styles.profileSector}>PKR 800/hr • Verified CNIC ✓</Text>
+                      {ownProviderProfileLoading ? (
+                        <View style={styles.providerProfileStatus}>
+                          <ActivityIndicator color={COLORS.navy} />
+                          <Text style={styles.profileMeta}>Loading your provider profile…</Text>
+                        </View>
+                      ) : null}
+                      {ownProviderProfileError ? (
+                        <View style={styles.providerProfileStatus}>
+                          <Text style={styles.profileError}>{ownProviderProfileError}</Text>
+                          {currentUser?.id ? (
+                            <TouchableOpacity
+                              style={styles.profileRetryButton}
+                              onPress={retryOwnProviderProfile}
+                            >
+                              <Text style={styles.profileRetryText}>Retry</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      ) : null}
+                      {visibleOwnProviderProfile && ownProviderProfileData ? (
+                        <>
+                          <View style={[styles.avatar, { backgroundColor: COLORS.navy }]}>
+                            <Text style={styles.avatarText}>
+                              {visibleOwnProviderProfile.fullName.charAt(0) || "?"}
+                            </Text>
+                          </View>
+                          <Text style={styles.profileName}>{visibleOwnProviderProfile.fullName}</Text>
+                          <Text style={styles.profileMeta}>
+                            {visibleOwnProviderProfile.email || "Email not provided"}
+                          </Text>
+                          <Text style={styles.profileDetail}>
+                            {visibleOwnProviderProfile.phone || "Phone not provided"}
+                          </Text>
+                          <Text style={styles.profileSector}>
+                            {ownProviderProfileData.trade} • {ownProviderProfileData.experienceYears} years experience
+                          </Text>
+                          <Text style={styles.profileDetail}>
+                            PKR {ownProviderProfileData.hourlyRate} / hour
+                          </Text>
+                          <Text style={styles.profileDetail}>
+                            Service sectors: {ownProviderProfileData.sectorsCovered
+                              .split(",")
+                              .map((sector) => sector.trim())
+                              .filter(Boolean)
+                              .join(", ")}
+                          </Text>
+                          <View style={styles.providerStats}>
+                            <View style={styles.providerStat}>
+                              <Text style={styles.providerStatValue}>
+                                {typeof ownProviderRating === "number" ? ownProviderRating.toFixed(1) : "—"}
+                              </Text>
+                              <Text style={styles.providerStatLabel}>Rating</Text>
+                            </View>
+                            <View style={styles.providerStat}>
+                              <Text style={styles.providerStatValue}>
+                                {visibleOwnProviderProfile.completedJobs ?? 0}
+                              </Text>
+                              <Text style={styles.providerStatLabel}>Completed jobs</Text>
+                            </View>
+                            <View style={styles.providerStat}>
+                              <Text style={styles.providerStatValue}>
+                                {visibleOwnProviderProfile.reviewSummary.reviewCount}
+                              </Text>
+                              <Text style={styles.providerStatLabel}>Reviews</Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.providerHours}>
+                            <Text style={styles.providerHoursHeading}>Active working hours</Text>
+                            {WEEKDAY_LABELS.map((day, dayOfWeek) => {
+                              const windows =
+                                ownProviderProfileData.workingHours?.filter(
+                                  (window) => window.dayOfWeek === dayOfWeek && window.isWorkingDay
+                                ) || [];
+                              if (windows.length === 0) return null;
+                              return (
+                                <View key={day} style={styles.providerHoursRow}>
+                                  <Text style={styles.providerHoursDay}>{day}</Text>
+                                  <Text style={styles.providerHoursWindows}>
+                                    {windows
+                                      .map(
+                                        (window) =>
+                                          `${formatProviderShiftTime(window.startTime)} – ${formatProviderShiftTime(window.endTime)}`
+                                      )
+                                      .join(", ")}
+                                  </Text>
+                                </View>
+                              );
+                            })}
+                            {!ownProviderProfileData.workingHours?.some((window) => window.isWorkingDay) ? (
+                              <Text style={styles.profileDetail}>No active working hours</Text>
+                            ) : null}
+                          </View>
+                          {ownProviderProfileSuccess ? (
+                            <Text style={styles.profileSuccess}>{ownProviderProfileSuccess}</Text>
+                          ) : null}
+                          {ownProviderProfileRefreshing ? (
+                            <ActivityIndicator size="small" color={COLORS.navy} />
+                          ) : null}
+                          {!ownProviderProfileEditing ? (
+                            <TouchableOpacity
+                              style={styles.editProfileButton}
+                              onPress={beginOwnProviderProfileEdit}
+                            >
+                              <User size={16} color="#FFFFFF" />
+                              <Text style={styles.editProfileButtonText}>Edit Provider Profile</Text>
+                            </TouchableOpacity>
+                          ) : (
+                            <View style={styles.profileForm}>
+                              {PROVIDER_PROFILE_FIELDS.map((field) => (
+                                <View key={field.key} style={styles.profileFormField}>
+                                  <Text style={styles.profileFormLabel}>{field.label}</Text>
+                                  <TextInput
+                                    style={styles.profileInput}
+                                    value={ownProviderProfileForm[field.key]}
+                                    placeholder={field.placeholder}
+                                    placeholderTextColor="#9B9B9B"
+                                    keyboardType={
+                                      field.key === "phone"
+                                        ? "phone-pad"
+                                        : field.key === "experienceYears" || field.key === "hourlyRate"
+                                          ? "numeric"
+                                          : "default"
+                                    }
+                                    autoCapitalize={field.key === "phone" ? "none" : "words"}
+                                    onChangeText={(value) =>
+                                      setOwnProviderProfileForm((form) => ({
+                                        ...form,
+                                        [field.key]: value,
+                                      }))
+                                    }
+                                  />
+                                </View>
+                              ))}
+                              {ownProviderProfileSaveError ? (
+                                <Text style={styles.profileError}>{ownProviderProfileSaveError}</Text>
+                              ) : null}
+                              <View style={styles.profileActions}>
+                                <TouchableOpacity
+                                  style={[styles.profileActionButton, styles.profileCancelButton]}
+                                  onPress={() => setOwnProviderProfileEditing(false)}
+                                  disabled={ownProviderProfileSaving}
+                                >
+                                  <Text style={styles.profileCancelText}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  style={[styles.profileActionButton, styles.profileSaveButton]}
+                                  onPress={saveOwnProviderProfile}
+                                  disabled={ownProviderProfileSaving}
+                                >
+                                  {ownProviderProfileSaving ? (
+                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                  ) : (
+                                    <Text style={styles.profileSaveText}>Save Changes</Text>
+                                  )}
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          )}
+                        </>
+                      ) : null}
 
                       <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
                         <LogOut size={16} color="#DC2626" />
@@ -529,7 +1173,10 @@ export default function App() {
       <AgentChatProvider key={currentUser?.id || 'signed-out'}>
       <SafeAreaView style={styles.safeArea}>
         <ExpoStatusBar style="dark" />
-        {renderScreen()}
+        <View style={Platform.OS === "web" ? styles.webViewport : styles.mobileViewport}>
+          {sessionError ? <Text style={styles.sessionError}>{sessionError}</Text> : null}
+          {renderScreen()}
+        </View>
       </SafeAreaView>
       </AgentChatProvider>
     </SafeAreaProvider>
@@ -539,8 +1186,33 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: Platform.OS === "web" ? "#EFEDE8" : "#FAF8F5",
     paddingTop: StatusBar.currentHeight || 0,
+  },
+  mobileViewport: {
+    flex: 1,
+  },
+  webViewport: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
+    backgroundColor: "#FAF8F5",
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: "#E8E3DB",
+    shadowColor: "#161533",
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  sessionError: {
+    backgroundColor: "#FEE2E2",
+    color: "#B91C1C",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    fontSize: 12,
+    textAlign: "center",
   },
   adminTopBar: {
     height: 52,
@@ -605,6 +1277,159 @@ const styles = StyleSheet.create({
   profileMeta: {
     fontSize: 13,
     color: "#9B9B9B",
+  },
+  profileDetail: {
+    fontSize: 13,
+    color: "#555555",
+    textAlign: "center",
+    marginTop: 2,
+  },
+  providerProfileStatus: {
+    width: "100%",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 8,
+  },
+  profileRetryButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
+  },
+  profileRetryText: {
+    color: COLORS.navy,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  providerStats: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "space-around",
+    backgroundColor: "#FAF8F5",
+    borderRadius: 12,
+    paddingVertical: 12,
+    marginTop: 10,
+  },
+  providerStat: {
+    flex: 1,
+    alignItems: "center",
+    gap: 3,
+  },
+  providerStatValue: {
+    color: COLORS.navy,
+    fontSize: 17,
+    fontWeight: "800",
+  },
+  providerStatLabel: {
+    color: "#777777",
+    fontSize: 10,
+    textAlign: "center",
+  },
+  providerHours: {
+    width: "100%",
+    gap: 8,
+    marginTop: 12,
+  },
+  providerHoursHeading: {
+    color: COLORS.navy,
+    fontSize: 14,
+    fontWeight: "700",
+    textAlign: "left",
+  },
+  providerHoursRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  providerHoursDay: {
+    color: "#555555",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  providerHoursWindows: {
+    flex: 1,
+    color: "#555555",
+    fontSize: 12,
+    textAlign: "right",
+  },
+  profileSuccess: {
+    color: "#15803D",
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
+    marginTop: 6,
+  },
+  profileForm: {
+    width: "100%",
+    gap: 10,
+    marginTop: 10,
+  },
+  profileFormField: {
+    gap: 5,
+  },
+  profileFormLabel: {
+    color: "#161533",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  profileInput: {
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 12,
+    color: "#1A1A1A",
+    fontSize: 14,
+  },
+  profileError: {
+    color: "#DC2626",
+    textAlign: "center",
+    fontSize: 12,
+  },
+  profileActions: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 4,
+  },
+  profileActionButton: {
+    flex: 1,
+    minHeight: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  profileCancelButton: {
+    backgroundColor: "#F1F5F9",
+  },
+  profileSaveButton: {
+    backgroundColor: COLORS.navy,
+  },
+  profileCancelText: {
+    color: "#334155",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  profileSaveText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  editProfileButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: COLORS.navy,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    marginTop: 12,
+  },
+  editProfileButtonText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "600",
   },
   profileSector: {
     fontSize: 13,

@@ -30,7 +30,7 @@ interface HomeScreenProps {
   user?: any;
   onNavigate: (screen: string) => void;
   onSelectTrade?: (trade: string | null) => void;
-  onBack?: () => void;
+  onBack: () => void;
 }
 
 const CATEGORIES = [
@@ -78,7 +78,7 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
       {/* HEADER WITH BACK BUTTON */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => (onBack ? onBack() : onNavigate("role_selection"))}
+          onPress={onBack}
           style={styles.backBtn}
         >
           <ArrowLeft size={22} color={COLORS.navy} />

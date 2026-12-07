@@ -27,6 +27,7 @@ type ProviderOverrides = {
   reviewCount?: number;
   sectorsCovered?: string;
   isVerified?: boolean;
+  isAvailable?: boolean;
   bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
   bufferMinutes?: number;
   omitBufferMinutes?: boolean;
@@ -69,6 +70,7 @@ function makeProvider(overrides: ProviderOverrides) {
             reviewCount: overrides.reviewCount ?? 40,
             sectorsCovered: overrides.sectorsCovered ?? "F-7,F-8",
             isVerified: overrides.isVerified ?? true,
+            isAvailable: overrides.isAvailable ?? true,
             bookingPreference: overrides.bookingPreference ?? "MANUAL_APPROVAL",
             bufferMinutes: overrides.omitBufferMinutes ? undefined : (overrides.bufferMinutes ?? 30),
             workingHours: overrides.workingHours ?? defaultWorkingHours(),
@@ -594,6 +596,162 @@ async function testDateWorkingHoursAndBookingConflicts() {
   assert.deepEqual(outsideHours, []);
 }
 
+async function testAvailabilityAndMultipleDailyShifts() {
+  const monday = "2026-12-07";
+  const mondayDay = getCalendarDayOfWeek(monday);
+  const workingHours = [
+    { dayOfWeek: mondayDay, startTime: "06:00", endTime: "12:00", isWorkingDay: true },
+    { dayOfWeek: mondayDay, startTime: "21:00", endTime: "23:00", isWorkingDay: true },
+  ];
+  const discovery = createServiceWithProviders([
+    makeProvider({ id: "split-shift", fullName: "Split Shift", workingHours }),
+    makeProvider({
+      id: "offline",
+      fullName: "Offline Provider",
+      isAvailable: false,
+      workingHours,
+    }),
+  ]);
+
+  assert.deepEqual(
+    (await discovery.findAll({ date: monday, startTime: "06:00", endTime: "07:00" })).map(
+      (provider) => provider.id
+    ),
+    ["split-shift"]
+  );
+  assert.deepEqual(
+    (await discovery.findAll({ date: monday, startTime: "14:00", endTime: "15:00" })).map(
+      (provider) => provider.id
+    ),
+    []
+  );
+  assert.deepEqual(
+    (await discovery.findAll({ date: monday, startTime: "22:00", endTime: "23:00" })).map(
+      (provider) => provider.id
+    ),
+    ["split-shift"]
+  );
+
+  const slotsService = new BookingsService(
+    {
+      user: {
+        findUnique: async () => ({
+          providerProfile: { isAvailable: true, bufferMinutes: 30, workingHours },
+        }),
+      },
+      booking: { findMany: async () => [] },
+    } as any,
+    { isSlotLocked: async () => false } as any,
+    {} as any,
+    {} as any
+  );
+  const slots = await slotsService.getAvailableSlots("split-shift", monday);
+  assert.deepEqual(
+    slots.map((slot) => `${slot.startTime}-${slot.endTime}`),
+    ["06:00-07:00", "07:00-08:00", "08:00-09:00", "09:00-10:00", "10:00-11:00",
+      "11:00-12:00", "21:00-22:00", "22:00-23:00"]
+  );
+
+  const unavailableSlotsService = new BookingsService(
+    {
+      user: {
+        findUnique: async () => ({
+          providerProfile: { isAvailable: false, bufferMinutes: 30, workingHours },
+        }),
+      },
+      booking: { findMany: async () => [] },
+    } as any,
+    { isSlotLocked: async () => false } as any,
+    {} as any,
+    {} as any
+  );
+  assert.deepEqual(await unavailableSlotsService.getAvailableSlots("offline", monday), []);
+}
+
+async function testWorkingHoursPreferencePersistence() {
+  const persistedWindows: WorkingHourInput[] = [];
+  let availabilityUpdate: boolean | undefined;
+  let deleteCount = 0;
+  const providerUser = {
+    id: "provider-account",
+    email: "provider@example.test",
+    password: "secret",
+    fullName: "Provider Account",
+    role: "PROVIDER",
+    providerProfile: {
+      id: "provider-profile",
+      userId: "provider-account",
+      trade: "Plumber",
+      experienceYears: 5,
+      hourlyRate: 800,
+      rating: 0,
+      ratingSum: 0,
+      reviewCount: 0,
+      sectorsCovered: "F-7",
+      isVerified: true,
+      isAvailable: true,
+      bookingPreference: "MANUAL_APPROVAL",
+      bufferMinutes: 30,
+      workingHours: persistedWindows,
+      reviews: [],
+    },
+  };
+  const service = new ProvidersService({
+    providerProfile: {
+      findUnique: async () => ({ id: "provider-profile" }),
+    },
+    user: {
+      findUnique: async () => providerUser,
+    },
+    review: {
+      groupBy: async () => [],
+    },
+    $transaction: async (operation: (transaction: any) => Promise<void>) =>
+      operation({
+        providerProfile: {
+          update: async ({ data }: { data: { isAvailable?: boolean } }) => {
+            availabilityUpdate = data.isAvailable;
+          },
+        },
+        workingHours: {
+          deleteMany: async () => {
+            deleteCount += 1;
+            persistedWindows.length = 0;
+          },
+          createMany: async ({ data }: { data: WorkingHourInput[] }) => {
+            persistedWindows.push(...data);
+          },
+        },
+      }),
+  } as any);
+
+  await service.updatePreferences("provider-account", {
+    isAvailable: false,
+    workingHours: [
+      { dayOfWeek: 1, startTime: "06:00", endTime: "12:00", isWorkingDay: true },
+      { dayOfWeek: 1, startTime: "21:00", endTime: "24:00", isWorkingDay: true },
+    ],
+  });
+  assert.equal(availabilityUpdate, false);
+  assert.equal(deleteCount, 1);
+  assert.deepEqual(
+    persistedWindows.map((window) => [window.startTime, window.endTime]),
+    [["06:00", "12:00"], ["21:00", "24:00"]]
+  );
+
+  await assert.rejects(
+    () =>
+      service.updatePreferences("provider-account", {
+        workingHours: [
+          { dayOfWeek: 1, startTime: "09:00", endTime: "13:00", isWorkingDay: true },
+          { dayOfWeek: 1, startTime: "12:00", endTime: "17:00", isWorkingDay: true },
+        ],
+      }),
+    /cannot overlap/
+  );
+  assert.equal(deleteCount, 1);
+}
+
 async function testEmptyResults() {
   const emptyRepo = createServiceWithProviders([]);
   assert.deepEqual(await emptyRepo.findAll({ trade: "Plumber", sector: "F-7" }), []);
@@ -614,9 +772,11 @@ async function main() {
   await testTimezoneIndependentWeekdays();
   await testBufferSemanticsAndAvailabilityConsistency();
   await testDateWorkingHoursAndBookingConflicts();
+  await testAvailabilityAndMultipleDailyShifts();
+  await testWorkingHoursPreferencePersistence();
   await testEmptyResults();
   console.log(
-    "PASS: provider trade synonyms, reliability floor, cold-start prior, sector proximity/fallback, dynamic WSM weights, Bayesian rating, price/availability scores, tie-breakers, date/buffer conflict filtering, and empty results. No real database writes."
+    "PASS: provider discovery availability, separate daily working shifts, provider trade synonyms, reliability floor, cold-start prior, sector proximity/fallback, dynamic WSM weights, Bayesian rating, price/availability scores, tie-breakers, date/buffer conflict filtering, and empty results. No real database writes."
   );
 }
 

@@ -22,63 +22,93 @@ interface HzProviderInboxScreenProps {
 export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
   onBack,
   onJobAccepted,
-  providerId = "1e1a0343-e483-47f4-bdb3-7e120017ce84", // Default Ustad Tariq
+  providerId,
 }) => {
   const [activeTab, setActiveTab] = useState<"requests" | "active">("requests");
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [activeBookings, setActiveBookings] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(providerId));
+  const [error, setError] = useState<string | null>(
+    providerId ? null : "Provider account is unavailable."
+  );
+  const [retryKey, setRetryKey] = useState(0);
+  const effectiveLoading = Boolean(providerId) && loading;
+  const effectiveError = providerId ? error : "Provider account is unavailable.";
 
   useEffect(() => {
-    fetchData();
+    if (!providerId) return;
+
+    void fetchData();
     const interval = setInterval(() => {
-      fetchDataSilently();
+      void fetchDataSilently();
     }, 4000);
     return () => clearInterval(interval);
-  }, [activeTab, providerId]);
+  }, [activeTab, providerId, retryKey]);
 
   async function fetchData() {
+    const activeProviderId = providerId;
+    if (!activeProviderId) {
+      setError("Provider account is unavailable.");
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
+      setError(null);
       if (activeTab === "requests") {
-        const data = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
+        const data = await api.getBookings(undefined, activeProviderId, "PENDING_ACCEPTANCE");
         setPendingRequests(data);
       } else {
-        const scheduled = await api.getBookings(undefined, providerId, "SCHEDULED");
-        const inProgress = await api.getBookings(undefined, providerId, "IN_PROGRESS");
+        const scheduled = await api.getBookings(undefined, activeProviderId, "SCHEDULED");
+        const inProgress = await api.getBookings(undefined, activeProviderId, "IN_PROGRESS");
         setActiveBookings([...inProgress, ...scheduled]);
       }
-    } catch (e) {
-      console.warn("Could not fetch provider bookings:", e);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load provider bookings.");
     } finally {
       setLoading(false);
     }
   }
 
   async function fetchDataSilently() {
+    const activeProviderId = providerId;
+    if (!activeProviderId) return;
     try {
       if (activeTab === "requests") {
-        const data = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
+        const data = await api.getBookings(undefined, activeProviderId, "PENDING_ACCEPTANCE");
         setPendingRequests(data);
       } else {
-        const scheduled = await api.getBookings(undefined, providerId, "SCHEDULED");
-        const inProgress = await api.getBookings(undefined, providerId, "IN_PROGRESS");
+        const scheduled = await api.getBookings(undefined, activeProviderId, "SCHEDULED");
+        const inProgress = await api.getBookings(undefined, activeProviderId, "IN_PROGRESS");
         setActiveBookings([...inProgress, ...scheduled]);
       }
-    } catch (e) {
-      // silent
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not refresh provider bookings.");
     }
   }
 
+  const retry = () => {
+    if (!providerId) return;
+    setError(null);
+    setLoading(true);
+    setRetryKey((value) => value + 1);
+  };
+
   const handleAccept = async (booking: any) => {
+    const activeProviderId = providerId;
+    if (!activeProviderId) {
+      setError("Provider account is unavailable.");
+      return;
+    }
     try {
       setLoading(true);
-      await api.acceptBooking(booking.id, providerId);
+      await api.acceptBooking(booking.id, activeProviderId);
       Alert.alert(
         "Job Accepted! 🎉",
         `Booking ${booking.bookingCode} confirmed. Status moved to SCHEDULED.`
       );
-      fetchData();
+      await fetchData();
       onJobAccepted(booking);
     } catch (e) {
       Alert.alert("Error", (e as Error).message);
@@ -88,11 +118,16 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
   };
 
   const handleDecline = async (booking: any) => {
+    const activeProviderId = providerId;
+    if (!activeProviderId) {
+      setError("Provider account is unavailable.");
+      return;
+    }
     try {
       setLoading(true);
-      await api.rejectBooking(booking.id, providerId, "Provider unavailable");
+      await api.rejectBooking(booking.id, activeProviderId, "Provider unavailable");
       Alert.alert("Request Declined", "Slot released and customer informed.");
-      fetchData();
+      await fetchData();
     } catch (e) {
       Alert.alert("Error", (e as Error).message);
     } finally {
@@ -132,9 +167,19 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={{ padding: 16, gap: 14 }}>
-        {loading && <ActivityIndicator size="small" color={COLORS.navy} style={{ marginVertical: 10 }} />}
-
-        {activeTab === "requests" ? (
+        {effectiveLoading ? (
+          <View style={styles.statusCard}>
+            <ActivityIndicator color={COLORS.navy} />
+            <Text style={styles.statusText}>Loading bookings…</Text>
+          </View>
+        ) : effectiveError ? (
+          <View style={styles.statusCard}>
+            <Text style={styles.errorText}>{effectiveError}</Text>
+            {providerId ? (
+              <HzButton label="Retry" variant="secondary" onPress={retry} />
+            ) : null}
+          </View>
+        ) : activeTab === "requests" ? (
           pendingRequests.length > 0 ? (
             pendingRequests.map((req) => (
               <HzCard key={req.id} style={styles.card}>
@@ -173,11 +218,13 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                     label="Decline"
                     variant="secondary"
                     style={{ flex: 1, height: 42 }}
+                    disabled={effectiveLoading}
                     onPress={() => handleDecline(req)}
                   />
                   <HzButton
                     label="Accept Request"
                     style={{ flex: 1, height: 42, backgroundColor: COLORS.green }}
+                    disabled={effectiveLoading}
                     onPress={() => handleAccept(req)}
                   />
                 </View>
@@ -366,4 +413,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#9B9B9B",
   },
+  statusCard: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 100,
+    padding: 16,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+  },
+  statusText: { color: "#555555", fontSize: 12 },
+  errorText: { color: "#DC2626", fontSize: 12, textAlign: "center" },
 });

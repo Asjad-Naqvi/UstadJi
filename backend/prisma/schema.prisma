@@ -12,6 +12,8 @@ model User {
   email            String            @unique
   phone            String?           @unique
   password         String
+  sessionVersion   Int               @default(0)
+  passwordReset    PasswordReset?
   fullName         String
   role             String            @default("CUSTOMER") // CUSTOMER, PROVIDER, ADMIN
   createdAt        DateTime          @default(now())
@@ -25,6 +27,15 @@ model User {
   notifications    NotificationLog[]
   notificationOutbox NotificationOutbox[]
   reviewsGiven     Review[]          @relation("CustomerReviews")
+}
+
+model PasswordReset {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  digest     String
+  expiresAt  DateTime
+  sentAt     DateTime
+  attempts   Int      @default(0)
 }
 
 model CustomerProfile {
@@ -54,6 +65,7 @@ model ProviderProfile {
   reviewCount       Int            @default(0)
   sectorsCovered    String         @default("F-7,F-8,G-11,Islamabad")
   isVerified        Boolean        @default(true)
+  isAvailable       Boolean        @default(true)
   bookingPreference String         @default("MANUAL_APPROVAL") // AUTO_CONFIRM, MANUAL_APPROVAL
   bufferMinutes     Int            @default(30) // Buffer gap between jobs
   createdAt         DateTime       @default(now())
@@ -74,7 +86,7 @@ model WorkingHours {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
-  @@unique([providerId, dayOfWeek])
+  @@index([providerId, dayOfWeek])
 }
 
 model Booking {

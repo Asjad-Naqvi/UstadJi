@@ -13,6 +13,19 @@ import {
   MinLength,
   ValidateIf,
 } from "class-validator";
+import { Transform } from "class-transformer";
+
+export function normalizePakistanPhone(value: string): string {
+  const compact = value.trim().replace(/[\s\-().]/g, "");
+
+  if (compact.startsWith("0092")) return `+92${compact.slice(4)}`;
+  if (compact.startsWith("+92")) return compact;
+  if (compact.startsWith("92")) return `+${compact}`;
+  if (compact.startsWith("0")) return `+92${compact.slice(1)}`;
+  if (compact.startsWith("3")) return `+92${compact}`;
+
+  return compact;
+}
 
 export class SignUpDto {
   @IsEmail({}, { message: "Please provide a valid email address" })
@@ -94,4 +107,57 @@ export class LoginDto {
   @IsString()
   @MinLength(6, { message: "Password must be at least 6 characters" })
   password: string;
+}
+
+export class UpdateProfileDto {
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @MinLength(2, { message: "Full name must be at least 2 characters" })
+  @MaxLength(60, { message: "Full name must be at most 60 characters" })
+  @Matches(/^[a-zA-Z\s'-]+$/, {
+    message: "Full name can only contain letters, spaces, hyphens, and apostrophes",
+  })
+  fullName?: string;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @Transform(({ value }) => typeof value === "string" ? normalizePakistanPhone(value) : value)
+  @Matches(/^\+923[0-9]{9}$/, {
+    message: "Phone must be a valid Pakistani mobile number (e.g. +923001234567)",
+  })
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: "Address must be at most 200 characters" })
+  address?: string | null;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80, { message: "Sector must be at most 80 characters" })
+  sector?: string;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80, { message: "City must be at most 80 characters" })
+  city?: string;
+}
+
+export class RequestResetDto {
+  @Transform(({ value }) => typeof value === "string" ? value.trim().toLowerCase() : value)
+  @IsEmail()
+  email: string;
+}
+
+export class ResetPasswordDto extends RequestResetDto {
+  @IsString()
+  @Matches(/^[0-9]{6}$/, { message: "Enter the six-digit code sent to your email." })
+  code: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  newPassword: string;
 }

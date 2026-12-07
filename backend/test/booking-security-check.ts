@@ -19,6 +19,12 @@ const jwt=new JwtService({secret:process.env.JWT_SECRET});
 const actors:Record<string,any>={c:{id:'c',role:'CUSTOMER'},p:{id:'p',role:'PROVIDER'},a:{id:'a',role:'ADMIN'},c2:{id:'c2',role:'CUSTOMER'},p2:{id:'p2',role:'PROVIDER'}};
 const password=hashSync('fixture-password',4);
 for(const actor of Object.values(actors)){actor.email=actor.id+'@example.test';actor.password=password;}
+actors.c.phone='+923001234567';
+actors.c.customerProfile={userId:'c',address:'Old Street',sector:'F-7',city:'Islamabad'};
+actors.c2.phone='+923001234568';
+actors.c2.customerProfile={userId:'c2',address:null,sector:'G-11',city:'Islamabad'};
+actors.p.providerProfile={userId:'p'};
+actors.demo={id:'demo',role:'CUSTOMER',email:'zain@ustadji.pk',phone:'+923005551234',password,customerProfile:{userId:'demo',address:null,sector:'F-7/2',city:'Islamabad'}};
 const records=[{id:'b1',customerId:'c',providerId:'p',status:'SCHEDULED'},{id:'b2',customerId:'c2',providerId:'p2',status:'SCHEDULED'}];
 const writes:any[]=[];
 const bookings={
@@ -32,13 +38,42 @@ const bookings={
   updateStatus:async(id:string,dto:any)=>{writes.push({action:'status',id,...dto});return dto;},
 };
 let signups=0;
-@Global()
-@Module({providers:[{provide:PrismaService,useValue:{user:{
-  findUnique:async({where}:any)=>where.id?actors[where.id]:Object.values(actors).find(a=>a.email===where.email),
+const fixturePrisma:any={};
+const findActor=(where:any)=>where.id
+  ? actors[Object.keys(actors).find((key)=>actors[key].id===where.id) ?? '']
+  : Object.values(actors).find((actor)=>actor.email===where.email);
+fixturePrisma.user={
+  findUnique:async({where,include}:any)=>{
+    const actor=findActor(where);
+    if(!actor)return null;
+    return {
+      ...actor,
+      ...(include?.customerProfile?{customerProfile:actor.customerProfile??null}:{}),
+      ...(include?.providerProfile?{providerProfile:actor.providerProfile??null}:{}),
+    };
+  },
   findFirst:async()=>null,
   create:async({data}:any)=>{signups++;return {id:'fixture-signup',...data};},
-}}}],exports:[PrismaService]})class FixturePrisma {}
-@Module({imports:[FixturePrisma,AuthModule],controllers:[BookingsController,ProvidersController],providers:[
+  update:async({where,data}:any)=>{
+    const actor=findActor(where);
+    if(!actor)throw new Error('Fixture user not found');
+    if(data.sessionVersion?.increment) data.sessionVersion=(actor.sessionVersion ?? 0)+1;
+    Object.assign(actor,data);
+    return actor;
+  },
+};
+fixturePrisma.customerProfile={
+  update:async({where,data}:any)=>{
+    const actor=Object.values(actors).find((candidate:any)=>candidate.id===where.userId) as any;
+    if(!actor?.customerProfile)throw new Error('Fixture customer profile not found');
+    Object.assign(actor.customerProfile,data);
+    return actor.customerProfile;
+  },
+};
+fixturePrisma.$transaction=async(callback:any)=>callback(fixturePrisma);
+@Global()
+@Module({providers:[{provide:PrismaService,useValue:fixturePrisma}],exports:[PrismaService]})class FixturePrismaModule {}
+@Module({imports:[FixturePrismaModule,AuthModule],controllers:[BookingsController,ProvidersController],providers:[
   {provide:BookingsService,useValue:bookings},
   {provide:ProvidersService,useValue:{updatePreferences:async(id:string,body:any)=>{writes.push({action:'preferences',id});return body;}}},
 ]})class SecurityFixture {}
@@ -47,18 +82,87 @@ async function main(){
   const app=await NestFactory.create(SecurityFixture,{logger:false});app.useGlobalPipes(new ValidationPipe({whitelist:true,transform:true}));
   await app.listen(0,'127.0.0.1');const base=await app.getUrl();
   async function request(method:string,path:string,actor?:string,body?:any,token?:string){
-    const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(actor||token?{Authorization:'Bearer '+(token||jwt.sign({sub:actor,role:'ADMIN'}))}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(actor||token?{Authorization:'Bearer '+(token||jwt.sign({sub:actor,role:'ADMIN',sessionVersion:actors[actor]?.sessionVersion}))}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
     return {status:response.status,data:await response.json() as any};
   }
   const create={providerId:'p',serviceCategory:'Plumbing',issueDescription:'Fixture leak',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'};
   const reschedule={newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'11:00',requestedBy:'ADMIN'};
   try{
-    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['PATCH','/bookings/b1/status']])assert.equal((await request(method,path)).status,401);
+    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['PATCH','/bookings/b1/status'],['PATCH','/auth/profile']])assert.equal((await request(method,path)).status,401);
     assert.equal(writes.length,0);
     const login=await request('POST','/auth/login',undefined,{email:actors.c.email,password:'fixture-password'});
     assert.equal(login.status,201);assert.ok(login.data.accessToken);
     assert.equal((await request('GET','/bookings',undefined,undefined,login.data.accessToken)).status,200);
     assert.equal((await request('POST','/auth/login',undefined,{email:actors.c.email,password:'wrong-password'})).status,401);
+    const email=actors.c.email;
+    const newPassword='new-password-123';
+    const reset=(code:string)=>request('POST','/auth/reset-password',undefined,{email,code,newPassword});
+    const issue=(address=email)=>request('POST','/auth/request-password-reset',undefined,{email:address});
+    assert.equal((await request('POST','/auth/reset-password',undefined,{email,phone:'03001234567',newPassword})).status,400);
+    delete process.env.BREVO_API_KEY;
+    assert.equal((await issue()).status,503);
+    process.env.BREVO_API_KEY='fixture-only';
+    process.env.PASSWORD_RESET_FROM='fixture@example.test';
+    let challenge:any;
+    const messages:string[]=[];
+    const service=app.get(AuthService);
+    (service as any).sendResetCode=async (_email:string,code:string)=>{messages.push(code);};
+    fixturePrisma.$executeRaw=async (_sql:any,userId:string,digest:string,sentAt:Date,expiresAt:Date)=>{
+      if(challenge && sentAt.getTime()-challenge.sentAt.getTime()<60000)return 0;
+      challenge={userId,digest,sentAt,expiresAt,attempts:0};
+      return 1;
+    };
+    function active(where:any) {
+      return challenge && challenge.userId===where.userId && challenge.expiresAt>where.expiresAt.gt && challenge.attempts<where.attempts.lt;
+    }
+    fixturePrisma.passwordReset={
+      updateMany:async({where}:any)=>{
+        if(!active(where)||challenge.digest===where.digest.not)return {count:0};
+        challenge.attempts++;
+        return {count:1};
+      },
+      deleteMany:async({where}:any)=>{
+        if(!active(where)||challenge.digest!==where.digest)return {count:0};
+        challenge=null;
+        return {count:1};
+      },
+    };
+    const unknown=await issue('unknown@example.test');
+    assert.deepEqual((await issue(actors.demo.email)).data,unknown.data);
+    assert.equal(messages.length,0);
+    assert.deepEqual((await issue()).data,unknown.data);
+    await issue();
+    assert.equal(messages.length,1);
+    assert.notEqual(challenge.digest,messages[0]);
+    for(let i=0;i<5;i++)assert.equal((await reset('000000')).status,400);
+    assert.equal((await reset(messages[0])).status,400);
+    challenge.sentAt=new Date(0);
+    await issue();
+    challenge.expiresAt=new Date(0);
+    assert.equal((await reset(messages[1])).status,400);
+    challenge.sentAt=new Date(0);
+    await issue();
+    assert.equal((await reset(messages[2])).status,201);
+    assert.equal((await reset(messages[2])).status,400);
+    assert.equal((await request('GET','/auth/me',undefined,undefined,login.data.accessToken)).status,401);
+    assert.equal((await request('POST','/auth/login',undefined,{email,password:newPassword})).status,201);
+    const profile=await request('PATCH','/auth/profile','c',{
+      fullName:'Updated Fixture',
+      phone:'00923009998877',
+      address:'House 12, New Street',
+      sector:'G-10/2',
+      city:'Islamabad',
+    });
+    assert.equal(profile.status,200);
+    assert.equal(profile.data.phone,'+923009998877');
+    assert.equal(profile.data.customerProfile.address,'House 12, New Street');
+    assert.equal(profile.data.customerProfile.sector,'G-10/2');
+    assert.equal(profile.data.customerProfile.city,'Islamabad');
+    assert.ok(Object.prototype.hasOwnProperty.call(profile.data,'providerProfile'));
+    assert.equal(profile.data.password,undefined);
+    assert.equal((await request('PATCH','/auth/profile','p',{address:'Provider address'})).status,400);
+    assert.equal((await request('PATCH','/auth/profile','c',{phone:'not-a-phone'})).status,400);
+    assert.equal((await request('PATCH','/auth/profile','c',{})).status,400);
     const expired=jwt.sign({sub:'c'},{expiresIn:-1});assert.equal((await request('GET','/bookings',undefined,undefined,expired)).status,401);
     const invalid=new JwtService({secret:randomUUID()}).sign({sub:'a'});assert.equal((await request('GET','/bookings',undefined,undefined,invalid)).status,401);
     const customer=await request('GET','/bookings','c');assert.deepEqual(customer.data.map((b:any)=>b.id),['b1']);
@@ -110,7 +214,7 @@ async function main(){
     connections=0;
     await assert.rejects(()=>PrismaService.prototype.onModuleInit.call({logger:mockLogger,$connect:async()=>{connections++;throw new Error('Fixture persistent failure');}}),/persistent failure/);
     assert.equal(connections,3);
-    console.log('PASS: JWT authentication, expired/invalid tokens, owner-scoped lists/details, spoofed identities, role-limited mutations, server audit identities, provider preferences, signup privilege escalation and private signing configuration. No real database writes.');
+    console.log('PASS: auth/session security, profile updates, phone normalization, password-reset validation, booking authorization, provider preferences, signup privilege escalation and private signing configuration. No real database writes.');
   }finally{await app.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

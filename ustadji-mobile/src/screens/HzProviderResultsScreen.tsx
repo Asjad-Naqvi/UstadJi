@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Image,
+  ActivityIndicator,
 } from "react-native";
 import { ArrowLeft, ArrowUpDown, Star, ShieldCheck, MapPin, Zap, Clock, Info } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
@@ -65,6 +66,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const [sectorFallback, setSectorFallback] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
 
@@ -134,7 +136,13 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, selectedTrade, currentUser, userSector]);
+  }, [activeFilter, selectedTrade, currentUser, userSector, retryKey]);
+
+  const retry = () => {
+    setLoadError(null);
+    setLoading(true);
+    setRetryKey((value) => value + 1);
+  };
 
   const displayedProviders = useMemo(() => {
     const list = [...providers];
@@ -246,18 +254,29 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           </Text>
         </View>
 
-        {!loading && displayedProviders.length === 0 && (
+        {loading ? (
+          <HzCard style={styles.statusCard}>
+            <ActivityIndicator color={COLORS.navy} />
+            <Text style={styles.statusText}>Loading matching providers…</Text>
+          </HzCard>
+        ) : loadError ? (
+          <HzCard style={styles.statusCard}>
+            <Text style={styles.errorTitle}>Could not load providers</Text>
+            <Text style={styles.statusText}>{loadError}</Text>
+            <HzButton label="Retry" variant="secondary" onPress={retry} />
+          </HzCard>
+        ) : displayedProviders.length === 0 ? (
           <HzCard style={{ padding: 20, alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
-              {loadError ? "Unable to load providers" : "No matching providers found"}
+              No matching providers found
             </Text>
             <Text style={{ fontSize: 12, color: "#9B9B9B", textAlign: "center" }}>
-              {loadError || `Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
+              {`Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
             </Text>
           </HzCard>
-        )}
+        ) : null}
 
-        {displayedProviders.map((p) => {
+        {!loading && !loadError && displayedProviders.map((p) => {
           const isAuto = p.preference === "AUTO_CONFIRM";
 
           return (
@@ -461,6 +480,21 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     color: "#161533",
+  },
+  statusCard: {
+    alignItems: "center",
+    padding: 20,
+    gap: 10,
+  },
+  statusText: {
+    color: "#555555",
+    fontSize: 12,
+    textAlign: "center",
+  },
+  errorTitle: {
+    color: "#B91C1C",
+    fontSize: 14,
+    fontWeight: "700",
   },
   pCard: {
     padding: 16,

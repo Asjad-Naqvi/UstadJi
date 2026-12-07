@@ -13,6 +13,7 @@ import { ArrowLeft, User, Mail, Phone, Lock, Eye, EyeOff } from "lucide-react-na
 import { COLORS } from "../theme/theme";
 import { HzButton, HzChip } from "../components/HzPrimitives";
 import { api } from "../services/api";
+import { normalizePakistanPhone } from "../services/phone";
 
 const NAVY = "#161533";
 const GREEN = "#4CAF84";
@@ -22,7 +23,7 @@ const MUTED = "#9B9B9B";
 
 const NAME_RE = /^[a-zA-Z\s'\-]+$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^((\+92)|(0092)|(0))?3[0-9]{9}$/;
+const PHONE_RE = /^\+923[0-9]{9}$/;
 
 const TRADES = [
   "Plumber", "Electrician", "HVAC / AC Repair", "Carpenter",
@@ -88,10 +89,10 @@ export const HzProviderOnboardingScreen: React.FC<HzProviderOnboardingScreenProp
       e.email = "Please enter a valid email address";
     }
 
-    const rawPhone = phone.replace(/[\s\-()]/g, "");
-    if (!rawPhone) {
+    const normalizedPhone = normalizePakistanPhone(phone);
+    if (!phone.trim()) {
       e.phone = "Phone number is required";
-    } else if (!PHONE_RE.test(rawPhone)) {
+    } else if (!PHONE_RE.test(normalizedPhone)) {
       e.phone = "Enter a valid Pakistani mobile number (e.g. 03001234567)";
     }
 
@@ -149,12 +150,11 @@ export const HzProviderOnboardingScreen: React.FC<HzProviderOnboardingScreenProp
     try {
       setLoading(true);
       setErrors({});
-      const rawPhone = phone.replace(/[\s\-()]/g, "");
       const res = await api.signup({
         fullName: fullName.trim(),
         email: email.trim().toLowerCase(),
         password,
-        phone: rawPhone.startsWith("+92") ? rawPhone : `+92${rawPhone.replace(/^0/, "")}`,
+        phone: normalizePakistanPhone(phone),
         role: "PROVIDER",
         trade,
         hourlyRate: parseFloat(hourlyRate),

@@ -35,6 +35,7 @@ async function main() {
     customerReview,
     providerReview,
   };
+  const session = { token: null };
   const exports = {};
   const source = fs.readFileSync(require.resolve('../src/services/api.ts'), 'utf8');
   const compiled = ts.transpileModule(source, {
@@ -47,8 +48,17 @@ async function main() {
     process: { env: { EXPO_PUBLIC_API_BASE_URL: 'http://fixture.test///' } },
     console: { log() {} },
     require(name) {
-      assert.equal(name, 'react-native');
-      return { Platform: { OS: 'web' }, NativeModules: {} };
+      if (name === 'react-native') {
+        return { Platform: { OS: 'web' }, NativeModules: {} };
+      }
+      if (name === './session-storage') {
+        return {
+          readStoredAccessToken: async () => session.token,
+          storeAccessToken: async (token) => { session.token = token; },
+          removeStoredAccessToken: async () => { session.token = null; },
+        };
+      }
+      throw new Error(`Unexpected module: ${name}`);
     },
     fetch: async (url, init = {}) => {
       calls.push({ url, init });

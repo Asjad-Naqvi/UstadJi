@@ -1,5 +1,10 @@
 // Automatically uses dynamic host IP from Metro or LAN IP for physical phones on Expo Go and localhost for Web
 import { Platform, NativeModules } from "react-native";
+import {
+  readStoredAccessToken,
+  removeStoredAccessToken,
+  storeAccessToken,
+} from "./session-storage";
 
 export interface Review {
   id: string;
@@ -27,6 +32,24 @@ export interface ProviderReviewSummary {
   histogram: { rating: number; count: number }[];
 }
 
+export interface ProviderWorkingHour {
+  id?: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  isWorkingDay: boolean;
+}
+
+export interface ProviderPublicReview {
+  id: string;
+  customerName?: string;
+  rating: number;
+  comment: string | null;
+  tags: string[];
+  createdAt: string;
+  reviewer?: { displayName: string };
+}
+
 export interface ProviderReviewPage {
   reviews: Review[];
   nextCursor: string | null;
@@ -46,8 +69,12 @@ export interface ProviderProfile {
   reviewCount: number;
   sectorsCovered: string;
   isVerified: boolean;
+  isAvailable: boolean;
   bookingPreference: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
-  recentReviews?: Review[];
+  bufferMinutes?: number;
+  workingHours?: ProviderWorkingHour[];
+  reviews?: ProviderPublicReview[];
+  recentReviews?: ProviderPublicReview[];
 }
 
 export interface Provider {
@@ -57,6 +84,7 @@ export interface Provider {
   phone?: string | null;
   providerProfile: ProviderProfile | null;
   reviewSummary: ProviderReviewSummary;
+  completedJobs?: number;
   matching?: {
     matchScore: number;
     matchPercent: number;
@@ -79,11 +107,28 @@ export interface Booking {
   estimatedPrice: number;
   status: string;
   cancellationReason?: string | null;
-  customer?: { id: string; fullName: string; phone?: string | null };
+  customer?: {
+    id: string;
+    fullName: string;
+    phone?: string | null;
+    customerProfile?: {
+      address?: string | null;
+      sector?: string | null;
+      city?: string | null;
+    } | null;
+  };
   provider?: { id: string; fullName: string; phone?: string | null };
   customerReview: Review | null;
   providerReview: Review | null;
   review: Review | null;
+}
+
+export interface AvailabilitySlot {
+  startTime: string;
+  endTime: string;
+  isAvailable: boolean;
+  isLocked: boolean;
+  reason?: string;
 }
 
 function getHostIp(): string {
@@ -107,7 +152,10 @@ export const API_BASE_URL =
     : `http://${API_HOST_IP}:4000`) : "");
 
 let accessToken: string | null = null;
-export function clearAgentAuth() { accessToken = null; }
+export async function clearAgentAuth(): Promise<void> {
+  accessToken = null;
+  await removeStoredAccessToken();
+}
 function authenticatedHeaders() {
   if(!accessToken) throw new Error('Please log in to the backend to access bookings.');
   return {'Content-Type':'application/json',Authorization:`Bearer ${accessToken}`};
@@ -126,6 +174,7 @@ export const api = {
   // Auth
   async login(email: string, password: string) {
     accessToken = null;
+    await removeStoredAccessToken();
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -136,6 +185,10 @@ export const api = {
       throw new Error(err.message || "Login failed");
     }
     const data = await res.json();
+    if (typeof data.accessToken !== "string" || !data.accessToken) {
+      throw new Error("Login response did not contain an access token.");
+    }
+    await storeAccessToken(data.accessToken);
     accessToken = data.accessToken;
     return data;
   },
@@ -155,7 +208,7 @@ export const api = {
     sectorsCovered?: string;
     bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
   }) {
-    clearAgentAuth();
+    await clearAgentAuth();
     const res = await fetch(`${API_BASE_URL}/auth/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -168,7 +221,74 @@ export const api = {
     }
     const result = await res.json();
     if (result.accessToken) {
+      await storeAccessToken(result.accessToken);
       accessToken = result.accessToken;
+    }
+    return result;
+  },
+
+  async restoreAuthSession() {
+    const storedToken = await readStoredAccessToken();
+    if (!storedToken) {
+      accessToken = null;
+      return null;
+    }
+
+    accessToken = storedToken;
+    const res = await fetch(`${API_BASE_URL}/auth/me`, {
+      headers: authenticatedHeaders(),
+    });
+    if (res.status === 401 || res.status === 403) {
+      await clearAgentAuth();
+      return null;
+    }
+    if (!res.ok) {
+      throw new Error("Could not verify the saved login session.");
+    }
+    return res.json();
+  },
+
+  async updateProfile(data: {
+    fullName?: string;
+    phone?: string;
+    address?: string | null;
+    sector?: string;
+    city?: string;
+  }) {
+    const res = await fetch(`${API_BASE_URL}/auth/profile`, {
+      method: "PATCH",
+      headers: authenticatedHeaders(),
+      body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      const message = Array.isArray(result.message) ? result.message.join(", ") : result.message;
+      throw new Error(message || "Profile update failed.");
+    }
+    return result;
+  },
+
+  async requestPasswordReset(email: string) {
+    const res = await fetch(`${API_BASE_URL}/auth/request-password-reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.message || "Could not request a code.");
+    return result;
+  },
+
+  async resetPassword(data: { email: string; code: string; newPassword: string }) {
+    const res = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      const message = Array.isArray(result.message) ? result.message.join(", ") : result.message;
+      throw new Error(message || "Password reset failed.");
     }
     return result;
   },
@@ -212,9 +332,40 @@ export const api = {
   },
 
   async getProvider(id: string): Promise<Provider> {
-    const res = await fetch(`${API_BASE_URL}/providers/${id}`);
-    if (!res.ok) throw new Error("Failed to fetch provider details");
+    const res = await fetch(`${API_BASE_URL}/providers/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+      const error = await res.json();
+      const message = Array.isArray(error.message) ? error.message.join(", ") : error.message;
+      throw new Error(message || "Failed to fetch provider details");
+    }
     return res.json() as Promise<Provider>;
+  },
+
+  async updateProviderProfile(
+    id: string,
+    data: {
+      fullName?: string;
+      phone?: string;
+      trade?: string;
+      experienceYears?: number;
+      hourlyRate?: number;
+      sectorsCovered?: string;
+    }
+  ): Promise<Provider> {
+    const res = await fetch(
+      `${API_BASE_URL}/providers/${encodeURIComponent(id)}/profile`,
+      {
+        method: "PATCH",
+        headers: authenticatedHeaders(),
+        body: JSON.stringify(data),
+      }
+    );
+    const result = await res.json();
+    if (!res.ok) {
+      const message = Array.isArray(result.message) ? result.message.join(", ") : result.message;
+      throw new Error(message || "Failed to update provider profile");
+    }
+    return result as Provider;
   },
 
   async getProviderReviews(
@@ -271,6 +422,7 @@ export const api = {
   async updateProviderPreferences(
     id: string,
     data: {
+      isAvailable?: boolean;
       bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
       bufferMinutes?: number;
       workingHours?: {
@@ -281,11 +433,9 @@ export const api = {
       }[];
     }
   ) {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     const res = await fetch(`${API_BASE_URL}/providers/${id}/preferences`, {
       method: "PATCH",
-      headers,
+      headers: authenticatedHeaders(),
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -296,12 +446,14 @@ export const api = {
   },
 
   // Module 5: Booking & Scheduling
-  async getAvailability(providerId: string, date: string) {
+  async getAvailability(providerId: string, date: string): Promise<AvailabilitySlot[]> {
+    const params = new URLSearchParams({ date });
     const res = await fetch(
-      `${API_BASE_URL}/bookings/availability/${providerId}?date=${date}`, {headers:authenticatedHeaders()}
+      `${API_BASE_URL}/bookings/availability/${encodeURIComponent(providerId)}?${params.toString()}`,
+      { headers: authenticatedHeaders() }
     );
     if (!res.ok) throw new Error("Failed to fetch available time slots");
-    return res.json();
+    return res.json() as Promise<AvailabilitySlot[]>;
   },
 
   async createBooking(data: {
@@ -411,3 +563,7 @@ export const api = {
     return res.json();
   },
 };
+
+export async function restoreAuthSession() {
+  return api.restoreAuthSession();
+}

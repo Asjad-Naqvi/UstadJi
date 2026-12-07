@@ -1,3 +1,4 @@
+import { revision } from "./revision";
 import { Controller, Get, HttpCode, HttpStatus } from "@nestjs/common";
 
 @Controller("health")
@@ -7,6 +8,7 @@ export class HealthController {
   check() {
     return {
       status: "ok",
+      revision,
       timestamp: new Date().toISOString(),
     };
   }

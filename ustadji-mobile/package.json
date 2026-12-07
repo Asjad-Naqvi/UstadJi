@@ -1,9 +1,11 @@
+
 {
   "name": "ustadji-mobile",
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.1",
     "expo-status-bar": "~58.0.5",
     "lucide-react-native": "^1.53.0",
@@ -22,7 +24,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "test": "node test/auth-api-check.cjs && node test/reviews-api-check.cjs && node test/hosted-config-check.cjs",
+    "test": "node test/auth-api-check.cjs && node test/phone-normalization-check.cjs && node test/reviews-api-check.cjs && node test/hosted-config-check.cjs",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

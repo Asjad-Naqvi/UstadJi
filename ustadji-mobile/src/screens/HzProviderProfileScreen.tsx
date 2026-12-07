@@ -1,20 +1,35 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Image,
   ActivityIndicator,
 } from "react-native";
 import { ArrowLeft, Star, ShieldCheck, MapPin, Clock, Award } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
-import { api } from "../services/api";
+import { api, Provider, ProviderPublicReview } from "../services/api";
+import { formatReviewTag } from "../services/review-tags";
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function formatShiftTime(time: string): string {
+  if (time === "24:00") return "12:00 AM";
+  const [hours, minutes] = time.split(":").map(Number);
+  const period = hours >= 12 ? "PM" : "AM";
+  const hour = hours % 12 || 12;
+  return `${hour}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+function formatReviewDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+}
 
 interface HzProviderProfileScreenProps {
-  provider?: any;
+  provider?: Provider;
   onBack: () => void;
   onBook: () => void;
   onReadReviews: () => void;
@@ -26,61 +41,67 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
   onBook,
   onReadReviews,
 }) => {
-  const [profile, setProfile] = useState<any>(provider);
+  const [profile, setProfile] = useState<Provider | null>(provider ?? null);
   const [loading, setLoading] = useState(Boolean(provider?.id));
   const [loadError, setLoadError] = useState<string | null>(null);
   const providerId = provider?.id;
+  const profileRequestId = useRef(0);
+
+  const loadProfile = useCallback(async () => {
+    if (!providerId) return;
+    const requestId = ++profileRequestId.current;
+    try {
+      const details = await api.getProvider(providerId);
+      if (profileRequestId.current !== requestId) return;
+      setProfile(details);
+      setLoadError(null);
+    } catch (error) {
+      if (profileRequestId.current !== requestId) return;
+      setLoadError(error instanceof Error ? error.message : "Could not load provider details.");
+    } finally {
+      if (profileRequestId.current === requestId) setLoading(false);
+    }
+  }, [providerId]);
 
   useEffect(() => {
-    let active = true;
     if (!providerId) return;
+    let active = true;
+    const requestId = ++profileRequestId.current;
     void api
       .getProvider(providerId)
       .then((details) => {
-        if (!active) return;
-        const providerProfile = details.providerProfile;
-        const summary = details.reviewSummary;
-        setProfile((current: any) => ({
-          ...current,
-          id: details.id,
-          name: details.fullName,
-          trade: providerProfile?.trade || current?.trade || "Service Professional",
-          rating: summary.reviewCount > 0 ? summary.averageRating : null,
-          reviews: summary.reviewCount,
-          reviewSummary: summary,
-          rate: providerProfile?.hourlyRate ?? current?.rate ?? 0,
-          sector: providerProfile?.sectorsCovered || current?.sector || "Service area unavailable",
-          experience: providerProfile
-            ? `${providerProfile.experienceYears} years experience`
-            : current?.experience || "",
-          verified: providerProfile?.isVerified === true,
-        }));
+        if (!active || profileRequestId.current !== requestId) return;
+        setProfile(details);
+        setLoadError(null);
       })
       .catch((error: unknown) => {
-        if (active) {
-          setLoadError(error instanceof Error ? error.message : "Could not load provider details");
-        }
+        if (!active || profileRequestId.current !== requestId) return;
+        setLoadError(error instanceof Error ? error.message : "Could not load provider details.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active && profileRequestId.current === requestId) setLoading(false);
       });
-
     return () => {
       active = false;
+      profileRequestId.current += 1;
     };
   }, [providerId]);
 
-  const p = profile || {
-    name: "Service Provider",
-    trade: "Home Services",
-    rating: null,
-    reviews: 0,
-    rate: 0,
-    sector: "Service area unavailable",
-    experience: "",
-    avatar: "",
-    verified: false,
-  };
+  const p = profile?.id === providerId ? profile : provider ?? null;
+  const providerProfile = p?.providerProfile;
+  const averageRating = p?.reviewSummary.averageRating ?? providerProfile?.rating ?? null;
+  const reviewCount = p?.reviewSummary.reviewCount ?? providerProfile?.reviewCount ?? 0;
+  const activeHours = providerProfile?.workingHours?.filter((window) => window.isWorkingDay) ?? [];
+  const recentReviews: ProviderPublicReview[] =
+    providerProfile?.reviews ?? providerProfile?.recentReviews ?? [];
+  const serviceAreas = providerProfile?.sectorsCovered
+    .split(",")
+    .map((sector) => sector.trim())
+    .filter(Boolean)
+    .join(", ");
+  const effectiveError = providerId
+    ? loadError
+    : "Provider details are unavailable.";
 
   return (
     <View style={styles.container}>
@@ -93,34 +114,57 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={{ padding: 16, gap: 16 }}>
-        {loading && <ActivityIndicator color={COLORS.navy} />}
-        {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
+        {loading ? <ActivityIndicator color={COLORS.navy} /> : null}
+        {effectiveError ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{effectiveError}</Text>
+            {providerId ? (
+              <TouchableOpacity
+                style={styles.retryButton}
+                onPress={() => {
+                  setLoading(true);
+                  void loadProfile();
+                }}
+              >
+                <Text style={styles.retryText}>Retry</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Profile Card */}
         <HzCard style={styles.profileCard}>
-          {p.avatar ? <Image source={{ uri: p.avatar }} style={styles.avatar} /> : null}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
-            <Text style={styles.name}>{p.name}</Text>
-            {p.verified && <ShieldCheck size={18} color={COLORS.green} />}
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{p?.fullName?.charAt(0).toUpperCase() || "?"}</Text>
           </View>
-          <Text style={styles.trade}>{p.trade} • {p.experience}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
+            <Text style={styles.name}>{p?.fullName || "Provider details unavailable"}</Text>
+            {providerProfile?.isVerified && <ShieldCheck size={18} color={COLORS.green} />}
+          </View>
+          <Text style={styles.trade}>
+            {providerProfile
+              ? `${providerProfile.trade} • ${providerProfile.experienceYears} years experience`
+              : "Provider information is not available"}
+          </Text>
 
           <View style={styles.ratingBadge}>
             <Star size={16} color="#FFC107" fill="#FFC107" />
             <Text style={styles.ratingNum}>
-              {typeof p.rating === "number" ? p.rating.toFixed(1) : "No ratings yet"}
+              {typeof averageRating === "number" ? averageRating.toFixed(1) : "No ratings yet"}
             </Text>
-            <Text style={styles.reviewsNum}>({p.reviews} reviews)</Text>
+            <Text style={styles.reviewsNum}>({reviewCount} reviews)</Text>
           </View>
 
           <View style={styles.rateBox}>
             <Text style={styles.rateLabel}>Hourly Base Rate</Text>
-            <Text style={styles.rateVal}>PKR {p.rate} / hr</Text>
+            <Text style={styles.rateVal}>
+              {providerProfile ? `PKR ${providerProfile.hourlyRate} / hr` : "Rate unavailable"}
+            </Text>
           </View>
           <HzButton
             label="Read Reviews"
             variant="secondary"
-            disabled={!p.id}
+            disabled={!p?.id}
             style={{ marginTop: 12, alignSelf: "stretch" }}
             onPress={onReadReviews}
           />
@@ -130,10 +174,33 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
         <HzCard>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <Clock size={18} color={COLORS.navy} />
-            <Text style={styles.sectionTitle}>Working Hours & Buffer Gaps</Text>
+            <Text style={styles.sectionTitle}>Working Hours</Text>
           </View>
-          <Text style={styles.bodyText}>Monday – Saturday: 09:00 AM – 06:00 PM</Text>
-          <Text style={styles.bodyTextSub}>Minimum 30-minute buffer gap between consecutive appointments.</Text>
+          {DAY_NAMES.map((day, dayOfWeek) => {
+            const windows = activeHours.filter((window) => window.dayOfWeek === dayOfWeek);
+            if (windows.length === 0) return null;
+            return (
+              <View key={day} style={styles.hoursRow}>
+                <Text style={styles.bodyText}>{day}</Text>
+                <Text style={styles.bodyText}>
+                  {windows
+                    .map(
+                      (window) =>
+                        `${formatShiftTime(window.startTime)} – ${formatShiftTime(window.endTime)}`
+                    )
+                    .join(", ")}
+                </Text>
+              </View>
+            );
+          })}
+          {activeHours.length === 0 ? (
+            <Text style={styles.bodyTextSub}>No active working hours are available.</Text>
+          ) : null}
+          {typeof providerProfile?.bufferMinutes === "number" ? (
+            <Text style={styles.bodyTextSub}>
+              {providerProfile.bufferMinutes}-minute buffer between appointments.
+            </Text>
+          ) : null}
         </HzCard>
 
         {/* Service Areas */}
@@ -142,18 +209,39 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
             <MapPin size={18} color={COLORS.navy} />
             <Text style={styles.sectionTitle}>Service Coverage Area</Text>
           </View>
-          <Text style={styles.bodyText}>{p.sector || "F-6, F-7, F-8, G-9, Blue Area, Islamabad"}</Text>
+          <Text style={styles.bodyText}>{serviceAreas || "Service areas are not provided."}</Text>
         </HzCard>
 
-        {/* Bio */}
         <HzCard>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <Award size={18} color={COLORS.navy} />
-            <Text style={styles.sectionTitle}>About Ustad</Text>
+            <Text style={styles.sectionTitle}>Recent Customer Reviews</Text>
           </View>
-          <Text style={styles.bodyText}>
-            Specialized in sanitary fitting, water motor repairs, pipeline leakage diagnostics, and gas geyser installation. Verified CNIC and certified technician.
-          </Text>
+          {recentReviews.length === 0 ? (
+            <Text style={styles.bodyTextSub}>No customer reviews yet.</Text>
+          ) : (
+            recentReviews.map((review) => (
+              <View key={review.id} style={styles.reviewItem}>
+                <View style={styles.reviewHeader}>
+                  <Text style={styles.reviewName}>
+                    {review.customerName || review.reviewer?.displayName || "Customer"}
+                  </Text>
+                  <Text style={styles.reviewRating}>★ {review.rating}</Text>
+                </View>
+                <Text style={styles.reviewDate}>{formatReviewDate(review.createdAt)}</Text>
+                {review.comment ? <Text style={styles.bodyText}>{review.comment}</Text> : null}
+                {review.tags.length > 0 ? (
+                  <View style={styles.reviewTags}>
+                    {review.tags.map((tag) => (
+                      <View key={tag} style={styles.reviewTag}>
+                        <Text style={styles.reviewTagText}>{formatReviewTag(tag)}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ))
+          )}
         </HzCard>
 
         <View style={{ height: 60 }} />
@@ -163,11 +251,14 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
       <View style={styles.bottomBar}>
         <View>
           <Text style={styles.rateFooterLabel}>Total Estimate</Text>
-          <Text style={styles.rateFooterVal}>PKR {p.rate}/hr</Text>
+          <Text style={styles.rateFooterVal}>
+            {providerProfile ? `PKR ${providerProfile.hourlyRate}/hr` : "Rate unavailable"}
+          </Text>
         </View>
         <HzButton
           label="Book Time Slot (M5) →"
           style={{ flex: 1 }}
+          disabled={!p?.id || !providerProfile}
           onPress={onBook}
         />
       </View>
@@ -206,6 +297,14 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
+    backgroundColor: COLORS.navy,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    color: "#FFFFFF",
+    fontSize: 28,
+    fontWeight: "700",
   },
   name: {
     fontSize: 18,
@@ -270,10 +369,78 @@ const styles = StyleSheet.create({
     color: "#9B9B9B",
     marginTop: 4,
   },
+  hoursRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingVertical: 3,
+  },
+  reviewItem: {
+    width: "100%",
+    borderTopWidth: 1,
+    borderTopColor: "#E8E3DB",
+    paddingTop: 10,
+    marginTop: 8,
+    gap: 4,
+  },
+  reviewHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  reviewName: {
+    color: "#161533",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  reviewRating: {
+    color: "#A16207",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  reviewDate: {
+    color: "#9B9B9B",
+    fontSize: 11,
+  },
+  reviewTags: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 2,
+  },
+  reviewTag: {
+    backgroundColor: "#F1F5F9",
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  reviewTagText: {
+    color: "#334155",
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  errorBox: {
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FEE2E2",
+    borderRadius: 12,
+    padding: 12,
+  },
   errorText: {
     color: "#DC2626",
     fontSize: 12,
     textAlign: "center",
+  },
+  retryButton: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  retryText: {
+    color: COLORS.navy,
+    fontSize: 12,
+    fontWeight: "700",
   },
   bottomBar: {
     flexDirection: "row",

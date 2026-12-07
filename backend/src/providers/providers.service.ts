@@ -1,7 +1,18 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { GetProvidersQueryDto } from "./dto/get-providers.dto";
+import {
+  GetProvidersQueryDto,
+  UpdateProviderProfileDto,
+} from "./dto/get-providers.dto";
 import { getReviewSummaries, safeReviewerName } from "../reviews/review-summary";
+import { normalizePakistanPhone } from "../auth/dto/auth.dto";
 
 type WeightKey = "rating" | "proximity" | "reliability" | "price" | "availability";
 
@@ -230,7 +241,7 @@ export class ProvidersService {
 
     const preSectorCandidates = providers.filter((p) => {
       const profile = p.providerProfile;
-      if (!profile) return false;
+      if (!profile || profile.isAvailable === false) return false;
 
       // Trade filter
       if (query.trade && !this.matchesTrade(profile.trade, query.trade)) {
@@ -250,15 +261,20 @@ export class ProvidersService {
       // Working-hours & booking overlap check when date is provided
       if (query.date) {
         const dayOfWeek = getCalendarDayOfWeek(query.date);
-        const wh = profile.workingHours.find((w) => w.dayOfWeek === dayOfWeek);
-        if (!wh || !wh.isWorkingDay) return false;
+        const workingWindows = profile.workingHours.filter(
+          (window) => window.dayOfWeek === dayOfWeek && window.isWorkingDay
+        );
+        if (workingWindows.length === 0) return false;
 
         if (query.startTime && query.endTime) {
           const reqStart = toMinutes(query.startTime);
           const reqEnd = toMinutes(query.endTime);
-          const whStart = toMinutes(wh.startTime);
-          const whEnd = toMinutes(wh.endTime);
-          if (reqStart < whStart || reqEnd > whEnd) return false;
+          const fitsWorkingWindow = workingWindows.some(
+            (window) =>
+              reqStart >= toMinutes(window.startTime) &&
+              reqEnd <= toMinutes(window.endTime)
+          );
+          if (!fitsWorkingWindow) return false;
 
           const buffer = profile.bufferMinutes ?? 30;
           const dateKey = query.date;
@@ -402,6 +418,7 @@ export class ProvidersService {
           include: {
             workingHours: true,
             reviews: {
+              where: { direction: "CUSTOMER_TO_PROVIDER" },
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
               take: 3,
               select: {
@@ -415,6 +432,10 @@ export class ProvidersService {
             },
           },
         },
+        providerBookings: {
+          where: { status: "COMPLETED" },
+          select: { id: true },
+        },
       },
     });
 
@@ -422,20 +443,94 @@ export class ProvidersService {
       throw new NotFoundException("Provider not found");
     }
 
-    const { password, ...safeUser } = user;
+    const { password, providerBookings, ...safeUser } = user;
     const { reviews, ...safeProfile } = safeUser.providerProfile;
     const summaries = await getReviewSummaries(this.prisma, [safeProfile.id]);
+    const summary = summaries.get(safeProfile.id);
+    const recentReviews = reviews.map(({ customer, ...review }) => {
+      const customerName = safeReviewerName(customer.fullName);
+      return {
+        ...review,
+        customerName,
+        reviewer: { displayName: customerName },
+      };
+    });
     return {
       ...safeUser,
+      completedJobs: providerBookings?.length ?? 0,
       providerProfile: {
         ...safeProfile,
-        recentReviews: reviews.map(({ customer, ...review }) => ({
-          ...review,
-          reviewer: { displayName: safeReviewerName(customer.fullName) },
-        })),
+        rating: summary?.averageRating ?? safeProfile.rating,
+        reviewCount: summary?.reviewCount ?? safeProfile.reviewCount,
+        workingHours: safeProfile.workingHours.filter((window) => window.isWorkingDay),
+        reviews: recentReviews,
+        recentReviews,
       },
-      reviewSummary: summaries.get(safeProfile.id),
+      reviewSummary: summary,
     };
+  }
+
+  async updateProfile(
+    providerUserId: string,
+    actorUserId: string,
+    data: UpdateProviderProfileDto
+  ) {
+    const provider = await this.prisma.providerProfile.findUnique({
+      where: { userId: providerUserId },
+      select: { userId: true },
+    });
+
+    if (!provider) {
+      throw new NotFoundException("Provider profile not found");
+    }
+    if (provider.userId !== actorUserId) {
+      throw new ForbiddenException("You can only update your own provider profile.");
+    }
+
+    const userData: { fullName?: string; phone?: string } = {};
+    if (data.fullName !== undefined) userData.fullName = data.fullName.trim();
+    if (data.phone !== undefined) userData.phone = normalizePakistanPhone(data.phone);
+
+    const profileData: {
+      trade?: string;
+      experienceYears?: number;
+      hourlyRate?: number;
+      sectorsCovered?: string;
+    } = {};
+    if (data.trade !== undefined) profileData.trade = data.trade.trim();
+    if (data.experienceYears !== undefined) profileData.experienceYears = data.experienceYears;
+    if (data.hourlyRate !== undefined) profileData.hourlyRate = data.hourlyRate;
+    if (data.sectorsCovered !== undefined) {
+      profileData.sectorsCovered = data.sectorsCovered.trim();
+    }
+
+    if (Object.keys(userData).length === 0 && Object.keys(profileData).length === 0) {
+      throw new BadRequestException("Provide at least one provider profile field to update.");
+    }
+
+    try {
+      await this.prisma.$transaction(async (transaction) => {
+        if (Object.keys(userData).length > 0) {
+          await transaction.user.update({
+            where: { id: providerUserId },
+            data: userData,
+          });
+        }
+        if (Object.keys(profileData).length > 0) {
+          await transaction.providerProfile.update({
+            where: { userId: providerUserId },
+            data: profileData,
+          });
+        }
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("An account with this phone number already exists.");
+      }
+      throw error;
+    }
+
+    return this.findOne(providerUserId);
   }
 
   async updatePreferences(
@@ -443,6 +538,7 @@ export class ProvidersService {
     data: {
       bookingPreference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
       bufferMinutes?: number;
+      isAvailable?: boolean;
       workingHours?: {
         dayOfWeek: number;
         startTime: string;
@@ -459,40 +555,62 @@ export class ProvidersService {
       throw new NotFoundException("Provider profile not found");
     }
 
-    // Update base preferences
-    await this.prisma.providerProfile.update({
-      where: { userId },
-      data: {
-        ...(data.bookingPreference && { bookingPreference: data.bookingPreference }),
-        ...(data.bufferMinutes !== undefined && { bufferMinutes: data.bufferMinutes }),
-      },
-    });
+    if (data.workingHours !== undefined) {
+      for (const window of data.workingHours) {
+        if (!window.isWorkingDay) continue;
+        const start = toMinutes(window.startTime);
+        const end = toMinutes(window.endTime);
+        const validStart = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(window.startTime);
+        const validEnd = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/.test(window.endTime);
+        if (!validStart || !validEnd || end <= start) {
+          throw new BadRequestException("Working-hour windows must be valid times within one day.");
+        }
+      }
 
-    // Update working hours if provided
-    if (data.workingHours && data.workingHours.length > 0) {
-      for (const wh of data.workingHours) {
-        await this.prisma.workingHours.upsert({
-          where: {
-            providerId_dayOfWeek: {
-              providerId: provider.id,
-              dayOfWeek: wh.dayOfWeek,
-            },
-          },
-          update: {
-            startTime: wh.startTime,
-            endTime: wh.endTime,
-            isWorkingDay: wh.isWorkingDay,
-          },
-          create: {
-            providerId: provider.id,
-            dayOfWeek: wh.dayOfWeek,
-            startTime: wh.startTime,
-            endTime: wh.endTime,
-            isWorkingDay: wh.isWorkingDay,
-          },
+      const windowsByDay = new Map<number, { start: number; end: number }[]>();
+      for (const window of data.workingHours.filter((entry) => entry.isWorkingDay)) {
+        const windows = windowsByDay.get(window.dayOfWeek) || [];
+        windows.push({
+          start: toMinutes(window.startTime),
+          end: toMinutes(window.endTime),
         });
+        windowsByDay.set(window.dayOfWeek, windows);
+      }
+      for (const windows of windowsByDay.values()) {
+        windows.sort((a, b) => a.start - b.start);
+        for (let index = 1; index < windows.length; index += 1) {
+          if (windows[index].start < windows[index - 1].end) {
+            throw new BadRequestException("Working-hour windows on the same day cannot overlap.");
+          }
+        }
       }
     }
+
+    await this.prisma.$transaction(async (transaction) => {
+      await transaction.providerProfile.update({
+        where: { userId },
+        data: {
+          ...(data.bookingPreference && { bookingPreference: data.bookingPreference }),
+          ...(data.bufferMinutes !== undefined && { bufferMinutes: data.bufferMinutes }),
+          ...(data.isAvailable !== undefined && { isAvailable: data.isAvailable }),
+        },
+      });
+
+      if (data.workingHours !== undefined) {
+        await transaction.workingHours.deleteMany({ where: { providerId: provider.id } });
+        if (data.workingHours.length > 0) {
+          await transaction.workingHours.createMany({
+            data: data.workingHours.map((window) => ({
+              providerId: provider.id,
+              dayOfWeek: window.dayOfWeek,
+              startTime: window.startTime,
+              endTime: window.endTime,
+              isWorkingDay: window.isWorkingDay,
+            })),
+          });
+        }
+      }
+    });
 
     return this.findOne(userId);
   }
