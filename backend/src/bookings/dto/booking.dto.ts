@@ -3,6 +3,11 @@ import { IsNotEmpty, IsOptional, IsString, IsNumber, IsDateString, IsIn, Matches
 export class CreateBookingDto {
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  originalBookingId?: string;
+
+  @IsOptional()
+  @IsString()
   customerId?: string;
 
   @IsOptional()

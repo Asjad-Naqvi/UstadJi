@@ -480,6 +480,7 @@ export const api = {
   async createBooking(data: {
     customerId: string;
     providerId: string;
+    originalBookingId?: string;
     serviceCategory: string;
     issueDescription: string;
     appointmentDate: string;

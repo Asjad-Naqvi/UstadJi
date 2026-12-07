@@ -223,6 +223,29 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
     if (!dto.customerId) {
       throw new BadRequestException("Customer identity is required");
     }
+    if (dto.originalBookingId && !dto.providerId) {
+      throw new BadRequestException("A provider must be selected for an alternative booking.");
+    }
+
+    if (dto.originalBookingId) {
+      const originalBooking = await this.prisma.booking.findUnique({
+        where: { id: dto.originalBookingId },
+        include: { attempts: { select: { providerId: true } } },
+      });
+      if (!originalBooking) throw new NotFoundException("Original booking not found");
+      if (originalBooking.customerId !== dto.customerId) {
+        throw new ForbiddenException("This booking does not belong to your account.");
+      }
+      if (
+        !["REJECTED", "EXPIRED"].includes(originalBooking.status) ||
+        originalBooking.matchingState !== "CUSTOMER_ACTION_REQUIRED"
+      ) {
+        throw new BadRequestException("The original booking is not awaiting customer action.");
+      }
+      if (originalBooking.attempts.some((attempt) => attempt.providerId === dto.providerId)) {
+        throw new ConflictException("This provider has already been attempted for the original booking.");
+      }
+    }
 
     const appointmentDate = new Date(dto.appointmentDate);
     const dateKey = appointmentDate.toISOString().slice(0, 10);
@@ -239,10 +262,14 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         endTime: dto.endTime,
       });
       if (!rankedCandidates.includes(dto.providerId)) {
-        throw new ConflictException("Selected provider is not eligible for this booking request.");
+        throw new ConflictException(dto.originalBookingId
+          ? "Selected provider is no longer eligible or available. Choose another provider."
+          : "Selected provider is not eligible for this booking request.");
       }
       if (!(await this.isCandidateAvailable(preferredCandidate, dateKey, dto.startTime, dto.endTime))) {
-        throw new ConflictException("This provider slot is not available. Refresh availability.");
+        throw new ConflictException(dto.originalBookingId
+          ? "Selected provider is no longer available for this slot. Choose another provider."
+          : "This provider slot is not available. Refresh availability.");
       }
     }
 
@@ -251,7 +278,9 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       dateKey,
       dto.startTime
     )) {
-      throw new ConflictException("This slot is being booked. Refresh availability.");
+      throw new ConflictException(dto.originalBookingId
+        ? "Selected provider's slot is being booked. Choose another provider."
+        : "This slot is being booked. Refresh availability.");
     }
 
     const bookingCode = `BK-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -281,7 +310,11 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       },
     });
 
-    await this.rematchBooking(booking.id, preferredCandidate?.id);
+    await this.rematchBooking(
+      booking.id,
+      preferredCandidate?.id,
+      Boolean(dto.originalBookingId)
+    );
     return this.getBooking(booking.id);
   }
 
@@ -650,7 +683,11 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
     return this.getBooking(bookingId);
   }
 
-  async rematchBooking(bookingId: string, preferredProviderId?: string) {
+  async rematchBooking(
+    bookingId: string,
+    preferredProviderId?: string,
+    requirePreferredProvider = false
+  ) {
     const now = new Date();
     const claimToken = randomUUID();
     const claim = await this.prisma.booking.updateMany({
@@ -682,9 +719,13 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       const attemptedProviders = new Set(booking.attempts.map((attempt) => attempt.providerId));
       const candidates = await this.getRankedCandidates(booking);
       const candidateIds = candidates.map((candidate) => candidate.id);
-      const orderedIds = preferredProviderId && candidateIds.includes(preferredProviderId)
-        ? [preferredProviderId, ...candidateIds.filter((id) => id !== preferredProviderId)]
-        : candidateIds;
+      const orderedIds = requirePreferredProvider
+        ? preferredProviderId && candidateIds.includes(preferredProviderId)
+          ? [preferredProviderId]
+          : []
+        : preferredProviderId && candidateIds.includes(preferredProviderId)
+          ? [preferredProviderId, ...candidateIds.filter((id) => id !== preferredProviderId)]
+          : candidateIds;
 
       for (const providerId of orderedIds) {
         if (attemptedProviders.has(providerId)) continue;
@@ -699,7 +740,10 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      await this.markExhausted(booking, claimToken);
+      await this.markExhausted(booking, claimToken, requirePreferredProvider);
+      if (requirePreferredProvider) {
+        throw new ConflictException("Selected provider is no longer available. Choose another provider.");
+      }
       return this.getBooking(bookingId);
     } catch (error) {
       await this.prisma.booking.updateMany({
@@ -870,7 +914,11 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async markExhausted(booking: BookingRequest, claimToken: string) {
+  private async markExhausted(
+    booking: BookingRequest,
+    claimToken: string,
+    selectedProviderUnavailable = false
+  ) {
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.booking.updateMany({
         where: {
@@ -895,16 +943,22 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
           fromStatus: booking.status,
           toStatus: "NO_PROVIDERS_AVAILABLE",
           changedBy: "SYSTEM",
-          note: "No eligible providers remain for this booking request.",
+          note: selectedProviderUnavailable
+            ? "The customer-selected provider became unavailable before an offer could be made."
+            : "No eligible providers remain for this booking request.",
         },
       });
       await this.enqueue(tx, [{
-        eventKey: `${booking.id}:providers-exhausted`,
+        eventKey: selectedProviderUnavailable
+          ? `${booking.id}:selected-provider-unavailable`
+          : `${booking.id}:providers-exhausted`,
         recipientId: booking.customerId,
         bookingId: booking.id,
-        title: "No Providers Available",
-        body: "No eligible providers are currently available for this request. Please try another time or service.",
-        type: "NO_PROVIDERS_AVAILABLE",
+        title: selectedProviderUnavailable ? "Selected Provider Unavailable" : "No Providers Available",
+        body: selectedProviderUnavailable
+          ? "The selected provider is no longer available for this slot. Please choose another provider."
+          : "No eligible providers are currently available for this request. Please try another time or service.",
+        type: selectedProviderUnavailable ? "SELECTED_PROVIDER_UNAVAILABLE" : "NO_PROVIDERS_AVAILABLE",
       }]);
     });
   }

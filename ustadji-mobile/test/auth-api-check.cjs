@@ -56,7 +56,7 @@ async function main() {
     ()=>api.getAvailability('fixture-provider','2030-01-01'),
     ()=>api.updateProviderPreferences('fixture-provider',{isAvailable:false}),
     ()=>api.updateProviderProfile('fixture-provider',{fullName:'Updated Provider',phone:'+923001234567',trade:'Plumber',experienceYears:5,hourlyRate:1000,sectorsCovered:'F-7'}),
-    ()=>api.createBooking({customerId:'fixture-customer',providerId:'fixture-provider',serviceCategory:'Plumbing',issueDescription:'Fixture',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'}),
+    ()=>api.createBooking({customerId:'fixture-customer',providerId:'fixture-provider',originalBookingId:'original-booking',serviceCategory:'Plumbing',issueDescription:'Fixture',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'}),
     ()=>api.acceptBooking('fixture-booking','fixture-provider'),
     ()=>api.rejectBooking('fixture-booking','fixture-provider'),
     ()=>api.rescheduleBooking('fixture-booking',{newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'11:00'}),
@@ -70,6 +70,8 @@ async function main() {
   const alternativesCall=calls.find(call=>call.url==='http://fixture.test/bookings/fixture-booking/alternatives');
   assert.ok(alternativesCall);
   assert.equal(alternativesCall.init.headers.Authorization,'Bearer fixture-token');
+  const createBookingCall=calls.find(call=>call.url==='http://fixture.test/bookings'&&call.init.method==='POST');
+  assert.equal(JSON.parse(createBookingCall.init.body).originalBookingId,'original-booking');
   const profileCall=calls.find(call=>call.url==='http://fixture.test/auth/profile');
   assert.equal(profileCall.init.method,'PATCH');
   assert.equal(profileCall.init.headers.Authorization,'Bearer fixture-token');

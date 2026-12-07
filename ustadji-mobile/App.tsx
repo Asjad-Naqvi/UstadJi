@@ -759,10 +759,12 @@ export default function App() {
             customerProfile={currentUser?.customerProfile}
             mode={dateTimeMode}
             existingBooking={reschedulingBooking || undefined}
+            alternativeBookingContext={alternativeBookingContext}
             onBack={() => setCurrentScreen("date-time-picker")}
             onConfirm={(b) => {
               if (!b) return;
               setCurrentBooking(b);
+              setAlternativeBookingContext(undefined);
               resetNavigation(
                 dateTimeMode === "reschedule" || b.status === "SCHEDULED"
                   ? "job-status"
