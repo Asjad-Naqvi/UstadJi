@@ -30,6 +30,10 @@ async function main() {
       if(url.endsWith('/auth/me'))return invalidRestore
         ? {ok:false,status:401,json:async()=>({message:'Unauthorized'})}
         : {ok:true,status:200,json:async()=>({id:'fixture-restored-user',role:'CUSTOMER'})};
+      if(url.endsWith('/bookings/fixture-booking/alternatives'))return {
+        ok:true,
+        json:async()=>({bookingId:'fixture-booking',providers:[]}),
+      };
       if(url.endsWith('/auth/login')) {
         const body = JSON.parse(init.body);
         return body.password==='wrong'
@@ -47,6 +51,7 @@ async function main() {
   assert.equal(session.token,'fixture-token');
   const checks = [
     ()=>api.getBookings(), ()=>api.getBooking('fixture-booking'),
+    ()=>api.getBookingAlternatives('fixture-booking'),
     ()=>api.updateProfile({fullName:'Fixture Customer',phone:'+923001234567',address:'Fixture address',sector:'F-7',city:'Islamabad'}),
     ()=>api.getAvailability('fixture-provider','2030-01-01'),
     ()=>api.updateProviderPreferences('fixture-provider',{isAvailable:false}),
@@ -62,6 +67,9 @@ async function main() {
     await call();
     assert.equal(calls[calls.length-1].init.headers.Authorization,'Bearer fixture-token');
   }
+  const alternativesCall=calls.find(call=>call.url==='http://fixture.test/bookings/fixture-booking/alternatives');
+  assert.ok(alternativesCall);
+  assert.equal(alternativesCall.init.headers.Authorization,'Bearer fixture-token');
   const profileCall=calls.find(call=>call.url==='http://fixture.test/auth/profile');
   assert.equal(profileCall.init.method,'PATCH');
   assert.equal(profileCall.init.headers.Authorization,'Bearer fixture-token');
@@ -103,6 +111,6 @@ async function main() {
   session.token='expired-fixture-token';
   assert.equal(await api.restoreAuthSession(),null);
   assert.equal(session.token,null);
-  console.log('PASS: auth sessions persist and restore; booking and agent requests carry login JWT; sign-out and failed login clear access. No network requests.');
+  console.log('PASS: auth sessions persist and restore; booking, alternatives, and agent requests carry login JWT; sign-out and failed login clear access. No network requests.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

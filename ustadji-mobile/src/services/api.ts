@@ -124,6 +124,26 @@ export interface Booking {
   review: Review | null;
 }
 
+export interface BookingAlternativeProvider {
+  id: string;
+  fullName?: string;
+  providerProfile?: {
+    trade?: string;
+    experienceYears?: number;
+    hourlyRate?: number;
+    rating?: number | null;
+    reviewCount?: number;
+    isAvailable?: boolean;
+  } | null;
+  availableForRequestedSlot?: boolean;
+  matching?: Provider["matching"];
+}
+
+export interface BookingAlternativesResponse {
+  bookingId: string;
+  providers: BookingAlternativeProvider[];
+}
+
 export interface AvailabilitySlot {
   startTime: string;
   endTime: string;
@@ -496,6 +516,21 @@ export const api = {
     const res = await fetch(`${API_BASE_URL}/bookings/${id}`, {headers:authenticatedHeaders()});
     if (!res.ok) throw new Error("Failed to fetch booking details");
     return res.json() as Promise<Booking>;
+  },
+
+  async getBookingAlternatives(bookingId: string): Promise<BookingAlternativesResponse> {
+    const res = await fetch(
+      `${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/alternatives`,
+      { headers: authenticatedHeaders() }
+    );
+    if (!res.ok) {
+      const error = await res.json().catch(() => null);
+      const message = Array.isArray(error?.message)
+        ? error.message.join(", ")
+        : error?.message;
+      throw new Error(message || "Failed to fetch alternative providers");
+    }
+    return res.json() as Promise<BookingAlternativesResponse>;
   },
 
   async acceptBooking(bookingId: string, providerId: string) {

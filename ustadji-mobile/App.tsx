@@ -47,7 +47,12 @@ import { HzProviderActiveJobScreen } from "./src/screens/HzProviderActiveJobScre
 import { HzAdminDashboardScreen } from "./src/screens/HzAdminDashboardScreen";
 import { HzCard, HzButton } from "./src/components/HzPrimitives";
 import { LogOut, Heart, User, Shield } from "lucide-react-native";
-import type { AvailabilitySlot, Booking, Provider } from "./src/services/api";
+import type {
+  AvailabilitySlot,
+  Booking,
+  BookingAlternativeProvider,
+  Provider,
+} from "./src/services/api";
 import { normalizePakistanPhone } from "./src/services/phone";
 
 type ConsumerProfileForm = {
@@ -340,9 +345,15 @@ export default function App() {
   const [providerResultsParams, setProviderResultsParams] = useState<
     { bookingId: string; excludeProviderId: string } | undefined
   >();
+  const [alternativeBookingContext, setAlternativeBookingContext] = useState<{
+    bookingId: string;
+    provider: BookingAlternativeProvider;
+  }>();
 
   useEffect(() => {
-    if (currentScreen !== "provider-results") setProviderResultsParams(undefined);
+    if (currentScreen !== "provider-results" && currentScreen !== "date-time-picker") {
+      setProviderResultsParams(undefined);
+    }
   }, [currentScreen]);
 
   const visibleOwnProviderProfile =
@@ -661,6 +672,16 @@ export default function App() {
             onBookProvider={(p) => {
               openDateTimePicker(p, "provider-results");
             }}
+            onSelectAlternativeProvider={(provider, bookingId) => {
+              const selectedProvider = {
+                ...provider,
+                name: provider.fullName,
+                trade: provider.providerProfile?.trade,
+                rate: provider.providerProfile?.hourlyRate,
+              };
+              setAlternativeBookingContext({ bookingId, provider });
+              openDateTimePicker(selectedProvider, "provider-results");
+            }}
             onReadReviews={(p) => {
               setSelectedProvider(p);
               setProviderReviewsReturnScreen("provider-results");
@@ -710,6 +731,7 @@ export default function App() {
               : selectedProvider?.id}
             mode={dateTimeMode}
             bookingId={reschedulingBooking?.id}
+            alternativeBookingContext={alternativeBookingContext}
             callerScreen={dateTimeCaller}
             onBack={(callerScreen) => setCurrentScreen(callerScreen)}
             onConfirm={(d, slot) => {

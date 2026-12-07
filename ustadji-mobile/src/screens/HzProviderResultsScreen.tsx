@@ -8,11 +8,11 @@ import {
   Image,
   ActivityIndicator,
 } from "react-native";
-import { ArrowLeft, ArrowUpDown, Star, ShieldCheck, MapPin, Zap, Clock, Info } from "lucide-react-native";
+import { ArrowLeft, ArrowUpDown, Star, ShieldCheck, MapPin, Zap, Clock, Info, User } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 
-import { api } from "../services/api";
+import { api, BookingAlternativeProvider } from "../services/api";
 
 interface HzProviderResultsScreenProps {
   currentUser?: any;
@@ -21,6 +21,7 @@ interface HzProviderResultsScreenProps {
   onBack: () => void;
   onViewProfile: (provider: any) => void;
   onBookProvider: (provider: any) => void;
+  onSelectAlternativeProvider: (provider: any, bookingId: string) => void;
   onReadReviews: (provider: any) => void;
 }
 
@@ -59,6 +60,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   onBack,
   onViewProfile,
   onBookProvider,
+  onSelectAlternativeProvider,
   onReadReviews,
 }) => {
   const [activeFilter, setActiveFilter] = useState<RefinementFilter>("All Matching");
@@ -71,8 +73,11 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const [retryKey, setRetryKey] = useState(0);
 
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
+  const bookingId = navigationParams?.bookingId;
+  const isAlternativeFlow = Boolean(bookingId);
 
   React.useEffect(() => {
+    if (bookingId) return;
     let cancelled = false;
 
     void (async () => {
@@ -138,7 +143,52 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, selectedTrade, currentUser, userSector, retryKey]);
+  }, [activeFilter, bookingId, selectedTrade, currentUser, userSector, retryKey]);
+
+  React.useEffect(() => {
+    if (!bookingId) return;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        setLoading(true);
+        setLoadError(null);
+        setProviders([]);
+        setSectorFallback(false);
+        const result = await api.getBookingAlternatives(bookingId);
+        if (cancelled) return;
+        if (!Array.isArray(result.providers)) {
+          throw new Error("Alternative provider results were unavailable.");
+        }
+        const formatted = result.providers.map((provider: BookingAlternativeProvider) => ({
+          id: provider.id,
+          name: provider.fullName,
+          trade: provider.providerProfile?.trade,
+          experienceYears: provider.providerProfile?.experienceYears,
+          rating: provider.providerProfile?.rating,
+          reviews: provider.providerProfile?.reviewCount,
+          rate: provider.providerProfile?.hourlyRate,
+          isAvailable: provider.providerProfile?.isAvailable,
+          availableForRequestedSlot: provider.availableForRequestedSlot,
+          matching: provider.matching,
+          rawProvider: provider,
+        }));
+        setProviders(formatted);
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "Could not load alternative providers"
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingId, retryKey]);
 
   const retry = () => {
     setLoadError(null);
@@ -150,6 +200,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
     const list = providers.filter(
       (provider) => provider.id !== navigationParams?.excludeProviderId
     );
+    if (isAlternativeFlow) return list;
     if (sortBy === "top-rated") {
       list.sort(
         (a, b) =>
@@ -163,7 +214,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
       list.sort((a, b) => (b.reviews - a.reviews) || (b.matchScore - a.matchScore));
     }
     return list;
-  }, [navigationParams?.excludeProviderId, providers, sortBy]);
+  }, [isAlternativeFlow, navigationParams?.excludeProviderId, providers, sortBy]);
 
   const filters: RefinementFilter[] = ["All Matching", "Top Rated"];
   const activeSortLabel = SORT_OPTIONS.find((s) => s.id === sortBy)?.label || "Best Match";
@@ -177,9 +228,13 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           <ArrowLeft size={22} color={COLORS.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Matched Ustads</Text>
+          <Text style={styles.headerTitle}>
+            {isAlternativeFlow ? "Alternative Ustads" : "Matched Ustads"}
+          </Text>
           <Text style={styles.headerSubtitle}>
-            {tradeLabel
+            {isAlternativeFlow
+              ? tradeLabel || "For your booking"
+              : tradeLabel
               ? `${tradeLabel} • ${userSector || "Islamabad"}`
               : `All verified trades • ${userSector || "Islamabad"}`}
           </Text>
@@ -192,59 +247,61 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
       </View>
 
       {/* Refinement Chips & Sort Control */}
-      <View style={styles.filterRow}>
-        <View style={styles.controlsHeaderRow}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {filters.map((f) => (
-              <TouchableOpacity
-                key={f}
-                style={[styles.filterChip, activeFilter === f && styles.filterChipActive]}
-                onPress={() => setActiveFilter(f)}
-              >
-                <Text style={[styles.filterText, activeFilter === f && styles.filterTextActive]}>
-                  {f}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <TouchableOpacity
-            style={[styles.sortTrigger, sortMenuOpen && styles.sortTriggerActive]}
-            onPress={() => setSortMenuOpen((prev) => !prev)}
-          >
-            <ArrowUpDown size={13} color={sortMenuOpen ? "#FFFFFF" : COLORS.navy} />
-            <Text style={[styles.sortTriggerText, sortMenuOpen && { color: "#FFFFFF" }]}>
-              {activeSortLabel}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {sortMenuOpen && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.sortOptionsRow}
-          >
-            {SORT_OPTIONS.map((opt) => {
-              const isSelected = sortBy === opt.id;
-              return (
+      {!isAlternativeFlow && (
+        <View style={styles.filterRow}>
+          <View style={styles.controlsHeaderRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {filters.map((f) => (
                 <TouchableOpacity
-                  key={opt.id}
-                  style={[styles.sortChip, isSelected && styles.sortChipActive]}
-                  onPress={() => {
-                    setSortBy(opt.id);
-                    setSortMenuOpen(false);
-                  }}
+                  key={f}
+                  style={[styles.filterChip, activeFilter === f && styles.filterChipActive]}
+                  onPress={() => setActiveFilter(f)}
                 >
-                  <Text style={[styles.sortChipText, isSelected && styles.sortChipTextActive]}>
-                    {opt.label}
+                  <Text style={[styles.filterText, activeFilter === f && styles.filterTextActive]}>
+                    {f}
                   </Text>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        )}
-      </View>
+              ))}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={[styles.sortTrigger, sortMenuOpen && styles.sortTriggerActive]}
+              onPress={() => setSortMenuOpen((prev) => !prev)}
+            >
+              <ArrowUpDown size={13} color={sortMenuOpen ? "#FFFFFF" : COLORS.navy} />
+              <Text style={[styles.sortTriggerText, sortMenuOpen && { color: "#FFFFFF" }]}>
+                {activeSortLabel}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {sortMenuOpen && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.sortOptionsRow}
+            >
+              {SORT_OPTIONS.map((opt) => {
+                const isSelected = sortBy === opt.id;
+                return (
+                  <TouchableOpacity
+                    key={opt.id}
+                    style={[styles.sortChip, isSelected && styles.sortChipActive]}
+                    onPress={() => {
+                      setSortBy(opt.id);
+                      setSortMenuOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.sortChipText, isSelected && styles.sortChipTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+      )}
 
       {/* Provider List */}
       <ScrollView style={styles.list} contentContainerStyle={{ padding: 16, gap: 14 }}>
@@ -254,31 +311,39 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           <Text style={styles.rankingText}>
             {sectorFallback
               ? "No providers found in your exact sector; showing nearby Islamabad matches ranked by score."
-              : "Ranked by rating, proximity, reliability, pricing, and your preferences."}
+              : isAlternativeFlow
+                ? "Recommendations are shown in match order."
+                : "Ranked by rating, proximity, reliability, pricing, and your preferences."}
           </Text>
         </View>
 
         {loading ? (
           <HzCard style={styles.statusCard}>
             <ActivityIndicator color={COLORS.navy} />
-            <Text style={styles.statusText}>Loading matching providers…</Text>
+            <Text style={styles.statusText}>
+              {isAlternativeFlow ? "Loading alternative providers…" : "Loading matching providers…"}
+            </Text>
           </HzCard>
         ) : loadError ? (
           <HzCard style={styles.statusCard}>
-            <Text style={styles.errorTitle}>Could not load providers</Text>
+            <Text style={styles.errorTitle}>
+              {isAlternativeFlow ? "Could not load alternative providers" : "Could not load providers"}
+            </Text>
             <Text style={styles.statusText}>{loadError}</Text>
             <HzButton label="Retry" variant="secondary" onPress={retry} />
           </HzCard>
         ) : displayedProviders.length === 0 ? (
           <HzCard style={{ padding: 20, alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
-              {navigationParams?.excludeProviderId
+              {bookingId || navigationParams?.excludeProviderId
                 ? "No other matching providers found"
                 : "No matching providers found"}
             </Text>
             <Text style={{ fontSize: 12, color: "#9B9B9B", textAlign: "center" }}>
-              {navigationParams?.excludeProviderId
-                ? `No other ${tradeLabel || "service"} providers are available right now.`
+              {bookingId
+                ? "No alternative providers are available for this booking right now."
+                : navigationParams?.excludeProviderId
+                  ? `No other ${tradeLabel || "service"} providers are available right now.`
                 : `Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
             </Text>
           </HzCard>
@@ -290,68 +355,138 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           return (
             <HzCard key={p.id} style={styles.pCard}>
               <View style={styles.pTop}>
-                <Image source={{ uri: p.avatar }} style={styles.pAvatar} />
+                {isAlternativeFlow ? (
+                  <View style={[styles.pAvatar, styles.recommendationAvatar]}>
+                    <User size={22} color={COLORS.navy} />
+                  </View>
+                ) : (
+                  <Image source={{ uri: p.avatar }} style={styles.pAvatar} />
+                )}
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Text style={styles.pName}>{p.name}</Text>
+                    <Text style={styles.pName}>
+                      {p.name || (isAlternativeFlow ? "Name not provided" : "Service Provider")}
+                    </Text>
                     {p.verified && <ShieldCheck size={16} color={COLORS.green} />}
                   </View>
-                  <Text style={styles.pTrade}>{p.trade} • {p.experience}</Text>
+                  <Text style={styles.pTrade}>
+                    {isAlternativeFlow
+                      ? `${p.trade || "Service not provided"} • ${
+                          typeof p.experienceYears === "number"
+                            ? `${p.experienceYears} yrs exp`
+                            : "Experience not provided"
+                        }`
+                      : `${p.trade} • ${p.experience}`}
+                  </Text>
                   <View style={styles.metaRow}>
-                    <Star size={14} color="#FFC107" fill="#FFC107" />
-                    <Text style={styles.pRating}>
-                      {typeof p.rating === "number" ? p.rating.toFixed(1) : "No ratings yet"}
-                    </Text>
-                    <Text style={styles.pReviews}>({p.reviews} reviews)</Text>
+                    {isAlternativeFlow ? (
+                      <>
+                        {typeof p.rating === "number" ? (
+                          <>
+                            <Star size={14} color="#FFC107" fill="#FFC107" />
+                            <Text style={styles.pRating}>{p.rating.toFixed(1)}</Text>
+                          </>
+                        ) : (
+                          <Text style={styles.pReviews}>Rating not provided</Text>
+                        )}
+                        {typeof p.reviews === "number" && (
+                          <Text style={styles.pReviews}>({p.reviews} reviews)</Text>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Star size={14} color="#FFC107" fill="#FFC107" />
+                        <Text style={styles.pRating}>
+                          {typeof p.rating === "number" ? p.rating.toFixed(1) : "No ratings yet"}
+                        </Text>
+                        <Text style={styles.pReviews}>({p.reviews} reviews)</Text>
+                      </>
+                    )}
                   </View>
                 </View>
 
                 <View style={{ alignItems: "flex-end" }}>
-                  {typeof p.matchPercent === "number" && (
+                  {(isAlternativeFlow
+                    ? typeof p.matching?.matchPercent === "number"
+                    : typeof p.matchPercent === "number") && (
                     <View style={styles.matchBadge}>
-                      <Text style={styles.matchBadgeText}>{p.matchPercent}% Match</Text>
+                      <Text style={styles.matchBadgeText}>
+                        {isAlternativeFlow ? p.matching?.matchPercent : p.matchPercent}% Match
+                      </Text>
                     </View>
                   )}
-                  <Text style={styles.pRate}>PKR {p.rate}</Text>
-                  <Text style={styles.pRateUnit}>/ hour</Text>
+                  {typeof p.rate === "number" ? (
+                    <>
+                      <Text style={styles.pRate}>PKR {p.rate}</Text>
+                      <Text style={styles.pRateUnit}>/ hour</Text>
+                    </>
+                  ) : isAlternativeFlow ? (
+                    <Text style={styles.pRateUnit}>Price not provided</Text>
+                  ) : null}
                 </View>
               </View>
 
-              <View style={styles.locationRow}>
-                <MapPin size={13} color="#9B9B9B" />
-                <Text style={styles.locationText}>{p.sector}</Text>
-                {isAuto ? (
-                  <View style={styles.instantPill}>
-                    <Zap size={11} color="#FFFFFF" />
-                    <Text style={styles.instantText}>Instant Auto-Confirm</Text>
-                  </View>
-                ) : (
-                  <View style={styles.manualPill}>
-                    <Clock size={11} color="#FFFFFF" />
-                    <Text style={styles.manualText}>30m Manual Approval</Text>
-                  </View>
-                )}
-              </View>
+              {isAlternativeFlow ? (
+                <View style={styles.locationRow}>
+                  <Text style={styles.locationText}>
+                    {p.availableForRequestedSlot === true
+                      ? "Available for requested slot"
+                      : p.availableForRequestedSlot === false
+                        ? "Not available for requested slot"
+                      : p.isAvailable === true
+                        ? "Provider is available; slot availability not provided"
+                        : "Availability not provided"}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.locationRow}>
+                  <MapPin size={13} color="#9B9B9B" />
+                  <Text style={styles.locationText}>{p.sector}</Text>
+                  {isAuto ? (
+                    <View style={styles.instantPill}>
+                      <Zap size={11} color="#FFFFFF" />
+                      <Text style={styles.instantText}>Instant Auto-Confirm</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.manualPill}>
+                      <Clock size={11} color="#FFFFFF" />
+                      <Text style={styles.manualText}>30m Manual Approval</Text>
+                    </View>
+                  )}
+                </View>
+              )}
 
-              <View style={styles.btnRow}>
+              {isAlternativeFlow ? (
                 <HzButton
-                  label="View Profile"
-                  variant="secondary"
-                  style={{ flex: 1, height: 42 }}
-                  onPress={() => onViewProfile(p)}
+                  label="Select provider"
+                  style={{ height: 42, marginTop: 10 }}
+                  onPress={() => {
+                    if (bookingId) onSelectAlternativeProvider(p.rawProvider, bookingId);
+                  }}
                 />
-                <HzButton
-                  label="Book Now"
-                  style={{ flex: 1, height: 42 }}
-                  onPress={() => onBookProvider(p)}
-                />
-              </View>
-              <HzButton
-                label="Read Reviews"
-                variant="secondary"
-                style={{ height: 38, marginTop: 8 }}
-                onPress={() => onReadReviews(p)}
-              />
+              ) : (
+                <>
+                  <View style={styles.btnRow}>
+                    <HzButton
+                      label="View Profile"
+                      variant="secondary"
+                      style={{ flex: 1, height: 42 }}
+                      onPress={() => onViewProfile(p)}
+                    />
+                    <HzButton
+                      label="Book Now"
+                      style={{ flex: 1, height: 42 }}
+                      onPress={() => onBookProvider(p)}
+                    />
+                  </View>
+                  <HzButton
+                    label="Read Reviews"
+                    variant="secondary"
+                    style={{ height: 38, marginTop: 8 }}
+                    onPress={() => onReadReviews(p)}
+                  />
+                </>
+              )}
             </HzCard>
           );
         })}
@@ -516,6 +651,11 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
+  },
+  recommendationAvatar: {
+    backgroundColor: "#F3F0E9",
+    alignItems: "center",
+    justifyContent: "center",
   },
   pName: {
     fontSize: 15,

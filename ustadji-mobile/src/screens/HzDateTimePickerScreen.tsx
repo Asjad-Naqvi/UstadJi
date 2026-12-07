@@ -10,7 +10,7 @@ import {
 import { ArrowLeft, Clock } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
-import { api, AvailabilitySlot } from "../services/api";
+import { api, AvailabilitySlot, BookingAlternativeProvider } from "../services/api";
 import { formatLocalDate } from "../services/local-date";
 
 export type DateTimePickerCaller = "provider-results" | "provider-profile" | "job-status";
@@ -19,6 +19,10 @@ interface HzDateTimePickerScreenProps {
   providerId?: string;
   mode: "booking" | "reschedule";
   bookingId?: string;
+  alternativeBookingContext?: {
+    bookingId: string;
+    provider: BookingAlternativeProvider;
+  };
   callerScreen: DateTimePickerCaller;
   onBack: (callerScreen: DateTimePickerCaller) => void;
   onConfirm: (date: string, slot: AvailabilitySlot) => void;
