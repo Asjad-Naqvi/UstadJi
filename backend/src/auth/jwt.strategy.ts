@@ -21,6 +21,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user || (payload.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
       throw new UnauthorizedException();
     }
-    return user;
+    const { password, ...safeUser } = user;
+    return safeUser;
   }
 }

@@ -5,9 +5,9 @@ export class CreateBookingDto {
   @IsString()
   customerId?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  providerId: string;
+  providerId?: string;
 
   @IsNotEmpty()
   @IsString()

@@ -203,7 +203,7 @@ async function main(){
     const auth=new AuthService({} as any,{} as any);await assert.rejects(()=>auth.signup({...signup,role:'ADMIN'} as any),/Public signup/);
     // Validate the real reschedule service rejects a forged slot end before locking/writing.
     let acquired=0;
-    const scheduler=new BookingsService({booking:{findUnique:async()=>records[0]}} as any,{acquireSlotLock:async()=>{acquired++;}} as any,{} as any,{} as any);
+    const scheduler=new BookingsService({booking:{findUnique:async()=>records[0]}} as any,{acquireSlotLock:async()=>{acquired++;}} as any,{} as any,{} as any,{} as any);
     scheduler.getAvailableSlots=async()=>[{startTime:'10:00',endTime:'11:00',isAvailable:true,isLocked:false}];
     await assert.rejects(()=>scheduler.rescheduleBooking('b1',{newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'23:00'}),/not available/);assert.equal(acquired,0);
     const configured=process.env.JWT_SECRET;delete process.env.JWT_SECRET;assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET='ustadji-super-secret-jwt-key-2026';assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET=configured;
