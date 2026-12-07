@@ -40,14 +40,7 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
 
   useEffect(() => {
     let active = true;
-    if (!providerId) {
-      setBookings([]);
-      setLoading(false);
-      setError("Provider account is unavailable.");
-      return () => {
-        active = false;
-      };
-    }
+    if (!providerId) return;
 
     void api
       .getBookings(undefined, providerId)
@@ -78,6 +71,10 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
     };
   }, [providerId, reloadKey]);
 
+  const effectiveBookings = providerId ? bookings : [];
+  const effectiveLoading = Boolean(providerId) && loading;
+  const effectiveError = providerId ? error : "Provider account is unavailable.";
+
   const retry = () => {
     if (!providerId) {
       setLoading(false);
@@ -102,11 +99,11 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {loading ? (
+        {effectiveLoading ? (
           <ActivityIndicator color={COLORS.navy} style={{ marginTop: 24 }} />
-        ) : error ? (
+        ) : effectiveError ? (
           <HzCard style={styles.messageCard}>
-            <Text style={styles.errorText}>{error}</Text>
+            <Text style={styles.errorText}>{effectiveError}</Text>
             {providerId ? (
               <HzButton
                 label="Retry"
@@ -116,12 +113,12 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
               />
             ) : null}
           </HzCard>
-        ) : bookings.length === 0 ? (
+        ) : effectiveBookings.length === 0 ? (
           <HzCard style={styles.messageCard}>
             <Text style={styles.emptyText}>No past bookings yet.</Text>
           </HzCard>
         ) : (
-          bookings.map((booking) => {
+          effectiveBookings.map((booking) => {
             const customerReview = booking.customerReview ?? booking.review;
             return (
               <HzCard key={booking.id} style={styles.bookingCard}>

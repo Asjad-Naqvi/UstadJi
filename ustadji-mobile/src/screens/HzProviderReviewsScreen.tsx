@@ -38,16 +38,7 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
 
   useEffect(() => {
     let active = true;
-    if (!providerId) {
-      setReviews([]);
-      setSummary(null);
-      setNextCursor(null);
-      setLoading(false);
-      setError("Provider information is unavailable.");
-      return () => {
-        active = false;
-      };
-    }
+    if (!providerId) return;
 
     void api
       .getProviderReviews(providerId, { limit: PAGE_SIZE })
@@ -71,6 +62,12 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
       active = false;
     };
   }, [providerId, reloadKey]);
+
+  const effectiveReviews = providerId ? reviews : [];
+  const effectiveSummary = providerId ? summary : null;
+  const effectiveNextCursor = providerId ? nextCursor : null;
+  const effectiveLoading = Boolean(providerId) && loading;
+  const effectiveError = providerId ? error : "Provider information is unavailable.";
 
   const loadMore = async () => {
     if (!providerId || !nextCursor || loadingMore) return;
@@ -105,7 +102,10 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
     setReloadKey((value) => value + 1);
   };
 
-  const maxRatingCount = Math.max(1, ...(summary?.histogram.map((item) => item.count) ?? [0]));
+  const maxRatingCount = Math.max(
+    1,
+    ...(effectiveSummary?.histogram.map((item) => item.count) ?? [0])
+  );
 
   return (
     <View style={styles.container}>
@@ -120,22 +120,24 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {loading ? (
+        {effectiveLoading ? (
           <ActivityIndicator color={COLORS.navy} style={{ marginTop: 24 }} />
         ) : (
           <>
-            {summary && (
+            {effectiveSummary && (
               <HzCard style={styles.summaryCard}>
                 <View style={styles.averageRow}>
                   <Star size={20} color="#FFC107" fill="#FFC107" />
                   <Text style={styles.average}>
-                    {summary.averageRating === null ? "—" : summary.averageRating.toFixed(2)}
+                    {effectiveSummary.averageRating === null
+                      ? "—"
+                      : effectiveSummary.averageRating.toFixed(2)}
                   </Text>
-                  <Text style={styles.count}>({summary.reviewCount} reviews)</Text>
+                  <Text style={styles.count}>({effectiveSummary.reviewCount} reviews)</Text>
                 </View>
                 {[5, 4, 3, 2, 1].map((rating) => {
                   const count =
-                    summary.histogram.find((item) => item.rating === rating)?.count ?? 0;
+                    effectiveSummary.histogram.find((item) => item.rating === rating)?.count ?? 0;
                   return (
                     <View key={rating} style={styles.histogramRow}>
                       <Text style={styles.histogramLabel}>{rating} ★</Text>
@@ -154,9 +156,9 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
               </HzCard>
             )}
 
-            {error && (
+            {effectiveError && (
               <HzCard style={styles.messageCard}>
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={styles.errorText}>{effectiveError}</Text>
                 {providerId ? (
                   <HzButton
                     label="Retry"
@@ -168,13 +170,13 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
               </HzCard>
             )}
 
-            {!error && reviews.length === 0 && (
+            {!effectiveError && effectiveReviews.length === 0 && (
               <HzCard style={styles.messageCard}>
                 <Text style={styles.emptyText}>No reviews yet.</Text>
               </HzCard>
             )}
 
-            {reviews.map((review) => (
+            {effectiveReviews.map((review) => (
               <HzCard key={review.id} style={styles.reviewCard}>
                 <View style={styles.reviewTop}>
                   <Text style={styles.reviewer}>
@@ -201,7 +203,7 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
               </HzCard>
             ))}
 
-            {nextCursor && (
+            {effectiveNextCursor && (
               <HzButton
                 label={loadingMore ? "Loading…" : "Load More Reviews"}
                 variant="secondary"

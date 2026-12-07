@@ -32,13 +32,11 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
     providerId ? null : "Provider account is unavailable."
   );
   const [retryKey, setRetryKey] = useState(0);
+  const effectiveLoading = Boolean(providerId) && loading;
+  const effectiveError = providerId ? error : "Provider account is unavailable.";
 
   useEffect(() => {
-    if (!providerId) {
-      setLoading(false);
-      setError("Provider account is unavailable.");
-      return;
-    }
+    if (!providerId) return;
 
     void fetchData();
     const interval = setInterval(() => {
@@ -169,14 +167,14 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={{ padding: 16, gap: 14 }}>
-        {loading ? (
+        {effectiveLoading ? (
           <View style={styles.statusCard}>
             <ActivityIndicator color={COLORS.navy} />
             <Text style={styles.statusText}>Loading bookings…</Text>
           </View>
-        ) : error ? (
+        ) : effectiveError ? (
           <View style={styles.statusCard}>
-            <Text style={styles.errorText}>{error}</Text>
+            <Text style={styles.errorText}>{effectiveError}</Text>
             {providerId ? (
               <HzButton label="Retry" variant="secondary" onPress={retry} />
             ) : null}
@@ -220,13 +218,13 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                     label="Decline"
                     variant="secondary"
                     style={{ flex: 1, height: 42 }}
-                    disabled={loading}
+                    disabled={effectiveLoading}
                     onPress={() => handleDecline(req)}
                   />
                   <HzButton
                     label="Accept Request"
                     style={{ flex: 1, height: 42, backgroundColor: COLORS.green }}
-                    disabled={loading}
+                    disabled={effectiveLoading}
                     onPress={() => handleAccept(req)}
                   />
                 </View>

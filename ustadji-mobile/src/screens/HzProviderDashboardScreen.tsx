@@ -44,15 +44,15 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
 
   const providerId = currentUser?.id || "";
   const providerName = currentUser?.fullName || "Ustad Tariq Mehmood";
+  const effectiveLoading = Boolean(providerId) && loading;
+  const effectiveDashboardError = providerId
+    ? dashboardError
+    : "Provider account is unavailable.";
   const [reviewSummary, setReviewSummary] = useState<ProviderReviewSummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!providerId) {
-      setLoading(false);
-      setDashboardError("Provider account is unavailable.");
-      return;
-    }
+    if (!providerId) return;
 
     void fetchDashboardData();
     const interval = setInterval(() => {
@@ -248,14 +248,14 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       {availabilityError ? (
         <Text style={styles.errorText}>{availabilityError}</Text>
       ) : null}
-      {loading ? (
+      {effectiveLoading ? (
         <View style={styles.dataStatusCard}>
           <ActivityIndicator color={COLORS.navy} />
           <Text style={styles.dataStatusText}>Loading dashboard…</Text>
         </View>
-      ) : dashboardError ? (
+      ) : effectiveDashboardError ? (
         <View style={styles.dataStatusCard}>
-          <Text style={styles.dataErrorText}>{dashboardError}</Text>
+          <Text style={styles.dataErrorText}>{effectiveDashboardError}</Text>
           {providerId ? (
             <HzButton label="Retry" variant="secondary" onPress={retryDashboard} />
           ) : null}
@@ -286,7 +286,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       {summaryError ? <Text style={styles.errorText}>{summaryError}</Text> : null}
 
       {/* NEW REQUEST ALERT CARD (MODULE 5) */}
-      {dashboardError ? null : latestPending ? (
+      {effectiveDashboardError ? null : latestPending ? (
         <HzCard style={styles.alertCard}>
           <View style={styles.alertHeader}>
             <View style={styles.newBadge}>
@@ -308,13 +308,13 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
               label="Decline"
               variant="secondary"
               style={{ flex: 1, height: 40 }}
-              disabled={loading}
+              disabled={effectiveLoading}
               onPress={() => handleDeclineDirect(latestPending)}
             />
             <HzButton
-              label={loading ? "Accepting..." : "Accept Request ✓"}
+              label={effectiveLoading ? "Accepting..." : "Accept Request ✓"}
               style={{ flex: 1.4, height: 40, backgroundColor: COLORS.green }}
-              disabled={loading}
+              disabled={effectiveLoading}
               onPress={() => handleAcceptDirect(latestPending)}
             />
           </View>

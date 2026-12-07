@@ -42,8 +42,11 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
   });
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{
+    requestKey: string;
+    message: string;
+  } | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
   const dates = useMemo(
@@ -61,30 +64,20 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
     []
   );
   const selectedDateItem = dates.find((date) => date.iso === selectedDate) || dates[0];
+  const requestKey = JSON.stringify([providerId, bookingId, mode, selectedDate, retryKey]);
 
   useEffect(() => {
     let active = true;
     if (!providerId || (mode === "reschedule" && !bookingId)) {
-      setSlots([]);
-      setSelectedSlot(null);
-      setLoadError(
-        mode === "reschedule" && !bookingId
-          ? "Booking information is unavailable."
-          : "Choose a provider before selecting an appointment."
-      );
-      setLoading(false);
-      return () => {
-        active = false;
-      };
+      return;
     }
 
-    setLoading(true);
-    setLoadError(null);
     void api
       .getAvailability(providerId, selectedDate)
       .then((availableSlots) => {
         if (!active) return;
         setSlots(availableSlots);
+        setLoadError(null);
         setSelectedSlot((previous) => {
           if (!previous) return null;
           return (
@@ -101,23 +94,41 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
       .catch((cause: unknown) => {
         if (active) {
           setLoadError(
-            cause instanceof Error ? cause.message : "Could not load available time slots."
+            {
+              requestKey,
+              message:
+                cause instanceof Error
+                  ? cause.message
+                  : "Could not load available time slots.",
+            }
           );
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setCompletedRequestKey(requestKey);
       });
 
     return () => {
       active = false;
     };
-  }, [providerId, bookingId, mode, selectedDate, retryKey]);
+  }, [providerId, bookingId, mode, selectedDate, retryKey, requestKey]);
 
+  const missingContextError =
+    mode === "reschedule" && !bookingId
+      ? "Booking information is unavailable."
+      : !providerId
+      ? "Choose a provider before selecting an appointment."
+      : null;
+  const effectiveSlots = missingContextError ? [] : slots;
+  const effectiveSelectedSlot = missingContextError ? null : selectedSlot;
+  const effectiveLoading = missingContextError ? false : completedRequestKey !== requestKey;
+  const effectiveLoadError =
+    missingContextError ||
+    (loadError?.requestKey === requestKey ? loadError.message : null);
   const canContinue =
-    !loading &&
-    !loadError &&
-    Boolean(selectedSlot?.isAvailable && !selectedSlot.isLocked);
+    !effectiveLoading &&
+    !effectiveLoadError &&
+    Boolean(effectiveSelectedSlot?.isAvailable && !effectiveSelectedSlot.isLocked);
 
   return (
     <View style={styles.container}>
@@ -155,14 +166,14 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
         <Text style={[styles.sectionHeading, { marginTop: 24 }]}>Available Time Slots</Text>
         <Text style={styles.slotNote}>Availability for {selectedDate}</Text>
 
-        {loading ? (
+        {effectiveLoading ? (
           <View style={styles.messageBox}>
             <ActivityIndicator color={COLORS.navy} />
             <Text style={styles.messageText}>Loading available slots…</Text>
           </View>
-        ) : loadError ? (
+        ) : effectiveLoadError ? (
           <View style={styles.messageBox}>
-            <Text style={styles.errorText}>{loadError}</Text>
+            <Text style={styles.errorText}>{effectiveLoadError}</Text>
             {providerId && !(mode === "reschedule" && !bookingId) ? (
               <HzButton
                 label="Retry"
@@ -171,24 +182,24 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
               />
             ) : null}
           </View>
-        ) : slots.length === 0 ? (
+        ) : effectiveSlots.length === 0 ? (
           <View style={styles.messageBox}>
             <Text style={styles.messageText}>No working-hour slots are available on this date.</Text>
           </View>
         ) : (
           <View style={styles.slotsGrid}>
-            {slots.map((slot) => {
+            {effectiveSlots.map((slot) => {
               const isAvailable = slot.isAvailable && !slot.isLocked;
               const isSelected =
-                selectedSlot?.startTime === slot.startTime &&
-                selectedSlot?.endTime === slot.endTime;
+                effectiveSelectedSlot?.startTime === slot.startTime &&
+                effectiveSelectedSlot?.endTime === slot.endTime;
               const period = getPeriod(slot.startTime);
               return (
                 <TouchableOpacity
                   key={`${slot.startTime}-${slot.endTime}`}
                   accessibilityRole="button"
                   accessibilityState={{ disabled: !isAvailable, selected: isSelected }}
-                  disabled={!isAvailable || loading}
+                  disabled={!isAvailable || effectiveLoading}
                   style={[
                     styles.slotCard,
                     !isAvailable && styles.slotDisabled,
@@ -234,16 +245,18 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
           <Text style={styles.summaryDateVal}>
             {selectedDateItem.day}, {selectedDateItem.dateNum} {selectedDateItem.month}
             {" • "}
-            {selectedSlot
-              ? `${formatTime(selectedSlot.startTime)} - ${formatTime(selectedSlot.endTime)}`
+            {effectiveSelectedSlot
+              ? `${formatTime(effectiveSelectedSlot.startTime)} - ${formatTime(effectiveSelectedSlot.endTime)}`
               : "Select an available time"}
           </Text>
         </View>
         <HzButton
           label="Continue →"
           style={{ flex: 1 }}
-          disabled={!canContinue || !selectedSlot}
-          onPress={() => selectedSlot && onConfirm(selectedDate, selectedSlot)}
+          disabled={!canContinue || !effectiveSelectedSlot}
+          onPress={() =>
+            effectiveSelectedSlot && onConfirm(selectedDate, effectiveSelectedSlot)
+          }
         />
       </View>
     </View>
