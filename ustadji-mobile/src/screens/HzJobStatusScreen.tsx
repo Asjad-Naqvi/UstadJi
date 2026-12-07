@@ -19,7 +19,7 @@ interface HzJobStatusScreenProps {
   onBack: () => void;
   onReschedule: () => void;
   onViewInvoice: (booking?: Booking) => void;
-  onCancel: () => void;
+  onCancel: (booking: Booking) => void;
   booking?: Booking;
 }
 
@@ -37,6 +37,9 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   const [loading, setLoading] = useState(false);
   const [disputeModalVisible, setDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
+  const [cancelModalVisible, setCancelModalVisible] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancellationSubmitted, setCancellationSubmitted] = useState(false);
 
   React.useEffect(() => {
     if (booking?.id) {
@@ -78,6 +81,39 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
       Alert.alert("Dispute Filed ⚠️", "Our Support & Mediation Admin team will review your case and contact both parties.");
     } catch (e) {
       Alert.alert("Error Raising Dispute", (e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancelBooking = async () => {
+    const activeBooking = currentBookingData || booking;
+    if (!activeBooking?.id) {
+      setCancelError("This booking could not be identified. Please try again.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setCancelError(null);
+      if (!cancellationSubmitted) {
+        await api.updateBookingStatus(
+          activeBooking.id,
+          "CANCELLED",
+          "Cancelled by customer",
+          "CUSTOMER"
+        );
+        setCancellationSubmitted(true);
+      }
+      const refreshedBooking = await api.getBooking(activeBooking.id);
+      setCurrentBookingData(refreshedBooking);
+      setJobPhase(refreshedBooking.status);
+      setCancelModalVisible(false);
+      onCancel(refreshedBooking);
+    } catch (error) {
+      setCancelError(
+        error instanceof Error ? error.message : "Could not cancel this booking. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -237,7 +273,11 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
                 label="Cancel Job"
                 variant="danger"
                 style={{ flex: 1 }}
-                onPress={onCancel}
+                disabled={loading}
+                onPress={() => {
+                  setCancelError(null);
+                  setCancelModalVisible(true);
+                }}
               />
             </View>
           )}
@@ -302,6 +342,41 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
                 style={{ flex: 1 }}
                 disabled={loading}
                 onPress={handleRaiseDispute}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={cancelModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!loading) setCancelModalVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Cancel this booking?</Text>
+            <Text style={styles.modalSubtitle}>
+              This will cancel {bookingCode}. You will remain here if the cancellation cannot be confirmed.
+            </Text>
+            {cancelError ? <Text style={styles.cancelError}>{cancelError}</Text> : null}
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+              <HzButton
+                label="Keep Booking"
+                variant="secondary"
+                style={{ flex: 1 }}
+                disabled={loading}
+                onPress={() => setCancelModalVisible(false)}
+              />
+              <HzButton
+                label={loading ? "Cancelling…" : "Confirm Cancel"}
+                variant="danger"
+                style={{ flex: 1 }}
+                disabled={loading}
+                onPress={() => void handleCancelBooking()}
               />
             </View>
           </View>
@@ -491,5 +566,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#FAF8F5",
     textAlignVertical: "top",
     marginTop: 6,
+  },
+  cancelError: {
+    color: "#DC2626",
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 10,
   },
 });

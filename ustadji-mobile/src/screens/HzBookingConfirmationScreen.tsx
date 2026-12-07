@@ -5,67 +5,75 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
 } from "react-native";
-import { ArrowLeft, Clock, MapPin, ShieldCheck, CheckCircle, AlertCircle } from "lucide-react-native";
+import { ArrowLeft, Clock, MapPin, ShieldCheck } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
-import { api } from "../services/api";
+import { api, AvailabilitySlot, Booking } from "../services/api";
+import { formatLocalDate } from "../services/local-date";
 
 interface HzBookingConfirmationScreenProps {
   onBack: () => void;
-  onConfirm: (booking?: any) => void;
+  onConfirm: (booking?: Booking) => void;
   selectedDate?: string;
-  selectedTime?: string;
+  selectedSlot?: AvailabilitySlot | null;
   selectedProvider?: any;
   currentUser?: any;
+  mode?: "booking" | "reschedule";
+  existingBooking?: Booking;
 }
 
 export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenProps> = ({
   onBack,
   onConfirm,
-  selectedDate = "Tomorrow",
-  selectedTime = "10:00 AM - 11:00 AM",
+  selectedDate,
+  selectedSlot,
   selectedProvider,
   currentUser,
+  mode = "booking",
+  existingBooking,
 }) => {
   const [loading, setLoading] = React.useState(false);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
 
-  const providerName = selectedProvider?.name || "Ustad Tariq Mehmood";
-  const providerTrade = selectedProvider?.trade || "Master Plumber • 4.9 ★ (128 reviews)";
-  const hourlyRate = selectedProvider?.rate || 800;
+  const providerName =
+    selectedProvider?.name || existingBooking?.provider?.fullName || "Service Provider";
+  const providerTrade =
+    selectedProvider?.trade || existingBooking?.serviceCategory || "Service";
+  const hourlyRate =
+    selectedProvider?.rate ?? existingBooking?.estimatedPrice ?? 0;
+  const selectedTime = selectedSlot
+    ? `${formatTime(selectedSlot.startTime)} - ${formatTime(selectedSlot.endTime)}`
+    : "Select an available time";
 
   const handleConfirm = async () => {
     try {
       setLoading(true);
-      // Valid fallback IDs from current database seed if not provided
-      const customerId = currentUser?.id || "4d7638cf-0963-44c6-8937-1933101b9969"; // Zain Khan
-      const providerId = selectedProvider?.id || "1e1a0343-e483-47f4-bdb3-7e120017ce84"; // Ustad Tariq
-
-      // Parse appointment date
-      let apptDateStr = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-      if (selectedDate && selectedDate.includes("-") && selectedDate.length === 10) {
-        apptDateStr = selectedDate;
+      setSubmitError(null);
+      if (!selectedDate || !selectedSlot) {
+        throw new Error("Select an available date and time before continuing.");
       }
 
-      // Parse 24h time strings from selectedTime (e.g. "10:00 AM - 11:00 AM" or "02:30 PM")
-      let startTime = "10:00";
-      let endTime = "11:00";
-
-      if (selectedTime) {
-        const parts = selectedTime.split("-").map((s) => s.trim());
-        if (parts[0]) {
-          const match = parts[0].match(/(\d{1,2}):?(\d{2})?\s*(AM|PM)?/i);
-          if (match) {
-            let h = parseInt(match[1], 10);
-            const m = match[2] || "00";
-            const period = match[3] ? match[3].toUpperCase() : null;
-            if (period === "PM" && h < 12) h += 12;
-            if (period === "AM" && h === 12) h = 0;
-            startTime = `${String(h).padStart(2, "0")}:${m}`;
-            endTime = `${String(h + 1).padStart(2, "0")}:${m}`;
-          }
+      if (mode === "reschedule") {
+        if (!existingBooking?.id) {
+          throw new Error("The booking to reschedule is unavailable.");
         }
+        await api.rescheduleBooking(existingBooking.id, {
+          newDate: selectedDate,
+          newStartTime: selectedSlot.startTime,
+          newEndTime: selectedSlot.endTime,
+          reason: "Customer requested reschedule",
+          requestedBy: "CUSTOMER",
+        });
+        const refreshedBooking = await api.getBooking(existingBooking.id);
+        onConfirm(refreshedBooking);
+        return;
+      }
+
+      const customerId = currentUser?.id;
+      const providerId = selectedProvider?.id;
+      if (!customerId || !providerId) {
+        throw new Error("Your account or selected provider is unavailable. Please go back and try again.");
       }
 
       const res = await api.createBooking({
@@ -73,16 +81,15 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
         providerId,
         serviceCategory: selectedProvider?.trade?.split("•")[0]?.trim() || "Plumbing",
         issueDescription: "Scheduled repair booking via App",
-        appointmentDate: apptDateStr,
-        startTime,
-        endTime,
+        appointmentDate: selectedDate || formatLocalDate(new Date()),
+        startTime: selectedSlot.startTime,
+        endTime: selectedSlot.endTime,
         estimatedPrice: hourlyRate,
       });
 
       onConfirm(res);
     } catch (e) {
-      console.error("Booking Creation Failed:", e);
-      Alert.alert("Booking Request Failed", (e as Error).message || "Could not connect to backend server");
+      setSubmitError((e as Error).message || "Could not connect to backend server.");
     } finally {
       setLoading(false);
     }
@@ -95,7 +102,9 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
           <ArrowLeft size={22} color={COLORS.navy} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Booking Confirmation</Text>
+        <Text style={styles.headerTitle}>
+          {mode === "reschedule" ? "Confirm Reschedule" : "Booking Confirmation"}
+        </Text>
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={{ padding: 16, gap: 14 }}>
@@ -114,7 +123,9 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           <Text style={styles.cardLabel}>Appointment Schedule</Text>
           <View style={styles.detailRow}>
             <Clock size={16} color={COLORS.navy} />
-            <Text style={styles.detailText}>{selectedDate} at {selectedTime}</Text>
+            <Text style={styles.detailText}>
+              {selectedDate || formatLocalDate(new Date())} • {selectedTime}
+            </Text>
           </View>
           <View style={styles.detailRow}>
             <MapPin size={16} color={COLORS.navy} />
@@ -122,16 +133,17 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           </View>
         </HzCard>
 
-        {/* 30-Minute Window Policy */}
-        <View style={styles.policyBox}>
-          <Clock size={18} color={COLORS.orange} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.policyTitle}>30-Minute Provider Response Policy</Text>
-            <Text style={styles.policyDesc}>
-              Ustad has a 30-minute window to accept. If unanswered, the reserved slot will be released automatically.
-            </Text>
+        {mode === "booking" && (
+          <View style={styles.policyBox}>
+            <Clock size={18} color={COLORS.orange} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.policyTitle}>30-Minute Provider Response Policy</Text>
+              <Text style={styles.policyDesc}>
+                Ustad has a 30-minute window to accept. If unanswered, the reserved slot will be released automatically.
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
 
         {/* Price Breakdown */}
         <HzCard style={styles.card}>
@@ -151,9 +163,14 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
         </HzCard>
 
         <View style={{ marginTop: 10 }}>
+          {submitError ? <Text style={styles.errorText}>{submitError}</Text> : null}
           <HzButton
-            label={loading ? "Reserving Slot & Requesting (M5)..." : "Confirm & Request Booking (M5)"}
-            disabled={loading}
+            label={
+              loading
+                ? mode === "reschedule" ? "Rescheduling…" : "Reserving Slot & Requesting…"
+                : mode === "reschedule" ? "Confirm Reschedule" : "Confirm & Request Booking"
+            }
+            disabled={loading || !selectedSlot}
             onPress={handleConfirm}
           />
         </View>
@@ -272,4 +289,17 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#161533",
   },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 12,
+    marginBottom: 10,
+  },
 });
+
+function formatTime(time: string): string {
+  const [hourText, minute] = time.split(":");
+  const hour = Number(hourText) % 24;
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 || 12;
+  return `${displayHour}:${minute} ${suffix}`;
+}

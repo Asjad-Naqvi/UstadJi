@@ -1,76 +1,151 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
 } from "react-native";
-import { ArrowLeft, Clock, Calendar } from "lucide-react-native";
+import { ArrowLeft, Clock } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
+import { api, AvailabilitySlot } from "../services/api";
+import { formatLocalDate } from "../services/local-date";
+
+export type DateTimePickerCaller = "provider-results" | "provider-profile" | "job-status";
 
 interface HzDateTimePickerScreenProps {
-  onBack: () => void;
-  onConfirm: (date: string, time: string) => void;
+  providerId?: string;
+  mode: "booking" | "reschedule";
+  bookingId?: string;
+  callerScreen: DateTimePickerCaller;
+  onBack: (callerScreen: DateTimePickerCaller) => void;
+  onConfirm: (date: string, slot: AvailabilitySlot) => void;
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
+  providerId,
+  mode,
+  bookingId,
+  callerScreen,
   onBack,
   onConfirm,
 }) => {
-  const [selectedDateIdx, setSelectedDateIdx] = useState(1); // Default tomorrow
-  const [selectedSlot, setSelectedSlot] = useState<string>("10:00 AM");
-
-  const dates = Array.from({ length: 10 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    return {
-      day: DAYS[d.getDay()],
-      dateNum: d.getDate(),
-      month: MONTHS[d.getMonth()],
-      iso: d.toISOString().split("T")[0],
-    };
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    return formatLocalDate(tomorrow);
   });
+  const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
-  const timeSlots = [
-    { time: "09:00 AM", period: "Morning", available: true },
-    { time: "10:00 AM", period: "Morning", available: true },
-    { time: "11:30 AM", period: "Morning", available: true },
-    { time: "01:00 PM", period: "Afternoon", available: false, reason: "30m buffer gap" },
-    { time: "02:30 PM", period: "Afternoon", available: true },
-    { time: "04:00 PM", period: "Evening", available: true },
-    { time: "05:30 PM", period: "Evening", available: true },
-  ];
+  const dates = useMemo(
+    () =>
+      Array.from({ length: 10 }, (_, i) => {
+        const date = new Date();
+        date.setDate(date.getDate() + i);
+        return {
+          day: DAYS[date.getDay()],
+          dateNum: date.getDate(),
+          month: MONTHS[date.getMonth()],
+          iso: formatLocalDate(date),
+        };
+      }),
+    []
+  );
+  const selectedDateItem = dates.find((date) => date.iso === selectedDate) || dates[0];
+
+  useEffect(() => {
+    let active = true;
+    if (!providerId || (mode === "reschedule" && !bookingId)) {
+      setSlots([]);
+      setSelectedSlot(null);
+      setLoadError(
+        mode === "reschedule" && !bookingId
+          ? "Booking information is unavailable."
+          : "Choose a provider before selecting an appointment."
+      );
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoading(true);
+    setLoadError(null);
+    void api
+      .getAvailability(providerId, selectedDate)
+      .then((availableSlots) => {
+        if (!active) return;
+        setSlots(availableSlots);
+        setSelectedSlot((previous) => {
+          if (!previous) return null;
+          return (
+            availableSlots.find(
+              (slot) =>
+                slot.startTime === previous.startTime &&
+                slot.endTime === previous.endTime &&
+                slot.isAvailable &&
+                !slot.isLocked
+            ) ?? null
+          );
+        });
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setLoadError(
+            cause instanceof Error ? cause.message : "Could not load available time slots."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [providerId, bookingId, mode, selectedDate, retryKey]);
+
+  const canContinue =
+    !loading &&
+    !loadError &&
+    Boolean(selectedSlot?.isAvailable && !selectedSlot.isLocked);
 
   return (
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
+        <TouchableOpacity onPress={() => onBack(callerScreen)} style={{ padding: 4 }}>
           <ArrowLeft size={22} color={COLORS.navy} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Select Date & Time</Text>
+        <Text style={styles.headerTitle}>
+        {mode === "reschedule" ? "Reschedule Appointment" : "Select Date & Time"}
+        </Text>
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={{ padding: 16 }}>
         {/* Date Selector */}
         <Text style={styles.sectionHeading}>Choose Appointment Date</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateRow}>
-          {dates.map((d, idx) => {
-            const isSelected = selectedDateIdx === idx;
+          {dates.map((date) => {
+            const isSelected = selectedDate === date.iso;
             return (
               <TouchableOpacity
-                key={idx}
+                key={date.iso}
                 style={[styles.datePill, isSelected && styles.datePillSelected]}
-                onPress={() => setSelectedDateIdx(idx)}
+                onPress={() => setSelectedDate(date.iso)}
               >
-                <Text style={[styles.dayLabel, isSelected && { color: "#FFFFFF" }]}>{d.day}</Text>
-                <Text style={[styles.dateNum, isSelected && { color: "#FFFFFF" }]}>{d.dateNum}</Text>
-                <Text style={[styles.monthLabel, isSelected && { color: "#E5E7EB" }]}>{d.month}</Text>
+                <Text style={[styles.dayLabel, isSelected && { color: "#FFFFFF" }]}>{date.day}</Text>
+                <Text style={[styles.dateNum, isSelected && { color: "#FFFFFF" }]}>{date.dateNum}</Text>
+                <Text style={[styles.monthLabel, isSelected && { color: "#E5E7EB" }]}>{date.month}</Text>
               </TouchableOpacity>
             );
           })}
@@ -78,50 +153,76 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
 
         {/* Time Slots */}
         <Text style={[styles.sectionHeading, { marginTop: 24 }]}>Available Time Slots</Text>
-        <Text style={styles.slotNote}>
-          Filtered in real-time according to Ustad&apos;s working hours and 30-min buffer gap.
-        </Text>
+        <Text style={styles.slotNote}>Availability for {selectedDate}</Text>
 
-        <View style={styles.slotsGrid}>
-          {timeSlots.map((slot, idx) => {
-            const isSelected = selectedSlot === slot.time;
-            return (
-              <TouchableOpacity
-                key={idx}
-                disabled={!slot.available}
-                style={[
-                  styles.slotCard,
-                  !slot.available && styles.slotDisabled,
-                  isSelected && styles.slotSelected,
-                ]}
-                onPress={() => setSelectedSlot(slot.time)}
-              >
-                <Clock
-                  size={16}
-                  color={isSelected ? "#FFFFFF" : !slot.available ? "#9B9B9B" : COLORS.navy}
-                />
-                <Text
+        {loading ? (
+          <View style={styles.messageBox}>
+            <ActivityIndicator color={COLORS.navy} />
+            <Text style={styles.messageText}>Loading available slots…</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.messageBox}>
+            <Text style={styles.errorText}>{loadError}</Text>
+            {providerId && !(mode === "reschedule" && !bookingId) ? (
+              <HzButton
+                label="Retry"
+                variant="secondary"
+                onPress={() => setRetryKey((key) => key + 1)}
+              />
+            ) : null}
+          </View>
+        ) : slots.length === 0 ? (
+          <View style={styles.messageBox}>
+            <Text style={styles.messageText}>No working-hour slots are available on this date.</Text>
+          </View>
+        ) : (
+          <View style={styles.slotsGrid}>
+            {slots.map((slot) => {
+              const isAvailable = slot.isAvailable && !slot.isLocked;
+              const isSelected =
+                selectedSlot?.startTime === slot.startTime &&
+                selectedSlot?.endTime === slot.endTime;
+              const period = getPeriod(slot.startTime);
+              return (
+                <TouchableOpacity
+                  key={`${slot.startTime}-${slot.endTime}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !isAvailable, selected: isSelected }}
+                  disabled={!isAvailable || loading}
                   style={[
-                    styles.slotTimeText,
-                    isSelected && { color: "#FFFFFF" },
-                    !slot.available && { color: "#9B9B9B" },
+                    styles.slotCard,
+                    !isAvailable && styles.slotDisabled,
+                    isSelected && styles.slotSelected,
                   ]}
+                  onPress={() => setSelectedSlot(slot)}
                 >
-                  {slot.time}
-                </Text>
-                <Text
-                  style={[
-                    styles.slotPeriodText,
-                    isSelected && { color: "#E5E7EB" },
-                    !slot.available && { color: COLORS.orange },
-                  ]}
-                >
-                  {slot.available ? slot.period : "Booked"}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+                  <Clock
+                    size={16}
+                    color={isSelected ? "#FFFFFF" : !isAvailable ? "#9B9B9B" : COLORS.navy}
+                  />
+                  <Text
+                    style={[
+                      styles.slotTimeText,
+                      isSelected && { color: "#FFFFFF" },
+                      !isAvailable && { color: "#9B9B9B" },
+                    ]}
+                  >
+                    {formatTime(slot.startTime)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.slotPeriodText,
+                      isSelected && { color: "#E5E7EB" },
+                      !isAvailable && { color: COLORS.orange },
+                    ]}
+                  >
+                    {isAvailable ? period : "Unavailable"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -131,13 +232,18 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
         <View>
           <Text style={styles.summaryDateLabel}>Selected Slot</Text>
           <Text style={styles.summaryDateVal}>
-            {dates[selectedDateIdx].day}, {dates[selectedDateIdx].dateNum} {dates[selectedDateIdx].month} • {selectedSlot}
+            {selectedDateItem.day}, {selectedDateItem.dateNum} {selectedDateItem.month}
+            {" • "}
+            {selectedSlot
+              ? `${formatTime(selectedSlot.startTime)} - ${formatTime(selectedSlot.endTime)}`
+              : "Select an available time"}
           </Text>
         </View>
         <HzButton
           label="Continue →"
           style={{ flex: 1 }}
-          onPress={() => onConfirm(dates[selectedDateIdx].iso, selectedSlot)}
+          disabled={!canContinue || !selectedSlot}
+          onPress={() => selectedSlot && onConfirm(selectedDate, selectedSlot)}
         />
       </View>
     </View>
@@ -210,6 +316,27 @@ const styles = StyleSheet.create({
     color: "#9B9B9B",
     marginBottom: 12,
   },
+  messageBox: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 100,
+    padding: 16,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+  },
+  messageText: {
+    color: "#555555",
+    fontSize: 13,
+    textAlign: "center",
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 13,
+    textAlign: "center",
+  },
   slotsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -264,3 +391,18 @@ const styles = StyleSheet.create({
     color: "#161533",
   },
 });
+
+function formatTime(time: string): string {
+  const [hourText, minute] = time.split(":");
+  const hour = Number(hourText) % 24;
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 || 12;
+  return `${displayHour}:${minute} ${suffix}`;
+}
+
+function getPeriod(time: string): string {
+  const hour = Number(time.split(":")[0]);
+  if (hour < 12) return "Morning";
+  if (hour < 17) return "Afternoon";
+  return "Evening";
+}

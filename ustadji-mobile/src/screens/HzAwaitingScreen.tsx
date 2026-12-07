@@ -1,25 +1,35 @@
-import React, { useState, useEffect } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
-import { ArrowLeft, Clock, CheckCircle2, X } from "lucide-react-native";
+import React, { useState, useEffect, useRef } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Modal } from "react-native";
+import { ArrowLeft, Clock } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
-import { api } from "../services/api";
+import { api, Booking } from "../services/api";
 
 interface HzAwaitingScreenProps {
   onBack?: () => void;
-  onCancel: () => void;
+  onCancel: (booking: Booking) => void;
+  onTerminal: (booking: Booking) => void;
   onAccepted: () => void;
-  booking?: any;
+  booking?: Booking;
 }
 
 export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   onBack,
   onCancel,
+  onTerminal,
   onAccepted,
   booking,
 }) => {
   const [secondsLeft, setSecondsLeft] = useState(1795); // ~29:55
   const [loading, setLoading] = useState(false);
+  const [cancelDialogVisible, setCancelDialogVisible] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancellationSubmitted, setCancellationSubmitted] = useState(false);
+  const callbacksRef = useRef({ onAccepted, onTerminal });
+
+  useEffect(() => {
+    callbacksRef.current = { onAccepted, onTerminal };
+  }, [onAccepted, onTerminal]);
 
   const bookingCode = booking?.bookingCode || "";
   const providerName = booking?.provider?.fullName || "Service Provider";
@@ -27,7 +37,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   useEffect(() => {
     let pollInterval: any;
 
-    if (booking?.id) {
+    if (booking?.id && !cancelDialogVisible) {
       // Real-time polling every 3s to detect provider acceptance automatically
       pollInterval = setInterval(async () => {
         try {
@@ -35,11 +45,11 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           if (fresh.status === "SCHEDULED" || fresh.status === "IN_PROGRESS") {
             clearInterval(pollInterval);
             Alert.alert("Request Accepted! 🎉", `${providerName} accepted your booking request. Ustad is on the way!`);
-            onAccepted();
+            callbacksRef.current.onAccepted();
           } else if (fresh.status === "REJECTED" || fresh.status === "EXPIRED" || fresh.status === "CANCELLED") {
             clearInterval(pollInterval);
             Alert.alert("Booking Update", `Your booking request was ${fresh.status.toLowerCase()} by provider.`);
-            onCancel();
+            callbacksRef.current.onTerminal(fresh);
           }
         } catch (e) {
           console.warn("Polling booking status failed:", e);
@@ -55,7 +65,37 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
       clearInterval(timer);
       if (pollInterval) clearInterval(pollInterval);
     };
-  }, [booking?.id]);
+  }, [booking?.id, cancelDialogVisible, providerName]);
+
+  const handleCancelBooking = async () => {
+    if (!booking?.id) {
+      setCancelError("This booking could not be identified. Please try again from My Orders.");
+      return;
+    }
+
+    setLoading(true);
+    setCancelError(null);
+    try {
+      if (!cancellationSubmitted) {
+        await api.updateBookingStatus(
+          booking.id,
+          "CANCELLED",
+          "Cancelled by customer",
+          "CUSTOMER"
+        );
+        setCancellationSubmitted(true);
+      }
+      const refreshedBooking = await api.getBooking(booking.id);
+      setCancelDialogVisible(false);
+      onCancel(refreshedBooking);
+    } catch (error) {
+      setCancelError(
+        error instanceof Error ? error.message : "Could not cancel this booking. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const mins = Math.floor(secondsLeft / 60);
   const secs = secondsLeft % 60;
@@ -66,7 +106,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
       {/* Top Header with Back Button */}
       <View style={styles.topHeader}>
         <TouchableOpacity
-          onPress={onBack || onCancel}
+          onPress={() => onBack?.()}
           style={styles.backBtn}
         >
           <ArrowLeft size={22} color={COLORS.navy} />
@@ -100,15 +140,53 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           <HzButton
             label="Back to My Orders"
             style={{ backgroundColor: COLORS.navy }}
-            onPress={onBack || onCancel}
+            onPress={() => onBack?.()}
           />
           <HzButton
             label="Cancel Booking Request"
             variant="danger"
-            onPress={onCancel}
+            disabled={loading}
+            onPress={() => {
+              setCancelError(null);
+              setCancelDialogVisible(true);
+            }}
           />
         </View>
       </View>
+      <Modal
+        visible={cancelDialogVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!loading) setCancelDialogVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Cancel booking request?</Text>
+            <Text style={styles.modalMessage}>
+              This will cancel your request with {providerName}.
+            </Text>
+            {cancelError ? <Text style={styles.errorText}>{cancelError}</Text> : null}
+            <View style={styles.modalActions}>
+              <HzButton
+                label="Keep Booking"
+                variant="secondary"
+                style={{ flex: 1 }}
+                disabled={loading}
+                onPress={() => setCancelDialogVisible(false)}
+              />
+              <HzButton
+                label={loading ? "Cancelling…" : "Confirm Cancel"}
+                variant="danger"
+                style={{ flex: 1 }}
+                disabled={loading}
+                onPress={() => void handleCancelBooking()}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -210,5 +288,41 @@ const styles = StyleSheet.create({
   btnStack: {
     width: "100%",
     gap: 10,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalContent: {
+    width: "100%",
+    maxWidth: 400,
+    padding: 20,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+  },
+  modalTitle: {
+    color: COLORS.navy,
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  modalMessage: {
+    color: "#555555",
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 10,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 18,
   },
 });
