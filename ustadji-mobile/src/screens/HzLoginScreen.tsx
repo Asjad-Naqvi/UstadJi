@@ -51,7 +51,8 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resetVisible, setResetVisible] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
-  const [resetPhone, setResetPhone] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [resetCode, setResetCode] = useState("");
   const [resetNewPassword, setResetNewPassword] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
@@ -151,7 +152,8 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
   const openPasswordReset = () => {
     setResetEmail("");
-    setResetPhone("");
+    setCodeSent(false);
+    setResetCode("");
     setResetNewPassword("");
     setResetError(null);
     setResetSuccess(null);
@@ -168,30 +170,37 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     setResetError(null);
     setResetSuccess(null);
     const email = resetEmail.trim().toLowerCase();
-    const phoneNumber = normalizePakistanPhone(resetPhone);
+
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setResetError("Enter the email address registered to your account.");
       return;
     }
-    if (!/^\+923[0-9]{9}$/.test(phoneNumber)) {
-      setResetError("Enter your registered Pakistani mobile number.");
+    if (codeSent && !/^[0-9]{6}$/.test(resetCode)) {
+      setResetError("Enter the six-digit code sent to your email.");
       return;
     }
-    if (resetNewPassword.length < 6) {
-      setResetError("Your new password must be at least 6 characters.");
+    if (codeSent && resetNewPassword.length < 8) {
+      setResetError("Your new password must be at least 8 characters.");
       return;
     }
 
     try {
       setResetLoading(true);
+      if (!codeSent) {
+        await api.requestPasswordReset(email);
+        setCodeSent(true);
+        return;
+      }
       const result = await api.resetPassword({
         email,
-        phone: phoneNumber,
+        code: resetCode,
         newPassword: resetNewPassword,
       });
       setPhone(email);
-      setPassword(resetNewPassword);
+      setResetCode("");
+      setResetNewPassword("");
+      setPassword("");
       setResetSuccess(result.message || "Password reset successfully. You can now sign in.");
     } catch (error) {
       setResetError(
@@ -273,7 +282,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
       <View style={styles.fields}>
         <View style={styles.field}>
-          <Text style={styles.inputLabel}>Phone Number</Text>
+          <Text style={styles.inputLabel}>Email or demo phone number</Text>
           <View style={styles.fieldBox}>
             <Phone size={20} color="#9B9B9B" />
             <TextInput
@@ -406,7 +415,9 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         <View style={styles.resetCard}>
           <Text style={styles.resetTitle}>Reset password</Text>
           <Text style={styles.resetDescription}>
-            Enter the email and phone number registered to your account.
+            {codeSent
+              ? "If your account is eligible, check your email for a six-digit code. It expires in 10 minutes."
+              : "Enter your registered email to request a reset code."}
           </Text>
           {!resetSuccess ? (
             <View style={styles.resetFields}>
@@ -414,6 +425,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                 <Text style={styles.inputLabel}>Registered email</Text>
                 <TextInput
                   style={styles.resetInput}
+                  editable={!resetLoading && !codeSent}
                   value={resetEmail}
                   onChangeText={setResetEmail}
                   placeholder="you@example.com"
@@ -423,28 +435,36 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                   autoComplete="email"
                 />
               </View>
-              <View style={styles.field}>
-                <Text style={styles.inputLabel}>Registered phone number</Text>
-                <TextInput
-                  style={styles.resetInput}
-                  value={resetPhone}
-                  onChangeText={setResetPhone}
-                  placeholder="+92 3XX XXXXXXX"
-                  placeholderTextColor="#9B9B9B"
-                  keyboardType="phone-pad"
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.inputLabel}>New password</Text>
-                <TextInput
-                  style={styles.resetInput}
-                  value={resetNewPassword}
-                  onChangeText={setResetNewPassword}
-                  placeholder="At least 6 characters"
-                  placeholderTextColor="#9B9B9B"
-                  secureTextEntry
-                />
-              </View>
+              {codeSent && (
+                <>
+                  <View style={styles.field}>
+                    <Text style={styles.inputLabel}>Email code</Text>
+                    <TextInput
+                      style={styles.resetInput}
+                      value={resetCode}
+                      onChangeText={setResetCode}
+                      keyboardType="number-pad"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      placeholder="Six-digit code"
+                    />
+                  </View>
+                  <View style={styles.field}>
+                    <Text style={styles.inputLabel}>New password</Text>
+                    <TextInput
+                      style={styles.resetInput}
+                      value={resetNewPassword}
+                      onChangeText={setResetNewPassword}
+                      placeholder="At least 8 characters"
+                      secureTextEntry
+                      maxLength={72}
+                    />
+                  </View>
+                  <TouchableOpacity disabled={resetLoading} onPress={openPasswordReset}>
+                    <Text style={styles.forgotText}>Change email or request another code</Text>
+                  </TouchableOpacity>
+                </>
+              )}
               {resetError ? (
                 <View style={styles.errorBanner}>
                   <Text style={styles.errorText}>{resetError}</Text>
@@ -458,7 +478,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                 {resetLoading ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.resetSubmitText}>Reset Password</Text>
+                  <Text style={styles.resetSubmitText}>{codeSent ? "Reset password" : "Send code"}</Text>
                 )}
               </TouchableOpacity>
             </View>

@@ -3,13 +3,25 @@ name: Deploy to Production
 on:
   push:
     branches: [main]
+    paths:
+      - "backend/**"
+      - "ustadji-mobile/**"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ustadg-production
+  cancel-in-progress: false
 
 env:
   NODE_VERSION: "22"
 
 jobs:
   validate:
+    if: github.ref == 'refs/heads/main'
     name: Validate before production changes
     runs-on: ubuntu-latest
     env:
@@ -71,109 +83,91 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
-  # ─────────────────────────────────────────────────────────
-  # JOB 2: Backend — Build & Deploy to Render
-  # ─────────────────────────────────────────────────────────
   deploy-backend:
-    name: Deploy Backend to Render
+    name: Deploy and verify Railway revision
     runs-on: ubuntu-latest
     needs: migrate-db
-
-    env:
-      DATABASE_URL: "postgresql://postgres:postgrespassword@localhost:5432/ustadji_prod?schema=public"
-      JWT_SECRET: ${{ secrets.JWT_SECRET }}
-      JWT_EXPIRATION: "7d"
-      REDIS_URL: ""
-      NODE_ENV: "production"
-      PORT: "4000"
-
+    timeout-minutes: 20
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-          cache-dependency-path: backend/package-lock.json
-
-      - name: Install dependencies
-        working-directory: ./backend
-        # The build needs Nest CLI and TypeScript even with NODE_ENV=production.
-        run: npm ci --include=dev
-
-      - name: Generate Prisma Client
-        working-directory: ./backend
-        run: npx prisma generate
-
-      - name: TypeScript type check
-        working-directory: ./backend
-        run: npx tsc --noEmit
-
-      - name: Compile NestJS
-        working-directory: ./backend
-        run: npm run build
-
-      - name: Trigger Render Deploy Hook
-        # Set RENDER_DEPLOY_HOOK_URL in GitHub Secrets
-        # Get it from: Render Dashboard → Service → Settings → Deploy Hook
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Package tracked backend files for the /backend service root
         run: |
-          if [ -n "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" ]; then
-            curl -s -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
-            echo "✅ Render deploy triggered"
-          else
-            echo "⚠️  RENDER_DEPLOY_HOOK_URL secret not set — skipping deploy trigger"
-          fi
-
-  # ─────────────────────────────────────────────────────────
-  # JOB 3: Health Check (after backend deploy)
-  # ─────────────────────────────────────────────────────────
-  health-check:
-    name: Backend Health Check
-    runs-on: ubuntu-latest
-    needs: deploy-backend
-
-    steps:
-      - name: Poll /health endpoint until HTTP 200
+          npm install -g @railway/cli@5.78.0
+          mkdir "$RUNNER_TEMP/source"
+          git archive HEAD backend | tar -x -C "$RUNNER_TEMP/source"
+          echo "export const revision = '$GITHUB_SHA';" > "$RUNNER_TEMP/source/backend/src/revision.ts"
+      - name: Deploy production service
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
-          PROD_URL="${{ secrets.BACKEND_PROD_URL }}"
-          if [ -z "$PROD_URL" ]; then
-            echo "⚠️  BACKEND_PROD_URL secret not set — skipping health check"
-            exit 0
-          fi
-
-          HEALTH_URL="${PROD_URL%/}/health"
-          echo "Polling health endpoint: $HEALTH_URL"
-
-          MAX_ATTEMPTS=20
-          INTERVAL=15
-          ATTEMPT=1
-
-          while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL" || echo "000")
-            echo "Attempt $ATTEMPT/$MAX_ATTEMPTS: HTTP status code is $STATUS"
-
-            if [ "$STATUS" = "200" ]; then
-              echo "✅ Backend is healthy and responding with HTTP 200!"
+          : "${RAILWAY_TOKEN:?Configure the production Railway project token}"
+          railway up "$RUNNER_TEMP/source" --path-as-root --ci \
+            --project 33a28055-54fa-439f-abdc-a376114f15a1 \
+            --environment production --service 41de6eac-0d33-4788-824c-1debaa7186d7 \
+            --message "main $GITHUB_SHA"
+      - name: Require this commit to serve the live API
+        run: |
+          base=https://ustadji-production.up.railway.app
+          for attempt in {1..40}; do
+            if curl --max-time 10 -fsS "$base/health" | jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .revision == $sha'; then
+              curl --max-time 20 -fsS "$base/providers" | jq -e 'type == "array"'
+              test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/bookings")" = 401
               exit 0
             fi
-
-            echo "Backend not ready yet. Retrying in ${INTERVAL}s..."
-            sleep $INTERVAL
-            ATTEMPT=$((ATTEMPT + 1))
+            sleep 10
           done
-
-          echo "❌ Health check timed out after $MAX_ATTEMPTS attempts (5 minutes)."
+          echo "::error::Railway did not serve the expected revision."
           exit 1
 
-  # ─────────────────────────────────────────────────────────
-  # JOB 4: EAS Production Submit (Google Play)
-  # ─────────────────────────────────────────────────────────
+  publish-apk:
+    name: Publish the signed Android APK
+    needs: deploy-backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ustadji-mobile/package-lock.json
+      - name: Install mobile dependencies
+        working-directory: ustadji-mobile
+        run: npm ci
+      - name: Build and verify Android preview
+        working-directory: ustadji-mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@latest build --platform android --profile preview --non-interactive --wait --json > "$RUNNER_TEMP/build.json"
+          url=$(jq -er '.[0] | select(.status == "FINISHED") | .artifacts.buildUrl' "$RUNNER_TEMP/build.json")
+          curl -fLsS --retry 3 --proto '=https' "$url" -o "$RUNNER_TEMP/UstaadG.apk"
+          unzip -tq "$RUNNER_TEMP/UstaadG.apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs "$RUNNER_TEMP/UstaadG.apk" > "$RUNNER_TEMP/cert.txt"
+          grep -F "certificate SHA-256 digest: b2c0d1992c3edbdabe00131933d6b850e6533c8586d025b78802439a0c8e13fc" "$RUNNER_TEMP/cert.txt"
+      - name: Publish a complete release for the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" "$RUNNER_TEMP/UstaadG.apk" --target "$GITHUB_SHA" \
+            --title "UstaadG Android build $GITHUB_RUN_NUMBER" --notes "Signed Android APK from $GITHUB_SHA" --latest
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/UstaadG.apk" -o "$RUNNER_TEMP/public.apk"
+          cmp "$RUNNER_TEMP/UstaadG.apk" "$RUNNER_TEMP/public.apk"
+
   deploy-mobile:
     name: EAS Production Build & Submit
     runs-on: ubuntu-latest
-    needs: health-check     # only ship mobile if backend is confirmed healthy
+    needs: deploy-backend     # only ship mobile if backend is confirmed healthy
 
     steps:
       - name: Checkout repository

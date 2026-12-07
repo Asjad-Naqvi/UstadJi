@@ -268,7 +268,18 @@ export const api = {
     return result;
   },
 
-  async resetPassword(data: { email: string; phone: string; newPassword: string }) {
+  async requestPasswordReset(email: string) {
+    const res = await fetch(`${API_BASE_URL}/auth/request-password-reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.message || "Could not request a code.");
+    return result;
+  },
+
+  async resetPassword(data: { email: string; code: string; newPassword: string }) {
     const res = await fetch(`${API_BASE_URL}/auth/reset-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

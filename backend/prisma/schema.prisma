@@ -12,6 +12,8 @@ model User {
   email            String            @unique
   phone            String?           @unique
   password         String
+  sessionVersion   Int               @default(0)
+  passwordReset    PasswordReset?
   fullName         String
   role             String            @default("CUSTOMER") // CUSTOMER, PROVIDER, ADMIN
   createdAt        DateTime          @default(now())
@@ -23,6 +25,15 @@ model User {
   providerBookings Booking[]         @relation("ProviderBookings")
   notifications    NotificationLog[]
   reviewsGiven     Review[]          @relation("CustomerReviews")
+}
+
+model PasswordReset {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  digest     String
+  expiresAt  DateTime
+  sentAt     DateTime
+  attempts   Int      @default(0)
 }
 
 model CustomerProfile {

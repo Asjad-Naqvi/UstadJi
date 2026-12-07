@@ -145,19 +145,19 @@ export class UpdateProfileDto {
   city?: string;
 }
 
-export class ResetPasswordDto {
+export class RequestResetDto {
   @Transform(({ value }) => typeof value === "string" ? value.trim().toLowerCase() : value)
-  @IsEmail({}, { message: "Please provide a valid email address" })
+  @IsEmail()
   email: string;
+}
 
-  @Transform(({ value }) => typeof value === "string" ? normalizePakistanPhone(value) : value)
+export class ResetPasswordDto extends RequestResetDto {
   @IsString()
-  @Matches(/^\+923[0-9]{9}$/, {
-    message: "Phone must be a valid Pakistani mobile number (e.g. +923001234567)",
-  })
-  phone: string;
+  @Matches(/^[0-9]{6}$/, { message: "Enter the six-digit code sent to your email." })
+  code: string;
 
   @IsString()
-  @MinLength(6, { message: "Password must be at least 6 characters" })
+  @MinLength(8)
+  @MaxLength(72)
   newPassword: string;
 }

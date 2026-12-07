@@ -57,6 +57,7 @@ fixturePrisma.user={
   update:async({where,data}:any)=>{
     const actor=findActor(where);
     if(!actor)throw new Error('Fixture user not found');
+    if(data.sessionVersion?.increment) data.sessionVersion=(actor.sessionVersion ?? 0)+1;
     Object.assign(actor,data);
     return actor;
   },
@@ -81,7 +82,7 @@ async function main(){
   const app=await NestFactory.create(SecurityFixture,{logger:false});app.useGlobalPipes(new ValidationPipe({whitelist:true,transform:true}));
   await app.listen(0,'127.0.0.1');const base=await app.getUrl();
   async function request(method:string,path:string,actor?:string,body?:any,token?:string){
-    const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(actor||token?{Authorization:'Bearer '+(token||jwt.sign({sub:actor,role:'ADMIN'}))}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(actor||token?{Authorization:'Bearer '+(token||jwt.sign({sub:actor,role:'ADMIN',sessionVersion:actors[actor]?.sessionVersion}))}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
     return {status:response.status,data:await response.json() as any};
   }
   const create={providerId:'p',serviceCategory:'Plumbing',issueDescription:'Fixture leak',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'};
@@ -93,12 +94,58 @@ async function main(){
     assert.equal(login.status,201);assert.ok(login.data.accessToken);
     assert.equal((await request('GET','/bookings',undefined,undefined,login.data.accessToken)).status,200);
     assert.equal((await request('POST','/auth/login',undefined,{email:actors.c.email,password:'wrong-password'})).status,401);
-    assert.equal((await request('POST','/auth/reset-password',undefined,{email:actors.c.email,phone:'03001234568',newPassword:'new-password-123'})).status,404);
-    assert.equal((await request('POST','/auth/reset-password',undefined,{email:actors.demo.email,phone:'03005551234',newPassword:'new-password-123'})).status,400);
-    assert.equal((await request('POST','/auth/reset-password',undefined,{email:actors.c.email,phone:'03001234567',newPassword:'short'})).status,400);
-    const reset=await request('POST','/auth/reset-password',undefined,{email:actors.c.email,phone:'03001234567',newPassword:'new-password-123'});
-    assert.equal(reset.status,201);
-    assert.equal((await request('POST','/auth/login',undefined,{email:actors.c.email,password:'new-password-123'})).status,201);
+    const email=actors.c.email;
+    const newPassword='new-password-123';
+    const reset=(code:string)=>request('POST','/auth/reset-password',undefined,{email,code,newPassword});
+    const issue=(address=email)=>request('POST','/auth/request-password-reset',undefined,{email:address});
+    assert.equal((await request('POST','/auth/reset-password',undefined,{email,phone:'03001234567',newPassword})).status,400);
+    delete process.env.BREVO_API_KEY;
+    assert.equal((await issue()).status,503);
+    process.env.BREVO_API_KEY='fixture-only';
+    process.env.PASSWORD_RESET_FROM='fixture@example.test';
+    let challenge:any;
+    const messages:string[]=[];
+    const service=app.get(AuthService);
+    (service as any).sendResetCode=async (_email:string,code:string)=>{messages.push(code);};
+    fixturePrisma.$executeRaw=async (_sql:any,userId:string,digest:string,sentAt:Date,expiresAt:Date)=>{
+      if(challenge && sentAt.getTime()-challenge.sentAt.getTime()<60000)return 0;
+      challenge={userId,digest,sentAt,expiresAt,attempts:0};
+      return 1;
+    };
+    function active(where:any) {
+      return challenge && challenge.userId===where.userId && challenge.expiresAt>where.expiresAt.gt && challenge.attempts<where.attempts.lt;
+    }
+    fixturePrisma.passwordReset={
+      updateMany:async({where}:any)=>{
+        if(!active(where)||challenge.digest===where.digest.not)return {count:0};
+        challenge.attempts++;
+        return {count:1};
+      },
+      deleteMany:async({where}:any)=>{
+        if(!active(where)||challenge.digest!==where.digest)return {count:0};
+        challenge=null;
+        return {count:1};
+      },
+    };
+    const unknown=await issue('unknown@example.test');
+    assert.deepEqual((await issue(actors.demo.email)).data,unknown.data);
+    assert.equal(messages.length,0);
+    assert.deepEqual((await issue()).data,unknown.data);
+    await issue();
+    assert.equal(messages.length,1);
+    assert.notEqual(challenge.digest,messages[0]);
+    for(let i=0;i<5;i++)assert.equal((await reset('000000')).status,400);
+    assert.equal((await reset(messages[0])).status,400);
+    challenge.sentAt=new Date(0);
+    await issue();
+    challenge.expiresAt=new Date(0);
+    assert.equal((await reset(messages[1])).status,400);
+    challenge.sentAt=new Date(0);
+    await issue();
+    assert.equal((await reset(messages[2])).status,201);
+    assert.equal((await reset(messages[2])).status,400);
+    assert.equal((await request('GET','/auth/me',undefined,undefined,login.data.accessToken)).status,401);
+    assert.equal((await request('POST','/auth/login',undefined,{email,password:newPassword})).status,201);
     const profile=await request('PATCH','/auth/profile','c',{
       fullName:'Updated Fixture',
       phone:'00923009998877',

@@ -1,5 +1,9 @@
+import { createHmac, randomInt } from "node:crypto";
+import { jwtSecret } from "./jwt-secret";
 import {
   Injectable,
+  ServiceUnavailableException,
+  Logger,
   UnauthorizedException,
   ConflictException,
   NotFoundException,
@@ -119,7 +123,7 @@ export class AuthService {
         },
       });
 
-      const token = this.generateToken(user.id, user.email, user.role);
+      const token = this.generateToken(user.id, user.email, user.role, user.sessionVersion);
 
       return {
         message: "Account created successfully",
@@ -155,7 +159,7 @@ export class AuthService {
       throw new UnauthorizedException("Invalid email or password");
     }
 
-    const token = this.generateToken(user.id, user.email, user.role);
+    const token = this.generateToken(user.id, user.email, user.role, user.sessionVersion);
 
     return {
       message: "Logged in successfully",
@@ -243,33 +247,83 @@ export class AuthService {
     }
   }
 
-  async resetPassword(dto: ResetPasswordDto) {
-    const email = dto.email.trim().toLowerCase();
-    const phone = normalizePakistanPhone(dto.phone);
+  private resetDigest(userId: string, code: string) {
+    return createHmac("sha256", jwtSecret()).update(`reset:${userId}:${code}`).digest("hex");
+  }
+
+  async requestPasswordReset(email: string) {
+    const key = process.env.BREVO_API_KEY?.trim();
+    const sender = process.env.PASSWORD_RESET_FROM?.trim();
+    if (!key || !sender) {
+      throw new ServiceUnavailableException("Email recovery is temporarily unavailable.");
+    }
+    const response = { message: "If eligible, your account will receive a code valid for 10 minutes." };
     const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || DEMO_ACCOUNT_EMAILS.has(email)) return response;
 
-    if (!user || !user.phone || normalizePakistanPhone(user.phone) !== phone) {
-      throw new NotFoundException("No account matches the provided email and phone number.");
+    const code = randomInt(100000, 1000000).toString();
+    const sentAt = new Date();
+    const expiresAt = new Date(sentAt.getTime() + 600000);
+    const digest = this.resetDigest(user.id, code);
+    // Claim the send window atomically, including across Railway replicas.
+    const claimed = await this.prisma.$executeRaw`
+      INSERT INTO "PasswordReset" ("userId", "digest", "sentAt", "expiresAt")
+      VALUES (${user.id}, ${digest}, ${sentAt}, ${expiresAt})
+      ON CONFLICT ("userId") DO UPDATE SET
+        "digest" = EXCLUDED."digest", "sentAt" = EXCLUDED."sentAt",
+        "expiresAt" = EXCLUDED."expiresAt", "attempts" = 0
+      WHERE "PasswordReset"."sentAt" <= EXCLUDED."sentAt" - INTERVAL '60 seconds'`;
+    if (claimed) {
+      // Keep delivery latency and mail provider errors out of the public response.
+      void this.sendResetCode(email, code, key, sender).catch(() => {
+        Logger.error("Password recovery delivery failed. Check Brevo sender and API key.", "Auth");
+      });
     }
-    if (DEMO_ACCOUNT_EMAILS.has(email)) {
-      throw new BadRequestException("Password reset is disabled for demo accounts.");
-    }
+    return response;
+  }
 
-    const password = await bcrypt.hash(dto.newPassword, 10);
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { password },
+  private async sendResetCode(email: string, code: string, key: string, sender: string) {
+    const result = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": key, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        sender: { name: "UstaadG", email: sender },
+        to: [{ email }],
+        subject: "Your UstaadG password reset code",
+        textContent: `Your UstaadG code is ${code}. It expires in 10 minutes. Never share it. If you did not request this, ignore this email.`,
+      }),
     });
+    if (!result.ok) throw new Error("Email delivery failed");
+  }
 
+  async resetPassword(dto: ResetPasswordDto) {
+    const invalid = new BadRequestException("Invalid or expired reset code.");
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    if (!user || DEMO_ACCOUNT_EMAILS.has(dto.email)) throw invalid;
+    const digest = this.resetDigest(user.id, dto.code);
+    const active = { userId: user.id, expiresAt: { gt: new Date() }, attempts: { lt: 5 } };
+    const failed = await this.prisma.passwordReset.updateMany({
+      where: { ...active, digest: { not: digest } },
+      data: { attempts: { increment: 1 } },
+    });
+    if (failed.count) throw invalid;
+    await this.prisma.$transaction(async (tx) => {
+      const used = await tx.passwordReset.deleteMany({
+        where: { ...active, digest, expiresAt: { gt: new Date() } },
+      });
+      if (!used.count) throw invalid;
+      const password = await bcrypt.hash(dto.newPassword, 10);
+      await tx.user.update({
+        where: { id: user.id },
+        data: { password, sessionVersion: { increment: 1 } },
+      });
+    });
     return { message: "Password reset successfully. Please sign in with your new password." };
   }
 
-  private generateToken(userId: string, email: string, role: string) {
-    return this.jwtService.sign({
-      sub: userId,
-      email,
-      role,
-    });
+  private generateToken(userId: string, email: string, role: string, sessionVersion: number) {
+    return this.jwtService.sign({ sub: userId, email, role, sessionVersion });
   }
 
   private sanitizeUser(user: any) {

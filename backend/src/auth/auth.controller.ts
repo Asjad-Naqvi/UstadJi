@@ -1,6 +1,6 @@
 import { Controller, Post, Body, Get, UseGuards, Request, Patch } from "@nestjs/common";
 import { AuthService } from "./auth.service";
-import { SignUpDto, LoginDto, ResetPasswordDto, UpdateProfileDto } from "./dto/auth.dto";
+import { SignUpDto, LoginDto, RequestResetDto, ResetPasswordDto, UpdateProfileDto } from "./dto/auth.dto";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 
 @Controller("auth")
@@ -15,6 +15,11 @@ export class AuthController {
   @Post("login")
   async login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Post("request-password-reset")
+  requestPasswordReset(@Body() dto: RequestResetDto) {
+    return this.authService.requestPasswordReset(dto.email);
   }
 
   @Post("reset-password")
