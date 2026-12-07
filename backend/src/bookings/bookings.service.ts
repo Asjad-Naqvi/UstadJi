@@ -618,7 +618,16 @@ export class BookingsService {
     const bookings = await this.prisma.booking.findMany({
       where,
       include: {
-        customer: { select: { id: true, fullName: true, phone: true } },
+        customer: {
+          select: {
+            id: true,
+            fullName: true,
+            phone: true,
+            customerProfile: {
+              select: { address: true, sector: true, city: true },
+            },
+          },
+        },
         provider: { select: { id: true, fullName: true, phone: true } },
         statusHistory: { orderBy: { createdAt: "desc" } },
         reviews: {

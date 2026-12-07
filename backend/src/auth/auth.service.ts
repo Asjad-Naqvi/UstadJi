@@ -4,12 +4,32 @@ import {
   ConflictException,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { Prisma } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
-import { SignUpDto, LoginDto } from "./dto/auth.dto";
+import {
+  LoginDto,
+  normalizePakistanPhone,
+  ResetPasswordDto,
+  SignUpDto,
+  UpdateProfileDto,
+} from "./dto/auth.dto";
+
+const DEMO_ACCOUNT_EMAILS = new Set([
+  "admin@ustadji.pk",
+  "zain@ustadji.pk",
+  "ayesha@ustadji.pk",
+  "hamza@ustadji.pk",
+  "fatima@ustadji.pk",
+  "tariq@ustadji.pk",
+  "rashid@ustadji.pk",
+  "bilal@ustadji.pk",
+  "aslam@ustadji.pk",
+  "noman@ustadji.pk",
+]);
 
 @Injectable()
 export class AuthService {
@@ -160,6 +180,88 @@ export class AuthService {
     }
 
     return this.sanitizeUser(user);
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { customerProfile: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException("User not found");
+    }
+
+    const hasCustomerFields =
+      dto.address !== undefined || dto.sector !== undefined || dto.city !== undefined;
+    if (hasCustomerFields && !user.customerProfile) {
+      throw new BadRequestException("Customer address fields are only available for customer accounts.");
+    }
+
+    const userData: { fullName?: string; phone?: string } = {};
+    if (dto.fullName !== undefined) userData.fullName = dto.fullName.trim();
+    if (dto.phone !== undefined) userData.phone = normalizePakistanPhone(dto.phone);
+
+    const profileData: { address?: string | null; sector?: string; city?: string } = {};
+    if (dto.address !== undefined) {
+      profileData.address = typeof dto.address === "string" ? dto.address.trim() || null : null;
+    }
+    if (dto.sector !== undefined) profileData.sector = dto.sector.trim();
+    if (dto.city !== undefined) profileData.city = dto.city.trim();
+
+    if (Object.keys(userData).length === 0 && Object.keys(profileData).length === 0) {
+      throw new BadRequestException("Provide at least one profile field to update.");
+    }
+
+    try {
+      return await this.prisma.$transaction(async (transaction) => {
+        if (Object.keys(userData).length > 0) {
+          await transaction.user.update({ where: { id: userId }, data: userData });
+        }
+        if (Object.keys(profileData).length > 0) {
+          await transaction.customerProfile.update({
+            where: { userId },
+            data: profileData,
+          });
+        }
+
+        const updatedUser = await transaction.user.findUnique({
+          where: { id: userId },
+          include: {
+            customerProfile: true,
+            providerProfile: { include: { workingHours: true } },
+          },
+        });
+        if (!updatedUser) throw new NotFoundException("User not found");
+        return this.sanitizeUser(updatedUser);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("An account with this phone number already exists.");
+      }
+      throw error;
+    }
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const phone = normalizePakistanPhone(dto.phone);
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    if (!user || !user.phone || normalizePakistanPhone(user.phone) !== phone) {
+      throw new NotFoundException("No account matches the provided email and phone number.");
+    }
+    if (DEMO_ACCOUNT_EMAILS.has(email)) {
+      throw new BadRequestException("Password reset is disabled for demo accounts.");
+    }
+
+    const password = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { password },
+    });
+
+    return { message: "Password reset successfully. Please sign in with your new password." };
   }
 
   private generateToken(userId: string, email: string, role: string) {
