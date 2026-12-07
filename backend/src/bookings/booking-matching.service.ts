@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -679,10 +680,11 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       }
 
       const attemptedProviders = new Set(booking.attempts.map((attempt) => attempt.providerId));
-      const candidates = await this.getRankedCandidateIds(booking);
-      const orderedIds = preferredProviderId && candidates.includes(preferredProviderId)
-        ? [preferredProviderId, ...candidates.filter((id) => id !== preferredProviderId)]
-        : candidates;
+      const candidates = await this.getRankedCandidates(booking);
+      const candidateIds = candidates.map((candidate) => candidate.id);
+      const orderedIds = preferredProviderId && candidateIds.includes(preferredProviderId)
+        ? [preferredProviderId, ...candidateIds.filter((id) => id !== preferredProviderId)]
+        : candidateIds;
 
       for (const providerId of orderedIds) {
         if (attemptedProviders.has(providerId)) continue;
@@ -913,6 +915,57 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       "customerId" | "serviceCategory" | "appointmentDate" | "startTime" | "endTime"
     >
   ): Promise<string[]> {
+    const candidates = await this.getRankedCandidates(booking);
+    return candidates.map((candidate) => candidate.id);
+  }
+
+  async getAlternativeProviders(bookingId: string, customerId: string) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { attempts: { select: { providerId: true } } },
+    });
+    if (!booking) throw new NotFoundException("Booking not found");
+    if (booking.customerId !== customerId) {
+      throw new ForbiddenException("This booking does not belong to your account.");
+    }
+    if (
+      !["REJECTED", "EXPIRED"].includes(booking.status) ||
+      booking.matchingState !== "CUSTOMER_ACTION_REQUIRED"
+    ) {
+      throw new BadRequestException("Alternative providers are only available after a rejected or expired booking.");
+    }
+
+    const attemptedProviderIds = new Set(booking.attempts.map((attempt) => attempt.providerId));
+    const candidates = await this.getRankedCandidates(booking);
+    const providers = candidates
+      .filter((candidate) => !attemptedProviderIds.has(candidate.id) && candidate.providerProfile)
+      .map((candidate) => {
+        const profile = candidate.providerProfile!;
+        return {
+          id: candidate.id,
+          fullName: candidate.fullName,
+          providerProfile: {
+            trade: profile.trade,
+            experienceYears: profile.experienceYears,
+            hourlyRate: profile.hourlyRate,
+            rating: candidate.reviewSummary?.averageRating ?? profile.rating,
+            reviewCount: candidate.reviewSummary?.reviewCount ?? profile.reviewCount,
+            isAvailable: profile.isAvailable,
+          },
+          availableForRequestedSlot: true,
+          matching: candidate.matching,
+        };
+      });
+
+    return { bookingId: booking.id, providers };
+  }
+
+  private async getRankedCandidates(
+    booking: Pick<
+      BookingRequest,
+      "customerId" | "serviceCategory" | "appointmentDate" | "startTime" | "endTime"
+    >
+  ) {
     const customer = await this.prisma.user.findUnique({
       where: { id: booking.customerId },
       select: { customerProfile: { select: { sector: true } } },
@@ -924,7 +977,7 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       startTime: booking.startTime,
       endTime: booking.endTime,
     });
-    return candidates.map((candidate) => candidate.id);
+    return candidates;
   }
 
   private async loadProvider(providerId: string): Promise<ProviderCandidate | undefined> {

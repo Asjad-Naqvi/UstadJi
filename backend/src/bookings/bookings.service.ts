@@ -172,6 +172,10 @@ export class BookingsService {
     return this.bookingMatchingService.rejectBooking(bookingId, providerId, reason);
   }
 
+  async getAlternativeProviders(bookingId: string, customerId: string) {
+    return this.bookingMatchingService.getAlternativeProviders(bookingId, customerId);
+  }
+
   /**
    * Reschedules an existing booking to a new valid date/time
    */

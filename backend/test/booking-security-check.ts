@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'assert';
 import { randomUUID } from 'crypto';
-import { Module, Global, NotFoundException, ValidationPipe } from '@nestjs/common';
+import { Module, Global, BadRequestException, ForbiddenException, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { hashSync } from 'bcryptjs';
 import { JwtService } from '@nestjs/jwt';
@@ -25,10 +25,17 @@ actors.c2.phone='+923001234568';
 actors.c2.customerProfile={userId:'c2',address:null,sector:'G-11',city:'Islamabad'};
 actors.p.providerProfile={userId:'p'};
 actors.demo={id:'demo',role:'CUSTOMER',email:'zain@ustadji.pk',phone:'+923005551234',password,customerProfile:{userId:'demo',address:null,sector:'F-7/2',city:'Islamabad'}};
-const records=[{id:'b1',customerId:'c',providerId:'p',status:'SCHEDULED'},{id:'b2',customerId:'c2',providerId:'p2',status:'SCHEDULED'}];
+const records=[{id:'b1',customerId:'c',providerId:'p',status:'SCHEDULED',matchingState:'ACTIVE'},{id:'b2',customerId:'c2',providerId:'p2',status:'SCHEDULED',matchingState:'ACTIVE'}];
 const writes:any[]=[];
 const bookings={
   findOne:async(id:string)=>{const b=records.find(b=>b.id===id);if(!b)throw new NotFoundException();return b;},
+  getAlternativeProviders:async(id:string,customerId:string)=>{
+    const booking=records.find(b=>b.id===id);
+    if(!booking)throw new NotFoundException();
+    if(booking.customerId!==customerId)throw new ForbiddenException();
+    if(!['REJECTED','EXPIRED'].includes(booking.status)||booking.matchingState!=='CUSTOMER_ACTION_REQUIRED')throw new BadRequestException();
+    return {bookingId:id,providers:[]};
+  },
   findAll:async(c?:string,p?:string,status?:string)=>records.filter(b=>(!c||c===b.customerId)&&(!p||p===b.providerId)&&(!status||status===b.status)),
   getAvailableSlots:async()=>[{startTime:'10:00',endTime:'11:00',isAvailable:false,isLocked:false,reason:'Existing booking BK-PRIVATE'}],
   createBooking:async(dto:any)=>{writes.push({action:'create',...dto});return dto;},
@@ -88,7 +95,7 @@ async function main(){
   const create={providerId:'p',serviceCategory:'Plumbing',issueDescription:'Fixture leak',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'};
   const reschedule={newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'11:00',requestedBy:'ADMIN'};
   try{
-    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['PATCH','/bookings/b1/status'],['PATCH','/auth/profile']])assert.equal((await request(method,path)).status,401);
+    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/b1/alternatives'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['PATCH','/bookings/b1/status'],['PATCH','/auth/profile']])assert.equal((await request(method,path)).status,401);
     assert.equal(writes.length,0);
     const login=await request('POST','/auth/login',undefined,{email:actors.c.email,password:'fixture-password'});
     assert.equal(login.status,201);assert.ok(login.data.accessToken);
@@ -171,6 +178,12 @@ async function main(){
     assert.equal((await request('GET','/bookings?customerId=c2','c')).status,403);
     assert.equal((await request('GET','/bookings?providerId=p2','p')).status,403);
     for(const actor of ['c2','p2'])assert.equal((await request('GET','/bookings/b1',actor)).status,403);
+    records[0].status='REJECTED';records[0].matchingState='CUSTOMER_ACTION_REQUIRED';
+    assert.equal((await request('GET','/bookings/b1/alternatives','c')).status,200);
+    assert.equal((await request('GET','/bookings/b1/alternatives','c2')).status,403);
+    assert.equal((await request('GET','/bookings/b1/alternatives','p')).status,403);
+    records[0].status='SCHEDULED';records[0].matchingState='ACTIVE';
+    assert.equal((await request('GET','/bookings/b2/alternatives','c2')).status,400);
     for(const actor of ['c','p','a'])assert.equal((await request('GET','/bookings/b1',actor)).status,200);
     assert.equal((await request('GET','/bookings/missing','c')).status,404);
     const availability=await request('GET','/bookings/availability/p','c');assert.equal(availability.status,200);assert.ok(!JSON.stringify(availability.data).includes('BK-PRIVATE'));

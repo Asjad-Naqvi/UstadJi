@@ -53,7 +53,12 @@ function createFixture(
     fullName: provider.id,
     phone: `+100000${provider.id}`,
     providerProfile: {
+      trade: "Plumbing",
+      experienceYears: 5,
       hourlyRate: provider.hourlyRate ?? 800,
+      rating: 4.7,
+      reviewCount: 6,
+      isAvailable: true,
       bookingPreference: provider.preference ?? "MANUAL_APPROVAL",
       bufferMinutes: 30,
       workingHours: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
@@ -75,6 +80,7 @@ function createFixture(
   const notificationRecords = new Map<string, any>();
   const reminders: any[] = [];
   const locks = new Set<string>();
+  const providerQueries: any[] = [];
 
   const prisma: any = {
     booking: {
@@ -263,7 +269,14 @@ function createFixture(
     cancelAppointmentReminder: () => undefined,
   };
   const providersService = {
-    findAll: async () => rankedProviderIds.map((id) => ({ id })),
+    findAll: async (query: any) => {
+      providerQueries.push(clone(query));
+      return rankedProviderIds.map((id, index) => ({
+        ...clone(providerRows.get(id)),
+        reviewSummary: { averageRating: 4.5 + index / 10, reviewCount: 10 + index },
+        matching: { matchScore: 0.9 - index / 10, matchPercent: 90 - index * 10 },
+      }));
+    },
   };
   const originalSetTimeout = globalThis.setTimeout;
   const originalClearTimeout = globalThis.clearTimeout;
@@ -291,6 +304,7 @@ function createFixture(
     reminders,
     locks,
     notificationRecords,
+    providerQueries,
     restoreTimers: () => {
       service.onModuleDestroy();
       (globalThis as any).setTimeout = originalSetTimeout;
@@ -499,6 +513,101 @@ async function main() {
     ), false);
   } finally {
     singleProviderRejection.restoreTimers();
+  }
+
+  const rejectedAlternatives = createFixture(
+    [
+      { id: "failed-provider" },
+      { id: "previous-provider" },
+      { id: "alternative-1" },
+      { id: "alternative-2" },
+    ],
+    ["failed-provider", "alternative-1", "previous-provider", "alternative-2"]
+  );
+  try {
+    await rejectedAlternatives.service.createBooking(request);
+    await rejectedAlternatives.service.rejectBooking("request-1", "failed-provider", "Unavailable");
+    rejectedAlternatives.state.attempts.push({
+      id: "attempt-previous",
+      bookingId: "request-1",
+      providerId: "previous-provider",
+      status: "EXPIRED",
+      attemptNumber: 2,
+    });
+    const bookingBefore = clone(rejectedAlternatives.state.booking);
+    const attemptsBefore = clone(rejectedAlternatives.state.attempts);
+    const historyBefore = clone(rejectedAlternatives.state.history);
+    const outboxBefore = clone(rejectedAlternatives.state.outbox);
+    rejectedAlternatives.locks.add("unrelated-existing-lock");
+    const locksBefore = Array.from(rejectedAlternatives.locks);
+
+    const result = await rejectedAlternatives.service.getAlternativeProviders("request-1", "customer-1");
+    assert.equal(result.bookingId, "request-1");
+    assert.deepEqual(result.providers.map((provider) => provider.id), ["alternative-1", "alternative-2"]);
+    assert.equal(result.providers[0].fullName, "alternative-1");
+    assert.equal(result.providers[0].providerProfile.trade, "Plumbing");
+    assert.equal(result.providers[0].providerProfile.experienceYears, 5);
+    assert.equal(result.providers[0].providerProfile.hourlyRate, 800);
+    assert.equal(result.providers[0].providerProfile.rating, 4.6);
+    assert.equal(result.providers[0].providerProfile.reviewCount, 11);
+    assert.equal(result.providers[0].providerProfile.isAvailable, true);
+    assert.equal(result.providers[0].availableForRequestedSlot, true);
+    assert.equal(result.providers[0].matching.matchScore, 0.8);
+    assert.equal("avatarUrl" in result.providers[0], false);
+    assert.deepEqual(rejectedAlternatives.providerQueries.at(-1), {
+      trade: "Plumbing",
+      sector: "F-7/2",
+      date: request.appointmentDate,
+      startTime: request.startTime,
+      endTime: request.endTime,
+    });
+    assert.deepEqual(rejectedAlternatives.state.booking, bookingBefore);
+    assert.deepEqual(rejectedAlternatives.state.attempts, attemptsBefore);
+    assert.deepEqual(rejectedAlternatives.state.history, historyBefore);
+    assert.deepEqual(rejectedAlternatives.state.outbox, outboxBefore);
+    assert.deepEqual(Array.from(rejectedAlternatives.locks), locksBefore);
+
+    await assert.rejects(
+      rejectedAlternatives.service.getAlternativeProviders("request-1", "another-customer"),
+      /does not belong/
+    );
+    for (const status of ["PENDING_ACCEPTANCE", "SCHEDULED", "CANCELLED", "MATCHING"]) {
+      rejectedAlternatives.state.booking.status = status;
+      rejectedAlternatives.state.booking.matchingState = "ACTIVE";
+      await assert.rejects(
+        rejectedAlternatives.service.getAlternativeProviders("request-1", "customer-1"),
+        /only available after/
+      );
+    }
+  } finally {
+    rejectedAlternatives.restoreTimers();
+  }
+
+  const expiredAlternatives = createFixture(
+    [{ id: "timed-out-provider" }, { id: "already-attempted" }],
+    ["timed-out-provider", "already-attempted"]
+  );
+  try {
+    await expiredAlternatives.service.createBooking(request);
+    const attempt = expiredAlternatives.state.attempts[0];
+    attempt.acceptanceDeadline = new Date(Date.now() - 1);
+    expiredAlternatives.state.booking.acceptanceDeadline = attempt.acceptanceDeadline;
+    Array.from(expiredAlternatives.timers.values())[0].callback();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expiredAlternatives.state.attempts.push({
+      id: "attempt-already",
+      bookingId: "request-1",
+      providerId: "already-attempted",
+      status: "REJECTED",
+      attemptNumber: 2,
+    });
+    const result = await expiredAlternatives.service.getAlternativeProviders("request-1", "customer-1");
+    assert.equal(expiredAlternatives.state.booking.status, "EXPIRED");
+    assert.equal(expiredAlternatives.state.booking.matchingState, "CUSTOMER_ACTION_REQUIRED");
+    assert.deepEqual(result.providers, []);
+    assert.equal(expiredAlternatives.state.attempts.length, 2);
+  } finally {
+    expiredAlternatives.restoreTimers();
   }
 
   const racing = createFixture([{ id: "race-provider-1" }, { id: "race-provider-2" }]);

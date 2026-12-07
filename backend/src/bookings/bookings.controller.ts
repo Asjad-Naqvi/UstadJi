@@ -49,6 +49,12 @@ export class BookingsController {
     return this.bookingsService.findAll(customerId,providerId,status);
   }
 
+  @Get(':id/alternatives')
+  async getAlternativeProviders(@Request() req:any,@Param('id') id:string) {
+    this.role(req.user,['CUSTOMER']);
+    return this.bookingsService.getAlternativeProviders(id,req.user.id);
+  }
+
   @Get(':id')
   async getBooking(@Request() req:any,@Param('id') id:string) { return this.owned(req.user,id); }
 
