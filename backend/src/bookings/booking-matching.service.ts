@@ -13,7 +13,7 @@ import { Prisma } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { CreateBookingDto } from "./dto/booking.dto";
 import { PrismaService } from "../prisma/prisma.service";
-import { ProvidersService, getCalendarDayOfWeek } from "../providers/providers.service";
+import { ProvidersService, isWithinWorkingHours } from "../providers/providers.service";
 import { SlotLockService } from "../redis/slot-lock.service";
 import { NotificationService } from "../notifications/notification.service";
 import { QueueService } from "../queue/queue.service";
@@ -1065,15 +1065,7 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
     startTime: string,
     endTime: string
   ) {
-    const dayOfWeek = getCalendarDayOfWeek(date);
-    const workingDay = candidate.providerProfile.workingHours.find(
-      (hours) => hours.dayOfWeek === dayOfWeek
-    );
-    if (!workingDay || !workingDay.isWorkingDay) return false;
-
-    const start = this.toMinutes(startTime);
-    const end = this.toMinutes(endTime);
-    if (start >= end || start < this.toMinutes(workingDay.startTime) || end > this.toMinutes(workingDay.endTime)) {
+    if (!isWithinWorkingHours(candidate.providerProfile.workingHours, date, startTime, endTime)) {
       return false;
     }
 

@@ -878,6 +878,10 @@ export default function App() {
                   <HzBookingScheduleScreen
                     currentUser={currentUser}
                     selectedTrade={selectedTrade}
+                    onFindAlternatives={(params) => {
+                      setProviderResultsParams(params);
+                      setCurrentScreen("provider-results");
+                    }}
                     onNavigate={(screen) => {
                       if (screen === "home" || screen === "explore") setActiveTab("explore");
                       else if (screen === "bookings") setActiveTab("bookings");

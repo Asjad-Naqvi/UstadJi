@@ -4,6 +4,11 @@ import { ArrowLeft, Clock } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
 import { api, Booking } from "../services/api";
+import {
+  getRemainingResponseSeconds,
+  keepEarliestOfferDeadline,
+  parseOfferDeadline,
+} from "../services/booking-recovery";
 
 interface HzAwaitingScreenProps {
   onBack?: () => void;
@@ -28,7 +33,10 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   onGoHome,
   booking,
 }) => {
-  const [secondsLeft, setSecondsLeft] = useState(1795); // ~29:55
+  const [acceptanceDeadlineMs, setAcceptanceDeadlineMs] = useState<number | null>(() =>
+    parseOfferDeadline(booking?.acceptanceDeadline)
+  );
+  const [clockNow, setClockNow] = useState(Date.now());
   const [loading, setLoading] = useState(false);
   const [cancelDialogVisible, setCancelDialogVisible] = useState(false);
   const [customerActionOutcome, setCustomerActionOutcome] = useState<CustomerActionOutcome | null>(null);
@@ -37,6 +45,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   const callbacksRef = useRef({ onAccepted, onTerminal });
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollInFlightRef = useRef(false);
+  const deadlineBookingIdRef = useRef(booking?.id);
 
   useEffect(() => {
     callbacksRef.current = { onAccepted, onTerminal };
@@ -44,7 +53,18 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
 
   useEffect(() => {
     setCustomerActionOutcome(null);
-  }, [booking?.id]);
+    if (deadlineBookingIdRef.current !== booking?.id) {
+      deadlineBookingIdRef.current = booking?.id;
+      setAcceptanceDeadlineMs(parseOfferDeadline(booking?.acceptanceDeadline));
+    } else {
+      const incomingDeadline = parseOfferDeadline(booking?.acceptanceDeadline);
+      if (incomingDeadline !== null) {
+        setAcceptanceDeadlineMs((currentDeadline) =>
+          keepEarliestOfferDeadline(currentDeadline, incomingDeadline)
+        );
+      }
+    }
+  }, [booking?.id, booking?.acceptanceDeadline]);
 
   const bookingCode = booking?.bookingCode || "";
   const providerName = booking?.provider?.fullName || "Service Provider";
@@ -60,6 +80,17 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
         try {
           const fresh = await api.getBooking(currentBookingId);
           if (!active) return;
+          if (fresh.status === "PENDING_ACCEPTANCE") {
+            const refreshedDeadline = parseOfferDeadline(fresh.acceptanceDeadline);
+            if (refreshedDeadline !== null) {
+              setAcceptanceDeadlineMs((currentDeadline) =>
+                keepEarliestOfferDeadline(currentDeadline, refreshedDeadline)
+              );
+            }
+          } else if (fresh.status !== "MATCHING") {
+            setAcceptanceDeadlineMs(null);
+          }
+
           if (fresh.status === "SCHEDULED" || fresh.status === "IN_PROGRESS") {
             if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
@@ -87,6 +118,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           pollInFlightRef.current = false;
         }
       };
+      void poll();
       pollIntervalRef.current = setInterval(() => void poll(), 3000);
     }
 
@@ -98,12 +130,11 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   }, [booking?.id, cancelDialogVisible, providerName]);
 
   useEffect(() => {
-    if (customerActionOutcome) return;
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    if (acceptanceDeadlineMs === null) return;
+    setClockNow(Date.now());
+    const timer = setInterval(() => setClockNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [customerActionOutcome]);
+  }, [acceptanceDeadlineMs]);
 
   const handleCancelBooking = async () => {
     if (!booking?.id) {
@@ -135,9 +166,10 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
     }
   };
 
-  const mins = Math.floor(secondsLeft / 60);
-  const secs = secondsLeft % 60;
-  const timeFormatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  const secondsLeft = getRemainingResponseSeconds(acceptanceDeadlineMs, clockNow);
+  const timeFormatted = secondsLeft === null
+    ? "--:--"
+    : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
 
   return (
     <View style={styles.container}>
@@ -162,12 +194,24 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
         </View>
 
         <Text style={styles.heading}>Awaiting Ustad Response</Text>
-        <Text style={styles.subheading}>30-Minute Response Window Active ({bookingCode})</Text>
+        <Text style={styles.subheading}>
+          {secondsLeft === null
+            ? `Checking provider response deadline (${bookingCode})`
+            : secondsLeft === 0
+              ? `Provider response deadline reached (${bookingCode})`
+              : `30-Minute Response Window Active (${bookingCode})`}
+        </Text>
 
         {/* Countdown Timer */}
         <View style={styles.timerBox}>
           <Text style={styles.timerDigits}>{timeFormatted}</Text>
-          <Text style={styles.timerLabel}>Time remaining for Ustad to accept</Text>
+          <Text style={styles.timerLabel}>
+            {secondsLeft === null
+              ? "Loading the provider response deadline"
+              : secondsLeft === 0
+                ? "Waiting for booking status update"
+                : "Time remaining for Ustad to accept"}
+          </Text>
         </View>
 
         <Text style={styles.infoText}>

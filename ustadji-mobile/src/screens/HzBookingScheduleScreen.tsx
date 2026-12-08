@@ -25,6 +25,10 @@ import { HzButton, HzCard, HzChip } from "../components/HzPrimitives";
 import { HzServiceDetails } from "../components/HzServiceDetails";
 import { api } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
+import type { AlternativeBookingParams } from "../services/booking-recovery";
+import {
+  getAlternativeBookingParams,
+} from "../services/booking-recovery";
 
 interface Slot {
   startTime: string;
@@ -39,7 +43,8 @@ export const HzBookingScheduleScreen: React.FC<{
   currentUser?: any;
   selectedTrade?: string | null;
   onSelectBooking?: (booking: any, screenName: string) => void;
-}> = ({ onNavigate, currentUser, selectedTrade, onSelectBooking }) => {
+  onFindAlternatives?: (params: AlternativeBookingParams) => void;
+}> = ({ onNavigate, currentUser, selectedTrade, onSelectBooking, onFindAlternatives }) => {
   const [activeTab, setActiveTab] = useState<"my_bookings" | "book_slot">("my_bookings");
   const [myBookings, setMyBookings] = useState<any[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
@@ -335,17 +340,27 @@ export const HzBookingScheduleScreen: React.FC<{
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
                     <View style={{ backgroundColor: "rgba(220, 38, 38, 0.15)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: "#DC2626" }}>DECLINED BY PROVIDER</Text>
+                      <Text style={{ fontSize: 10, fontWeight: "700", color: "#DC2626" }}>
+                        {b.status === "EXPIRED" ? "NO RESPONSE" : "DECLINED"}
+                      </Text>
                     </View>
                   </View>
                   <Text style={{ fontSize: 12, color: "#555555", marginTop: 4 }}>
-                    {b.provider?.fullName} was unavailable for this time slot ({String(b.appointmentDate).slice(0, 10)}).
+                    {b.status === "EXPIRED"
+                      ? `${b.provider?.fullName || "The provider"} did not respond within the allowed time`
+                      : `${b.provider?.fullName || "The provider"} could not accept this request`}
+                    {` (${String(b.appointmentDate).slice(0, 10)}).`}
                   </Text>
-                  <HzButton
-                    label="Choose Another Available Ustad →"
-                    style={{ marginTop: 8, height: 36, backgroundColor: COLORS.navy }}
-                    onPress={() => setActiveTab("book_slot")}
-                  />
+                  {getAlternativeBookingParams(b) && (
+                    <HzButton
+                      label="Find Alternative Providers →"
+                      style={{ marginTop: 8, height: 36, backgroundColor: COLORS.navy }}
+                      onPress={() => {
+                        const params = getAlternativeBookingParams(b);
+                        if (params) onFindAlternatives?.(params);
+                      }}
+                    />
+                  )}
                 </HzCard>
               ))}
             </View>

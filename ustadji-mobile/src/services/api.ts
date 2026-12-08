@@ -108,6 +108,7 @@ export interface Booking {
   estimatedPrice: number;
   status: string;
   matchingState?: string;
+  acceptanceDeadline?: string | null;
   cancellationReason?: string | null;
   customer?: {
     id: string;

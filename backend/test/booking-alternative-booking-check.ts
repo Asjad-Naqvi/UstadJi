@@ -10,6 +10,12 @@ type TestProvider = {
   preference?: "AUTO_CONFIRM" | "MANUAL_APPROVAL";
   isWorkingDay?: boolean;
   hourlyRate?: number;
+  workingHours?: {
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    isWorkingDay: boolean;
+  }[];
 };
 
 function clone<T>(value: T): T {
@@ -63,12 +69,14 @@ function createFixture(
       hourlyRate: provider.hourlyRate ?? 800,
       bookingPreference: provider.preference ?? "MANUAL_APPROVAL",
       bufferMinutes: 30,
-      workingHours: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
-        dayOfWeek,
-        startTime: "08:00",
-        endTime: "18:00",
-        isWorkingDay: provider.isWorkingDay ?? true,
-      })),
+      workingHours: provider.workingHours ?? [0, 1, 2, 3, 4, 5, 6].map(
+        (dayOfWeek) => ({
+          dayOfWeek,
+          startTime: "08:00",
+          endTime: "18:00",
+          isWorkingDay: provider.isWorkingDay ?? true,
+        })
+      ),
     },
   }]));
   const originalBooking = {
@@ -349,6 +357,48 @@ async function main() {
     assert.equal(success.bookings.size, 2);
   } finally {
     success.restore();
+  }
+
+  const secondShift = createFixture([{
+    id: "second-shift-provider",
+    workingHours: [
+      { dayOfWeek: 4, startTime: "08:00", endTime: "12:00", isWorkingDay: true },
+      { dayOfWeek: 4, startTime: "17:00", endTime: "20:00", isWorkingDay: true },
+    ],
+  }]);
+  try {
+    const created = await secondShift.service.createBooking({
+      ...request,
+      providerId: "second-shift-provider",
+      startTime: "18:00",
+      endTime: "19:00",
+    });
+    assert.equal(created.providerId, "second-shift-provider");
+    assert.equal(created.status, "PENDING_ACCEPTANCE");
+  } finally {
+    secondShift.restore();
+  }
+
+  const outsideShifts = createFixture([{
+    id: "outside-shift-provider",
+    workingHours: [
+      { dayOfWeek: 4, startTime: "08:00", endTime: "12:00", isWorkingDay: true },
+      { dayOfWeek: 4, startTime: "17:00", endTime: "20:00", isWorkingDay: true },
+    ],
+  }]);
+  try {
+    await assert.rejects(
+      outsideShifts.service.createBooking({
+        ...request,
+        providerId: "outside-shift-provider",
+        startTime: "13:00",
+        endTime: "14:00",
+      }),
+      /no longer available for this slot/
+    );
+    assert.equal(outsideShifts.bookings.size, 1);
+  } finally {
+    outsideShifts.restore();
   }
 
   const initialWithDescription = createFixture([{ id: "initial-provider" }]);
