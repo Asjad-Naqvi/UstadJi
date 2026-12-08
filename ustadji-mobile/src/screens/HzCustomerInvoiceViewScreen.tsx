@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -9,7 +10,6 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { ArrowLeft, CheckCircle2, Star } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { api, Booking, Review } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
@@ -113,7 +113,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Invoice & Receipt</Text>
       </View>
@@ -129,7 +129,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
               </Text>
             </View>
             <View style={styles.paidBadge}>
-              <CheckCircle2 size={14} color={COLORS.green} />
+              <CheckCircle2 size={14} color={BRAND.navy} />
               <Text style={styles.paidText}>PAID</Text>
             </View>
           </View>
@@ -172,8 +172,8 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
                 <Star
                   key={star}
                   size={24}
-                  color={star <= providerReview.rating ? "#FFC107" : "#E8E3DB"}
-                  fill={star <= providerReview.rating ? "#FFC107" : "transparent"}
+                  color={star <= providerReview.rating ? BRAND.navy : BRAND.navy14}
+                  fill={star <= providerReview.rating ? BRAND.navy : "transparent"}
                 />
               ))}
             </View>
@@ -193,7 +193,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
 
         {loadingBooking ? (
           <HzCard style={styles.card}>
-            <ActivityIndicator color={COLORS.navy} />
+            <ActivityIndicator color={BRAND.navy} />
             <Text style={styles.rateSub}>Checking saved review…</Text>
           </HzCard>
         ) : savedReview ? (
@@ -204,8 +204,8 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
                 <Star
                   key={star}
                   size={28}
-                  color={star <= savedReview.rating ? "#FFC107" : "#E8E3DB"}
-                  fill={star <= savedReview.rating ? "#FFC107" : "transparent"}
+                  color={star <= savedReview.rating ? BRAND.navy : BRAND.navy14}
+                  fill={star <= savedReview.rating ? BRAND.navy : "transparent"}
                 />
               ))}
             </View>
@@ -232,8 +232,8 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
                 >
                   <Star
                     size={32}
-                    color={star <= rating ? "#FFC107" : "#E8E3DB"}
-                    fill={star <= rating ? "#FFC107" : "transparent"}
+                    color={star <= rating ? BRAND.navy : BRAND.navy14}
+                    fill={star <= rating ? BRAND.navy : "transparent"}
                   />
                 </TouchableOpacity>
               ))}
@@ -298,22 +298,22 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   content: {
     flex: 1,
@@ -324,18 +324,18 @@ const styles = StyleSheet.create({
   invCode: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   invDate: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
   },
   paidBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "rgba(76, 175, 132, 0.15)",
+    backgroundColor: BRAND.ice50,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
   paidText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.green,
+    color: BRAND.navy,
   },
   providerRow: {
     marginTop: 12,
@@ -351,21 +351,21 @@ const styles = StyleSheet.create({
   pName: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   pTrade: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   divider: {
     height: 1,
-    backgroundColor: "#F5F3EF",
+    backgroundColor: BRAND.ice,
     marginVertical: 12,
   },
   breakdownHeading: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     textTransform: "uppercase",
     marginBottom: 8,
   },
@@ -376,12 +376,12 @@ const styles = StyleSheet.create({
   },
   itemTitle: {
     fontSize: 13,
-    color: "#555555",
+    color: BRAND.navy75,
   },
   itemPrice: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   totalRow: {
     flexDirection: "row",
@@ -391,22 +391,22 @@ const styles = StyleSheet.create({
   totalLabel: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   totalAmount: {
     fontSize: 20,
     fontWeight: "800",
-    color: COLORS.green,
+    color: BRAND.navy,
   },
   rateHeading: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
     textAlign: "center",
   },
   rateSub: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     textAlign: "center",
     marginTop: 2,
   },
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   ratingHint: {
-    color: "#777777",
+    color: BRAND.navy58,
     fontSize: 11,
     textAlign: "center",
     marginTop: 6,
@@ -425,11 +425,11 @@ const styles = StyleSheet.create({
   commentInput: {
     minHeight: 76,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     borderRadius: 10,
     padding: 10,
     marginTop: 14,
-    color: "#161533",
+    color: BRAND.navy,
     textAlignVertical: "top",
   },
   tagsRow: {
@@ -440,37 +440,37 @@ const styles = StyleSheet.create({
   },
   tagChip: {
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   tagChipSelected: {
-    borderColor: COLORS.green,
-    backgroundColor: "rgba(76, 175, 132, 0.12)",
+    borderColor: BRAND.navy,
+    backgroundColor: BRAND.ice35,
   },
   tagText: {
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 11,
     textTransform: "capitalize",
   },
   tagTextSelected: {
-    color: COLORS.green,
+    color: BRAND.navy,
     fontWeight: "700",
   },
   errorText: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 12,
     marginTop: 10,
   },
   savedComment: {
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 13,
     marginTop: 12,
     textAlign: "center",
   },
   savedTags: {
-    color: "#777777",
+    color: BRAND.navy58,
     fontSize: 11,
     marginTop: 8,
     textAlign: "center",

@@ -8,6 +8,7 @@ export const BRAND = {
   navy08: "rgba(10, 25, 47, 0.08)",
   white75: "rgba(255, 255, 255, 0.75)",
   white58: "rgba(255, 255, 255, 0.58)",
+  white20: "rgba(255, 255, 255, 0.2)",
   ice50: "rgba(220, 235, 255, 0.5)",
   ice35: "rgba(220, 235, 255, 0.35)",
 } as const;

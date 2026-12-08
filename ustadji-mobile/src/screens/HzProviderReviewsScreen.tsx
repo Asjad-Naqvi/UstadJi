@@ -140,7 +140,7 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
                     effectiveSummary.histogram.find((item) => item.rating === rating)?.count ?? 0;
                   return (
                     <View key={rating} style={styles.histogramRow}>
-                      <Text style={styles.histogramLabel}>{rating} ★</Text>
+                      <Text style={styles.histogramLabel}>{rating} / 5</Text>
                       <View style={styles.histogramTrack}>
                         <View
                           style={[

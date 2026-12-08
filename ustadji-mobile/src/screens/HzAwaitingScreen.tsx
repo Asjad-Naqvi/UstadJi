@@ -1,7 +1,7 @@
+import { BRAND } from "../theme/brand";
 import React, { useState, useEffect, useRef } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Modal } from "react-native";
 import { ArrowLeft, Clock } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
 import { api, Booking } from "../services/api";
 
@@ -44,7 +44,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           const fresh = await api.getBooking(booking.id);
           if (fresh.status === "SCHEDULED" || fresh.status === "IN_PROGRESS") {
             clearInterval(pollInterval);
-            Alert.alert("Request Accepted! 🎉", `${providerName} accepted your booking request. Ustad is on the way!`);
+            Alert.alert("Request Accepted", `${providerName} accepted your booking request. Ustad is on the way!`);
             callbacksRef.current.onAccepted();
           } else if (fresh.status === "REJECTED" || fresh.status === "EXPIRED" || fresh.status === "CANCELLED") {
             clearInterval(pollInterval);
@@ -109,7 +109,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           onPress={() => onBack?.()}
           style={styles.backBtn}
         >
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.topHeaderTitle}>Waiting for Confirmation</Text>
       </View>
@@ -119,7 +119,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
         <View style={styles.pulseContainer}>
           <View style={styles.outerRing} />
           <View style={styles.innerCircle}>
-            <Clock size={40} color="#FFFFFF" />
+            <Clock size={40} color={BRAND.white} />
           </View>
         </View>
 
@@ -139,7 +139,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
         <View style={styles.btnStack}>
           <HzButton
             label="Back to My Orders"
-            style={{ backgroundColor: COLORS.navy }}
+            style={{ backgroundColor: BRAND.navy }}
             onPress={() => onBack?.()}
           />
           <HzButton
@@ -194,29 +194,29 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   topHeader: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   backBtn: {
     padding: 6,
     borderRadius: 20,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   topHeaderTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   body: {
     flex: 1,
@@ -236,50 +236,50 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: "rgba(255, 107, 53, 0.15)",
+    backgroundColor: BRAND.ice50,
   },
   innerCircle: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: COLORS.orange,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
   },
   heading: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   subheading: {
     fontSize: 13,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 4,
   },
   timerBox: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 16,
     paddingHorizontal: 28,
     paddingVertical: 16,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     alignItems: "center",
     marginVertical: 24,
   },
   timerDigits: {
     fontSize: 36,
     fontWeight: "800",
-    color: COLORS.orange,
+    color: BRAND.navy,
     letterSpacing: 2,
   },
   timerLabel: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 4,
   },
   infoText: {
     fontSize: 12,
-    color: "#555555",
+    color: BRAND.navy75,
     textAlign: "center",
     lineHeight: 18,
     marginBottom: 32,
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    backgroundColor: BRAND.navy75,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
@@ -301,21 +301,21 @@ const styles = StyleSheet.create({
     maxWidth: 400,
     padding: 20,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
   },
   modalTitle: {
-    color: COLORS.navy,
+    color: BRAND.navy,
     fontSize: 17,
     fontWeight: "700",
   },
   modalMessage: {
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 8,
   },
   errorText: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 10,

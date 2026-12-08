@@ -11,6 +11,7 @@ import {
 import { ArrowLeft, Clock, CheckCircle2, XCircle, MapPin, DollarSign } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 import { api } from "../services/api";
 
 interface HzProviderInboxScreenProps {
@@ -105,7 +106,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
       setLoading(true);
       await api.acceptBooking(booking.id, activeProviderId);
       Alert.alert(
-        "Job Accepted! 🎉",
+        "Job Accepted",
         `Booking ${booking.bookingCode} confirmed. Status moved to SCHEDULED.`
       );
       await fetchData();
@@ -255,9 +256,12 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
               <Text style={styles.customerText}>
                 Customer: {b.customer?.fullName || "Zain Khan"}
               </Text>
-              <Text style={{ fontSize: 12, color: "#161533", fontWeight: "600", marginTop: 4 }}>
-                📅 {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                <BrandIcon icon={Clock} variant="inline" size={14} />
+                <Text style={{ fontSize: 12, color: "#161533", fontWeight: "600" }}>
+                  {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime}
+                </Text>
+              </View>
               <HzButton
                 label="Manage Job & Update Status →"
                 style={{ marginTop: 12, height: 40 }}

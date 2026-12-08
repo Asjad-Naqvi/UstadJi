@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
@@ -8,8 +9,8 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { ArrowLeft, Star, ShieldCheck, MapPin, Clock, Award } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 import { api, Provider, ProviderPublicReview } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 
@@ -108,13 +109,13 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Provider Profile</Text>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={{ padding: 16, gap: 16 }}>
-        {loading ? <ActivityIndicator color={COLORS.navy} /> : null}
+        {loading ? <ActivityIndicator color={BRAND.navy} /> : null}
         {effectiveError ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>{effectiveError}</Text>
@@ -139,7 +140,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
             <Text style={styles.name}>{p?.fullName || "Provider details unavailable"}</Text>
-            {providerProfile?.isVerified && <ShieldCheck size={18} color={COLORS.green} />}
+            {providerProfile?.isVerified && <ShieldCheck size={18} color={BRAND.navy} />}
           </View>
           <Text style={styles.trade}>
             {providerProfile
@@ -148,7 +149,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
           </Text>
 
           <View style={styles.ratingBadge}>
-            <Star size={16} color="#FFC107" fill="#FFC107" />
+            <Star size={16} color={BRAND.navy} fill={BRAND.navy} />
             <Text style={styles.ratingNum}>
               {typeof averageRating === "number" ? averageRating.toFixed(1) : "No ratings yet"}
             </Text>
@@ -173,7 +174,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
         {/* Working Hours & Availability */}
         <HzCard>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <Clock size={18} color={COLORS.navy} />
+            <Clock size={18} color={BRAND.navy} />
             <Text style={styles.sectionTitle}>Working Hours</Text>
           </View>
           {DAY_NAMES.map((day, dayOfWeek) => {
@@ -206,7 +207,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
         {/* Service Areas */}
         <HzCard>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <MapPin size={18} color={COLORS.navy} />
+            <MapPin size={18} color={BRAND.navy} />
             <Text style={styles.sectionTitle}>Service Coverage Area</Text>
           </View>
           <Text style={styles.bodyText}>{serviceAreas || "Service areas are not provided."}</Text>
@@ -214,7 +215,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
 
         <HzCard>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <Award size={18} color={COLORS.navy} />
+            <Award size={18} color={BRAND.navy} />
             <Text style={styles.sectionTitle}>Recent Customer Reviews</Text>
           </View>
           {recentReviews.length === 0 ? (
@@ -226,7 +227,10 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
                   <Text style={styles.reviewName}>
                     {review.customerName || review.reviewer?.displayName || "Customer"}
                   </Text>
-                  <Text style={styles.reviewRating}>★ {review.rating}</Text>
+                  <View style={styles.reviewRating}>
+                    <BrandIcon icon={Star} variant="inline" size={13} />
+                    <Text style={styles.reviewRatingText}>{review.rating}</Text>
+                  </View>
                 </View>
                 <Text style={styles.reviewDate}>{formatReviewDate(review.createdAt)}</Text>
                 {review.comment ? <Text style={styles.bodyText}>{review.comment}</Text> : null}
@@ -269,22 +273,22 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   scroll: {
     flex: 1,
@@ -297,30 +301,30 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 28,
     fontWeight: "700",
   },
   name: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   trade: {
     fontSize: 13,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
   },
   ratingBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -329,44 +333,44 @@ const styles = StyleSheet.create({
   ratingNum: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   reviewsNum: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   rateBox: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     width: "100%",
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     padding: 12,
     borderRadius: 12,
     marginTop: 14,
   },
   rateLabel: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   rateVal: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#161533",
+    color: BRAND.navy,
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   bodyText: {
     fontSize: 13,
-    color: "#1A1A1A",
+    color: BRAND.navy,
     lineHeight: 18,
   },
   bodyTextSub: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 4,
   },
   hoursRow: {
@@ -378,7 +382,7 @@ const styles = StyleSheet.create({
   reviewItem: {
     width: "100%",
     borderTopWidth: 1,
-    borderTopColor: "#E8E3DB",
+    borderTopColor: BRAND.navy14,
     paddingTop: 10,
     marginTop: 8,
     gap: 4,
@@ -389,17 +393,22 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   reviewName: {
-    color: "#161533",
+    color: BRAND.navy,
     fontSize: 13,
     fontWeight: "700",
   },
   reviewRating: {
-    color: "#A16207",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  reviewRatingText: {
+    color: BRAND.navy,
     fontSize: 12,
     fontWeight: "700",
   },
   reviewDate: {
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     fontSize: 11,
   },
   reviewTags: {
@@ -409,36 +418,36 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   reviewTag: {
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BRAND.ice,
     borderRadius: 12,
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
   reviewTagText: {
-    color: "#334155",
+    color: BRAND.navy75,
     fontSize: 10,
     fontWeight: "600",
   },
   errorBox: {
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: BRAND.ice50,
     borderRadius: 12,
     padding: 12,
   },
   errorText: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 12,
     textAlign: "center",
   },
   retryButton: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
   retryText: {
-    color: COLORS.navy,
+    color: BRAND.navy,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -446,19 +455,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: "#E8E3DB",
+    borderTopColor: BRAND.navy14,
   },
   rateFooterLabel: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   rateFooterVal: {
     fontSize: 17,
     fontWeight: "800",
-    color: "#161533",
+    color: BRAND.navy,
   },
 });

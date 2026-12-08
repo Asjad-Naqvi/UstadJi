@@ -174,7 +174,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
     try {
       setLoading(true);
       await api.acceptBooking(booking.id, providerId);
-      Alert.alert("Job Accepted! 🎉", `Booking ${booking.bookingCode} accepted. Moved to Active / Scheduled Jobs.`);
+      Alert.alert("Job Accepted", `Booking ${booking.bookingCode} accepted. Moved to Active / Scheduled Jobs.`);
       await fetchDashboardData();
     } catch (e) {
       Alert.alert("Error Accepting Job", (e as Error).message);
@@ -223,7 +223,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
           <View>
             <Text style={styles.statusTitle}>Your Status</Text>
             <Text style={[styles.statusSubtitle, { color: isAvailable ? COLORS.green : "#9B9B9B" }]}>
-              {isAvailable ? "Available for new bookings ✓" : "Unavailable (Hidden from consumers)"}
+              {isAvailable ? "Available for new bookings" : "Unavailable (Hidden from consumers)"}
             </Text>
           </View>
           <TouchableOpacity
@@ -237,7 +237,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
               <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
               <Text style={styles.statusToggleText}>
-                {isAvailable ? "Online ✓" : "Offline"}
+                {isAvailable ? "Online" : "Offline"}
               </Text>
             )}
           </TouchableOpacity>
@@ -275,7 +275,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
         <View style={styles.statTile}>
           <Text style={[styles.statVal, { color: COLORS.green }]}>
             {reviewSummary?.reviewCount
-              ? `${reviewSummary.averageRating?.toFixed(1) ?? "—"} ★`
+              ? `${reviewSummary.averageRating?.toFixed(1) ?? "—"} / 5`
               : "No reviews"}
           </Text>
           <Text style={styles.statLabel}>Rating</Text>
@@ -310,7 +310,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
               onPress={() => handleDeclineDirect(latestPending)}
             />
             <HzButton
-              label={effectiveLoading ? "Accepting..." : "Accept Request ✓"}
+              label={effectiveLoading ? "Accepting..." : "Accept Request"}
               style={{ flex: 1.4, height: 40, backgroundColor: COLORS.green }}
               disabled={effectiveLoading}
               onPress={() => handleAcceptDirect(latestPending)}

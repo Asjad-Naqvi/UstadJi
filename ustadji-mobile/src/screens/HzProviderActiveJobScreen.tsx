@@ -12,6 +12,7 @@ import {
 import { ArrowLeft, CheckCircle2, Clock, Phone, MapPin, Mic, FileText, Check, AlertTriangle, ShieldAlert } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 import { HzProviderCustomerReview } from "../components/HzProviderCustomerReview";
 import { api, Booking } from "../services/api";
 
@@ -55,7 +56,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       setLoading(true);
       await api.updateBookingStatus(booking.id, "IN_PROGRESS", "Provider marked arrived & started work", "PROVIDER");
       setJobState("IN_PROGRESS");
-      Alert.alert("Status Updated ✓", "Job marked as IN PROGRESS. Customer has been notified.");
+      Alert.alert("Status Updated", "Job marked as IN PROGRESS. Customer has been notified.");
     } catch (e) {
       Alert.alert("Error Updating Status", (e as Error).message);
     } finally {
@@ -97,7 +98,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       setJobState("DISPUTED");
       setDisputeModalVisible(false);
       setDisputeReason("");
-      Alert.alert("Dispute Logged ⚠️", "Admin support team will inspect the case details and initiate resolution.");
+      Alert.alert("Dispute Logged", "Admin support team will inspect the case details and initiate resolution.");
     } catch (e) {
       Alert.alert("Error Raising Dispute", (e as Error).message);
     } finally {
@@ -158,7 +159,10 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           <Text style={styles.customerText}>
             Customer: {customerName || "Name not provided"} • {customerPhone || "Phone not provided"}
           </Text>
-          <Text style={styles.addressText}>📍 {customerAddress}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <BrandIcon icon={MapPin} variant="inline" size={14} />
+            <Text style={styles.addressText}>{customerAddress}</Text>
+          </View>
           {customerProfile?.address && customerProfile.sector && customerProfile.city ? (
             <Text style={styles.addressSubText}>
               {customerProfile.sector}, {customerProfile.city}
@@ -220,7 +224,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
                 onPress={handleStartWork}
               />
               <HzButton
-                label="Raise Dispute / Report Customer Issue ⚠️"
+                label="Raise Dispute / Report Customer Issue"
                 variant="danger"
                 disabled={loading}
                 onPress={() => setDisputeModalVisible(true)}
@@ -243,7 +247,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
               />
 
               <HzButton
-                label="Raise Dispute / Report Customer Issue ⚠️"
+                label="Raise Dispute / Report Customer Issue"
                 variant="danger"
                 disabled={loading}
                 onPress={() => setDisputeModalVisible(true)}
