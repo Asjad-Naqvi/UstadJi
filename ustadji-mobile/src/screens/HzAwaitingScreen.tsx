@@ -21,6 +21,13 @@ interface HzAwaitingScreenProps {
 }
 
 type CustomerActionOutcome = "REJECTED" | "EXPIRED";
+type CustomerActionOutcomeState = { bookingId: string; outcome: CustomerActionOutcome };
+type CountdownClock = { bookingId: string; now: number };
+type OfferDeadlineState = {
+  bookingId: string | undefined;
+  deadlineMs: number | null;
+  cleared: boolean;
+};
 
 const handledBookingOutcomes = new Set<string>();
 
@@ -33,38 +40,37 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   onGoHome,
   booking,
 }) => {
-  const [acceptanceDeadlineMs, setAcceptanceDeadlineMs] = useState<number | null>(() =>
-    parseOfferDeadline(booking?.acceptanceDeadline)
-  );
-  const [clockNow, setClockNow] = useState(Date.now());
+  const [offerDeadlineState, setOfferDeadlineState] = useState<OfferDeadlineState>(() => ({
+    bookingId: booking?.id,
+    deadlineMs: parseOfferDeadline(booking?.acceptanceDeadline),
+    cleared: false,
+  }));
+  const [countdownClock, setCountdownClock] = useState<CountdownClock | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelDialogVisible, setCancelDialogVisible] = useState(false);
-  const [customerActionOutcome, setCustomerActionOutcome] = useState<CustomerActionOutcome | null>(null);
+  const [customerActionOutcomeState, setCustomerActionOutcomeState] =
+    useState<CustomerActionOutcomeState | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancellationSubmitted, setCancellationSubmitted] = useState(false);
   const callbacksRef = useRef({ onAccepted, onTerminal });
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollInFlightRef = useRef(false);
-  const deadlineBookingIdRef = useRef(booking?.id);
+  const currentDeadlineState =
+    offerDeadlineState.bookingId === booking?.id ? offerDeadlineState : null;
+  const incomingDeadlineMs = parseOfferDeadline(booking?.acceptanceDeadline);
+  const acceptanceDeadlineMs = currentDeadlineState?.cleared
+    ? null
+    : keepEarliestOfferDeadline(currentDeadlineState?.deadlineMs ?? null, incomingDeadlineMs);
+  const customerActionOutcome =
+    customerActionOutcomeState && customerActionOutcomeState.bookingId === booking?.id
+      ? customerActionOutcomeState.outcome
+      : null;
+  const clockNow =
+    countdownClock && countdownClock.bookingId === booking?.id ? countdownClock.now : null;
 
   useEffect(() => {
     callbacksRef.current = { onAccepted, onTerminal };
   }, [onAccepted, onTerminal]);
-
-  useEffect(() => {
-    setCustomerActionOutcome(null);
-    if (deadlineBookingIdRef.current !== booking?.id) {
-      deadlineBookingIdRef.current = booking?.id;
-      setAcceptanceDeadlineMs(parseOfferDeadline(booking?.acceptanceDeadline));
-    } else {
-      const incomingDeadline = parseOfferDeadline(booking?.acceptanceDeadline);
-      if (incomingDeadline !== null) {
-        setAcceptanceDeadlineMs((currentDeadline) =>
-          keepEarliestOfferDeadline(currentDeadline, incomingDeadline)
-        );
-      }
-    }
-  }, [booking?.id, booking?.acceptanceDeadline]);
 
   const bookingCode = booking?.bookingCode || "";
   const providerName = booking?.provider?.fullName || "Service Provider";
@@ -83,12 +89,30 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           if (fresh.status === "PENDING_ACCEPTANCE") {
             const refreshedDeadline = parseOfferDeadline(fresh.acceptanceDeadline);
             if (refreshedDeadline !== null) {
-              setAcceptanceDeadlineMs((currentDeadline) =>
-                keepEarliestOfferDeadline(currentDeadline, refreshedDeadline)
-              );
+              setOfferDeadlineState((current) => {
+                if (current.bookingId === currentBookingId && current.cleared) return current;
+                const currentDeadline = current.bookingId === currentBookingId
+                  ? current.deadlineMs
+                  : parseOfferDeadline(booking?.acceptanceDeadline);
+                return {
+                  bookingId: currentBookingId,
+                  deadlineMs: keepEarliestOfferDeadline(
+                    keepEarliestOfferDeadline(
+                      currentDeadline,
+                      parseOfferDeadline(booking?.acceptanceDeadline)
+                    ),
+                    refreshedDeadline
+                  ),
+                  cleared: false,
+                };
+              });
             }
           } else if (fresh.status !== "MATCHING") {
-            setAcceptanceDeadlineMs(null);
+            setOfferDeadlineState({
+              bookingId: currentBookingId,
+              deadlineMs: null,
+              cleared: true,
+            });
           }
 
           if (fresh.status === "SCHEDULED" || fresh.status === "IN_PROGRESS") {
@@ -105,7 +129,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
             const outcomeKey = `${fresh.id}:${fresh.status}:${fresh.matchingState}`;
             if (handledBookingOutcomes.has(outcomeKey)) return;
             handledBookingOutcomes.add(outcomeKey);
-            setCustomerActionOutcome(fresh.status);
+            setCustomerActionOutcomeState({ bookingId: fresh.id, outcome: fresh.status });
           } else if (fresh.status === "CANCELLED") {
             if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
@@ -127,14 +151,21 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
     };
-  }, [booking?.id, cancelDialogVisible, providerName]);
+  }, [booking?.acceptanceDeadline, booking?.id, cancelDialogVisible, providerName]);
 
   useEffect(() => {
-    if (acceptanceDeadlineMs === null) return;
-    setClockNow(Date.now());
-    const timer = setInterval(() => setClockNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [acceptanceDeadlineMs]);
+    if (acceptanceDeadlineMs === null || !booking?.id) return;
+
+    const bookingId = booking.id;
+    const updateClock = () => setCountdownClock({ bookingId, now: Date.now() });
+    const initialTick = setTimeout(updateClock, 0);
+    const interval = setInterval(updateClock, 1000);
+
+    return () => {
+      clearTimeout(initialTick);
+      clearInterval(interval);
+    };
+  }, [acceptanceDeadlineMs, booking?.id]);
 
   const handleCancelBooking = async () => {
     if (!booking?.id) {
@@ -166,7 +197,10 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
     }
   };
 
-  const secondsLeft = getRemainingResponseSeconds(acceptanceDeadlineMs, clockNow);
+  const secondsLeft =
+    clockNow === null || acceptanceDeadlineMs === null
+      ? null
+      : getRemainingResponseSeconds(acceptanceDeadlineMs, clockNow);
   const timeFormatted = secondsLeft === null
     ? "--:--"
     : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
@@ -293,7 +327,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
                 style={styles.outcomeButton}
                 onPress={() => {
                   if (!booking?.id || !booking.providerId) return;
-                  setCustomerActionOutcome(null);
+                  setCustomerActionOutcomeState(null);
                   onFindAlternatives({
                     bookingId: booking.id,
                     excludeProviderId: booking.providerId,
@@ -306,7 +340,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
                 accessibilityRole="button"
                 style={styles.outcomeButton}
                 onPress={() => {
-                  setCustomerActionOutcome(null);
+                  setCustomerActionOutcomeState(null);
                   onGoHome();
                 }}
               >
