@@ -184,6 +184,15 @@ async function testKeywordSearchFiltering() {
       trade: "Electrician",
       isAvailable: false,
     }),
+    makeProvider({
+      id: "bilal-low-rated",
+      fullName: "Bilal Ahmed",
+      trade: "Plumber",
+      rating: 2,
+      reviewCount: 10,
+      sectorsCovered: "G-11",
+      bookings: makeBookings(0, 5),
+    }),
   ]);
 
   assert.deepEqual(
@@ -203,6 +212,20 @@ async function testKeywordSearchFiltering() {
       .map((provider) => provider.id)
       .sort(),
     ["name-match", "trade-match"]
+  );
+  assert.deepEqual(
+    (await service.findAll({ search: "Bilal", sector: "F-7" })).map((provider) => provider.id),
+    ["bilal-low-rated"]
+  );
+  assert.deepEqual(
+    (
+      await service.findAll({
+        search: "Bilal",
+        sector: "F-7",
+        minRating: 4,
+      })
+    ).map((provider) => provider.id),
+    []
   );
 }
 
@@ -344,6 +367,13 @@ async function testProviderSummaryCountsAndFeaturedRanking() {
       trade: "Master Electrician",
     }),
     makeProvider({
+      id: "low-rated-plumber",
+      fullName: "Low Rated Plumber",
+      trade: "Plumbing Technician",
+      rating: 2,
+      reviewCount: 4,
+    }),
+    makeProvider({
       id: "offline-hvac",
       fullName: "Offline HVAC",
       trade: "HVAC & AC Expert",
@@ -359,6 +389,7 @@ async function testProviderSummaryCountsAndFeaturedRanking() {
         { providerProfileId: "profile-top-plumber", rating: 5, _count: { _all: 4 } },
         { providerProfileId: "profile-second-plumber", rating: 4, _count: { _all: 1 } },
         { providerProfileId: "profile-electrician", rating: 4, _count: { _all: 2 } },
+        { providerProfileId: "profile-low-rated-plumber", rating: 2, _count: { _all: 4 } },
       ],
     },
   };
@@ -367,7 +398,7 @@ async function testProviderSummaryCountsAndFeaturedRanking() {
   const summary = await service.getSummary();
   const countById = new Map(summary.categories.map((category) => [category.id, category.count]));
 
-  assert.equal(countById.get("plumber"), 2);
+  assert.equal(countById.get("plumber"), 3);
   assert.equal(countById.get("electrician"), 1);
   assert.equal(countById.get("hvac"), 0);
   assert.deepEqual(
@@ -375,6 +406,7 @@ async function testProviderSummaryCountsAndFeaturedRanking() {
     ["top-plumber", "electrician", "second-plumber"]
   );
   assert.equal(summary.featuredProviders.some((provider) => provider.id === "offline-hvac"), false);
+  assert.equal(summary.featuredProviders.some((provider) => provider.id === "low-rated-plumber"), false);
 }
 
 async function testWeightsAndWsmScoringComponents() {

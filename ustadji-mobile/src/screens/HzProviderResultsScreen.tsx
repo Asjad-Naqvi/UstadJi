@@ -107,6 +107,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
 
         const data = await api.getProviders({
           search: searchQuery.trim() || undefined,
+          minRating: activeFilter === "Top Rated" ? 4 : undefined,
           trade: selectedTrade || undefined,
           sector: effectiveSector,
           preferredTime,

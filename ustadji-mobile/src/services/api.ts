@@ -311,6 +311,7 @@ export const api = {
       | string
       | {
           search?: string;
+          minRating?: number;
           trade?: string;
           sector?: string;
           date?: string;
@@ -325,6 +326,9 @@ export const api = {
     const params = new URLSearchParams();
     if (typeof tradeOrParams === "object" && tradeOrParams !== null) {
       if (tradeOrParams.search) params.append("search", tradeOrParams.search);
+      if (tradeOrParams.minRating !== undefined) {
+        params.append("minRating", String(tradeOrParams.minRating));
+      }
       if (tradeOrParams.trade) params.append("trade", tradeOrParams.trade);
       if (tradeOrParams.sector) params.append("sector", tradeOrParams.sector);
       if (tradeOrParams.date) params.append("date", tradeOrParams.date);

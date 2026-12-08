@@ -24,6 +24,13 @@ export class GetProvidersQueryDto {
   search?: string;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(5)
+  minRating?: number;
+
+  @IsOptional()
   @IsString()
   trade?: string;
 

@@ -285,14 +285,16 @@ export class ProvidersService {
     // Stage 1: Hard Filters (do not gate on isVerified)
     const activeBookingStatuses = new Set(["PENDING_ACCEPTANCE", "SCHEDULED", "IN_PROGRESS"]);
     const terminalStatuses = new Set(["COMPLETED", "CANCELLED", "REJECTED", "EXPIRED"]);
+    const searchQuery = query.search?.trim() ?? "";
+    const hasExplicitSearch = searchQuery.length > 0;
 
     const preSectorCandidates = providers.filter((p) => {
       const profile = p.providerProfile;
       if (!profile || profile.isAvailable === false) return false;
 
       if (
-        query.search &&
-        !this.matchesSearch(p.fullName, profile.trade, profile.sectorsCovered, query.search)
+        hasExplicitSearch &&
+        !this.matchesSearch(p.fullName, profile.trade, profile.sectorsCovered, searchQuery)
       ) {
         return false;
       }
@@ -305,7 +307,7 @@ export class ProvidersService {
       // Reliability floor for established providers (cold-start protection for < 5 terminal bookings)
       const bookings = p.providerBookings || [];
       const terminal = bookings.filter((b) => terminalStatuses.has(b.status));
-      if (terminal.length >= 5) {
+      if (!hasExplicitSearch && terminal.length >= 5) {
         const completed = terminal.filter((b) => b.status === "COMPLETED").length;
         if (completed / terminal.length < 0.60) {
           return false;
@@ -348,13 +350,18 @@ export class ProvidersService {
     });
 
     // Sector filter with controlled fallback
-    const sectorMatched = query.sector
+    const sectorMatched = query.sector && !hasExplicitSearch
       ? preSectorCandidates.filter(
           (p) => this.getSectorProximity(p.providerProfile!.sectorsCovered, query.sector).matched
         )
       : preSectorCandidates;
 
-    const sectorFallback = Boolean(query.sector && sectorMatched.length === 0 && preSectorCandidates.length > 0);
+    const sectorFallback = Boolean(
+      query.sector &&
+      !hasExplicitSearch &&
+      sectorMatched.length === 0 &&
+      preSectorCandidates.length > 0
+    );
     const candidates = sectorFallback ? preSectorCandidates : sectorMatched;
 
     if (candidates.length === 0) {
@@ -365,10 +372,23 @@ export class ProvidersService {
       this.prisma,
       candidates.map((candidate) => candidate.providerProfile!.id)
     );
+    const minRating = query.minRating;
+    const matchingCandidates = minRating === undefined
+      ? candidates
+      : candidates.filter((candidate) => {
+          const profile = candidate.providerProfile!;
+          const currentRating =
+            reviewSummaries.get(profile.id)?.averageRating ?? profile.rating;
+          return currentRating >= minRating;
+        });
+
+    if (matchingCandidates.length === 0) {
+      return [];
+    }
 
     // Stage 2: Weighted Sum Model (WSM)
     const weights = this.computeWeights(query.prefs);
-    const rates = candidates.map((c) => c.providerProfile!.hourlyRate);
+    const rates = matchingCandidates.map((c) => c.providerProfile!.hourlyRate);
     const minRate = Math.min(...rates);
     const maxRate = Math.max(...rates);
     const todayDate = getPakistanLocalDate(new Date());
@@ -377,7 +397,7 @@ export class ProvidersService {
     const C = 4.2;
     const m = 10;
 
-    const scored = candidates.map((p) => {
+    const scored = matchingCandidates.map((p) => {
       const profile = p.providerProfile!;
       const bookings = p.providerBookings || [];
       const terminal = bookings.filter((b) => terminalStatuses.has(b.status));
@@ -537,7 +557,13 @@ export class ProvidersService {
         const profile = provider.providerProfile;
         if (!profile) return [];
         const reviewSummary = reviewSummaries.get(profile.id);
-        if (!reviewSummary || reviewSummary.reviewCount === 0) return [];
+        if (
+          !reviewSummary ||
+          reviewSummary.reviewCount === 0 ||
+          (reviewSummary.averageRating ?? 0) < 4
+        ) {
+          return [];
+        }
         return [{ ...provider, providerProfile: profile, reviewSummary }];
       })
       .sort((a, b) => {
