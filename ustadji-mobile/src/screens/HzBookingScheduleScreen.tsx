@@ -20,10 +20,16 @@ import {
   Lock,
   Star,
 } from "lucide-react-native";
-import { HzButton, HzCard } from "../components/HzPrimitives";
+import { COLORS } from "../theme/theme";
+import { HzButton, HzCard, HzChip } from "../components/HzPrimitives";
+import { HzServiceDetails } from "../components/HzServiceDetails";
 import { BrandIcon } from "../components/BrandIcon";
 import { api } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
+import type { AlternativeBookingParams } from "../services/booking-recovery";
+import {
+  getAlternativeBookingParams,
+} from "../services/booking-recovery";
 
 interface Slot {
   startTime: string;
@@ -38,7 +44,8 @@ export const HzBookingScheduleScreen: React.FC<{
   currentUser?: any;
   selectedTrade?: string | null;
   onSelectBooking?: (booking: any, screenName: string) => void;
-}> = ({ onNavigate, currentUser, selectedTrade, onSelectBooking }) => {
+  onFindAlternatives?: (params: AlternativeBookingParams) => void;
+}> = ({ onNavigate, currentUser, selectedTrade, onSelectBooking, onFindAlternatives }) => {
   const [activeTab, setActiveTab] = useState<"my_bookings" | "book_slot">("my_bookings");
   const [myBookings, setMyBookings] = useState<any[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
@@ -48,6 +55,8 @@ export const HzBookingScheduleScreen: React.FC<{
   );
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const [diagnosisInspection, setDiagnosisInspection] = useState(false);
+  const [issueDescription, setIssueDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -131,6 +140,11 @@ export const HzBookingScheduleScreen: React.FC<{
 
   const handleCreateBooking = async () => {
     if (!selectedProvider || !selectedSlot) return;
+    const description = issueDescription.trim();
+    if (!diagnosisInspection && !description) {
+      setErrorMsg("Select Diagnosis / Inspection or describe the service you need.");
+      return;
+    }
 
     try {
       setLoading(true);
@@ -139,8 +153,9 @@ export const HzBookingScheduleScreen: React.FC<{
       const res = await api.createBooking({
         customerId,
         providerId: selectedProvider.id,
+        diagnosisInspection,
         serviceCategory: selectedProvider.providerProfile?.trade || "Home Service",
-        issueDescription: "Scheduled repair booking via App",
+        issueDescription: description || undefined,
         appointmentDate: selectedDate,
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
@@ -345,18 +360,28 @@ export const HzBookingScheduleScreen: React.FC<{
                     <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
-                    <View style={{ backgroundColor: BRAND.ice50, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: BRAND.navy }}>DECLINED BY PROVIDER</Text>
+                    <View style={{ backgroundColor: "rgba(220, 38, 38, 0.15)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 }}>
+                      <Text style={{ fontSize: 10, fontWeight: "700", color: "#DC2626" }}>
+                        {b.status === "EXPIRED" ? "NO RESPONSE" : "DECLINED"}
+                      </Text>
                     </View>
                   </View>
-                  <Text style={{ fontSize: 12, color: BRAND.navy75, marginTop: 4 }}>
-                    {b.provider?.fullName} was unavailable for this time slot ({String(b.appointmentDate).slice(0, 10)}).
+                  <Text style={{ fontSize: 12, color: "#555555", marginTop: 4 }}>
+                    {b.status === "EXPIRED"
+                      ? `${b.provider?.fullName || "The provider"} did not respond within the allowed time`
+                      : `${b.provider?.fullName || "The provider"} could not accept this request`}
+                    {` (${String(b.appointmentDate).slice(0, 10)}).`}
                   </Text>
-                  <HzButton
-                    label="Choose Another Available Ustad →"
-                    style={{ marginTop: 8, height: 36, backgroundColor: BRAND.navy }}
-                    onPress={() => setActiveTab("book_slot")}
-                  />
+                  {getAlternativeBookingParams(b) && (
+                    <HzButton
+                      label="Find Alternative Providers →"
+                      style={{ marginTop: 8, height: 36, backgroundColor: BRAND.navy }}
+                      onPress={() => {
+                        const params = getAlternativeBookingParams(b);
+                        if (params) onFindAlternatives?.(params);
+                      }}
+                    />
+                  )}
                 </HzCard>
               ))}
             </View>
@@ -611,6 +636,14 @@ export const HzBookingScheduleScreen: React.FC<{
               );
             })}
           </View>
+
+          <Text style={styles.sectionTitle}>4. Service Details</Text>
+          <HzServiceDetails
+            diagnosisInspection={diagnosisInspection}
+            onDiagnosisInspectionChange={setDiagnosisInspection}
+            description={issueDescription}
+            onDescriptionChange={setIssueDescription}
+          />
 
           {/* SUBMIT BUTTON */}
           <View style={{ marginTop: 24 }}>

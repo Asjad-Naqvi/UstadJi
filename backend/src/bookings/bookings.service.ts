@@ -224,6 +224,10 @@ export class BookingsService implements OnModuleInit {
     return this.bookingMatchingService.rejectBooking(bookingId, providerId, reason);
   }
 
+  async getAlternativeProviders(bookingId: string, customerId: string) {
+    return this.bookingMatchingService.getAlternativeProviders(bookingId, customerId);
+  }
+
   /**
    * Reschedules an existing booking to a new valid date/time
    */
@@ -343,13 +347,13 @@ export class BookingsService implements OnModuleInit {
       PENDING_ACCEPTANCE: ["CANCELLED", "SCHEDULED"],
       MATCHING: ["CANCELLED"],
       NO_PROVIDERS_AVAILABLE: ["CANCELLED"],
+      REJECTED: ["CANCELLED"],
+      EXPIRED: ["CANCELLED"],
       SCHEDULED: ["IN_PROGRESS", "CANCELLED", "DISPUTED"],
       IN_PROGRESS: ["COMPLETED", "CANCELLED", "DISPUTED"],
       COMPLETED: ["DISPUTED"],
       DISPUTED: ["COMPLETED", "CANCELLED", "IN_PROGRESS"],
       CANCELLED: [],
-      EXPIRED: [],
-      REJECTED: [],
     };
 
     const allowed = validTransitions[booking.status] || [];

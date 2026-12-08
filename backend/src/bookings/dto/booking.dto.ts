@@ -1,6 +1,21 @@
-import { IsNotEmpty, IsOptional, IsString, IsNumber, IsDateString, IsIn, Matches } from "class-validator";
+import {
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  ValidateIf,
+} from "class-validator";
 
 export class CreateBookingDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  originalBookingId?: string;
+
   @IsOptional()
   @IsString()
   customerId?: string;
@@ -9,13 +24,18 @@ export class CreateBookingDto {
   @IsString()
   providerId?: string;
 
+  @IsOptional()
+  @IsBoolean()
+  diagnosisInspection?: boolean;
+
   @IsNotEmpty()
   @IsString()
   serviceCategory: string;
 
-  @IsNotEmpty()
+  @ValidateIf((dto: CreateBookingDto) => !dto.diagnosisInspection || dto.issueDescription !== undefined)
   @IsString()
-  issueDescription: string;
+  @Matches(/\S/, { message: "issueDescription must contain non-whitespace text" })
+  issueDescription?: string;
 
   @IsNotEmpty()
   @IsString()

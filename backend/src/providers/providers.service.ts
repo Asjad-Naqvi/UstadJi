@@ -78,6 +78,31 @@ export function getCalendarDayOfWeek(date: string): number {
   return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDay();
 }
 
+export function isWithinWorkingHours(
+  workingHours: readonly {
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    isWorkingDay: boolean;
+  }[],
+  date: string,
+  startTime: string,
+  endTime: string
+): boolean {
+  const dayOfWeek = getCalendarDayOfWeek(date);
+  const requestedStart = toMinutes(startTime);
+  const requestedEnd = toMinutes(endTime);
+  if (requestedStart >= requestedEnd) return false;
+
+  return workingHours.some(
+    (window) =>
+      window.dayOfWeek === dayOfWeek &&
+      window.isWorkingDay &&
+      requestedStart >= toMinutes(window.startTime) &&
+      requestedEnd <= toMinutes(window.endTime)
+  );
+}
+
 function normalizeText(value: string): string {
   return value
     .normalize("NFKC")
@@ -325,12 +350,17 @@ export class ProvidersService {
         if (query.startTime && query.endTime) {
           const reqStart = toMinutes(query.startTime);
           const reqEnd = toMinutes(query.endTime);
-          const fitsWorkingWindow = workingWindows.some(
-            (window) =>
-              reqStart >= toMinutes(window.startTime) &&
-              reqEnd <= toMinutes(window.endTime)
-          );
-          if (!fitsWorkingWindow) return false;
+          if (
+            reqStart >= reqEnd ||
+            !isWithinWorkingHours(
+              profile.workingHours,
+              query.date,
+              query.startTime,
+              query.endTime
+            )
+          ) {
+            return false;
+          }
 
           const buffer = profile.bufferMinutes ?? 30;
           const dateKey = query.date;

@@ -24,7 +24,8 @@ function formatShiftTime(time: string): string {
   return `${hour}:${String(minutes).padStart(2, "0")} ${period}`;
 }
 
-function formatReviewDate(value: string): string {
+function formatReviewDate(value?: string | null): string {
+  if (!value) return "";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
 }
@@ -90,16 +91,43 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
 
   const p = profile?.id === providerId ? profile : provider ?? null;
   const providerProfile = p?.providerProfile;
-  const averageRating = p?.reviewSummary.averageRating ?? providerProfile?.rating ?? null;
-  const reviewCount = p?.reviewSummary.reviewCount ?? providerProfile?.reviewCount ?? 0;
-  const activeHours = providerProfile?.workingHours?.filter((window) => window.isWorkingDay) ?? [];
-  const recentReviews: ProviderPublicReview[] =
-    providerProfile?.reviews ?? providerProfile?.recentReviews ?? [];
-  const serviceAreas = providerProfile?.sectorsCovered
-    .split(",")
-    .map((sector) => sector.trim())
-    .filter(Boolean)
-    .join(", ");
+  const averageRating =
+    p?.reviewSummary?.averageRating ?? providerProfile?.rating ?? null;
+  const reviewCount =
+    p?.reviewSummary?.reviewCount ?? providerProfile?.reviewCount ?? 0;
+  const activeHours = (Array.isArray(providerProfile?.workingHours)
+    ? providerProfile.workingHours
+    : []
+  ).filter(
+    (window) =>
+      window?.isWorkingDay &&
+      typeof window.dayOfWeek === "number" &&
+      typeof window.startTime === "string" &&
+      typeof window.endTime === "string"
+  );
+  const reviews = providerProfile?.reviews ?? providerProfile?.recentReviews;
+  const recentReviews: ProviderPublicReview[] = Array.isArray(reviews)
+    ? reviews.filter((review): review is ProviderPublicReview => Boolean(review))
+    : [];
+  const serviceAreas = typeof providerProfile?.sectorsCovered === "string"
+    ? providerProfile.sectorsCovered
+        .split(",")
+        .map((sector) => sector.trim())
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  const providerDetails = [
+    typeof providerProfile?.trade === "string" && providerProfile.trade.trim()
+      ? providerProfile.trade
+      : null,
+    typeof providerProfile?.experienceYears === "number"
+      ? `${providerProfile.experienceYears} years experience`
+      : null,
+  ].filter(Boolean).join(" • ");
+  const hourlyRateLabel =
+    typeof providerProfile?.hourlyRate === "number"
+      ? `PKR ${providerProfile.hourlyRate} / hr`
+      : "Rate unavailable";
   const effectiveError = providerId
     ? loadError
     : "Provider details are unavailable.";
@@ -143,9 +171,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
             {providerProfile?.isVerified && <ShieldCheck size={18} color={BRAND.navy} />}
           </View>
           <Text style={styles.trade}>
-            {providerProfile
-              ? `${providerProfile.trade} • ${providerProfile.experienceYears} years experience`
-              : "Provider information is not available"}
+            {providerDetails || "Provider information is not available"}
           </Text>
 
           <View style={styles.ratingBadge}>
@@ -158,9 +184,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
 
           <View style={styles.rateBox}>
             <Text style={styles.rateLabel}>Hourly Base Rate</Text>
-            <Text style={styles.rateVal}>
-              {providerProfile ? `PKR ${providerProfile.hourlyRate} / hr` : "Rate unavailable"}
-            </Text>
+            <Text style={styles.rateVal}>{hourlyRateLabel}</Text>
           </View>
           <HzButton
             label="Read Reviews"
@@ -234,7 +258,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
                 </View>
                 <Text style={styles.reviewDate}>{formatReviewDate(review.createdAt)}</Text>
                 {review.comment ? <Text style={styles.bodyText}>{review.comment}</Text> : null}
-                {review.tags.length > 0 ? (
+                {Array.isArray(review.tags) && review.tags.length > 0 ? (
                   <View style={styles.reviewTags}>
                     {review.tags.map((tag) => (
                       <View key={tag} style={styles.reviewTag}>

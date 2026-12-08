@@ -9,7 +9,8 @@ import {
 } from "react-native";
 import { ArrowLeft, Clock, MapPin, ShieldCheck } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
-import { api, AvailabilitySlot, Booking } from "../services/api";
+import { HzServiceDetails } from "../components/HzServiceDetails";
+import { api, AvailabilitySlot, Booking, BookingAlternativeProvider } from "../services/api";
 import { formatLocalDate } from "../services/local-date";
 
 interface HzBookingConfirmationScreenProps {
@@ -26,6 +27,10 @@ interface HzBookingConfirmationScreenProps {
   } | null;
   mode?: "booking" | "reschedule";
   existingBooking?: Booking;
+  alternativeBookingContext?: {
+    bookingId: string;
+    provider: BookingAlternativeProvider;
+  };
 }
 
 export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenProps> = ({
@@ -38,16 +43,31 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
   customerProfile = currentUser?.customerProfile,
   mode = "booking",
   existingBooking,
+  alternativeBookingContext,
 }) => {
   const [loading, setLoading] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [issueDescription, setIssueDescription] = React.useState("");
+  const [diagnosisInspection, setDiagnosisInspection] = React.useState(false);
+  const isAlternativeBooking = Boolean(alternativeBookingContext?.bookingId);
 
   const providerName =
-    selectedProvider?.name || existingBooking?.provider?.fullName || "Service Provider";
+    selectedProvider?.name ||
+    selectedProvider?.fullName ||
+    existingBooking?.provider?.fullName ||
+    (isAlternativeBooking ? "Name not provided" : "Service Provider");
   const providerTrade =
-    selectedProvider?.trade || existingBooking?.serviceCategory || "Service";
-  const hourlyRate =
-    selectedProvider?.rate ?? existingBooking?.estimatedPrice ?? 0;
+    (isAlternativeBooking
+      ? selectedProvider?.providerProfile?.trade || selectedProvider?.trade
+      : selectedProvider?.trade) ||
+    existingBooking?.serviceCategory ||
+    (isAlternativeBooking ? "Service not provided" : "Service");
+  const hourlyRate = isAlternativeBooking
+    ? selectedProvider?.rate
+    : selectedProvider?.rate ?? existingBooking?.estimatedPrice ?? 0;
+  const serviceCategory =
+    selectedProvider?.providerProfile?.trade ||
+    selectedProvider?.trade?.split("•")[0]?.trim();
   const selectedTime = selectedSlot
     ? `${formatTime(selectedSlot.startTime)} - ${formatTime(selectedSlot.endTime)}`
     : "Select an available time";
@@ -88,12 +108,24 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
       if (!customerId || !providerId) {
         throw new Error("Your account or selected provider is unavailable. Please go back and try again.");
       }
+      if (isAlternativeBooking && !alternativeBookingContext?.bookingId) {
+        throw new Error("The original booking could not be identified. Please choose another provider.");
+      }
+      if (isAlternativeBooking && !serviceCategory?.trim()) {
+        throw new Error("The selected provider's service information is unavailable.");
+      }
+      const description = issueDescription.trim();
+      if (!diagnosisInspection && !description) {
+        throw new Error("Select Diagnosis / Inspection or describe the service you need.");
+      }
 
       const res = await api.createBooking({
         customerId,
         providerId,
-        serviceCategory: selectedProvider?.trade?.split("•")[0]?.trim() || "Plumbing",
-        issueDescription: "Scheduled repair booking via App",
+        originalBookingId: alternativeBookingContext?.bookingId,
+        diagnosisInspection,
+        serviceCategory: isAlternativeBooking ? serviceCategory! : serviceCategory || "Plumbing",
+        issueDescription: description || undefined,
         appointmentDate: selectedDate || formatLocalDate(new Date()),
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
@@ -130,6 +162,37 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           </View>
           <Text style={styles.tradeText}>{providerTrade}</Text>
         </HzCard>
+
+        {mode === "booking" && (
+          <>
+            <HzCard style={styles.card}>
+              {isAlternativeBooking && (
+                <>
+                  <Text style={styles.cardLabel}>Selected Provider Details</Text>
+                  {typeof selectedProvider?.providerProfile?.experienceYears === "number" && (
+                    <Text style={styles.inputHint}>
+                      Experience: {selectedProvider.providerProfile.experienceYears} years
+                    </Text>
+                  )}
+                  {typeof selectedProvider?.providerProfile?.rating === "number" && (
+                    <Text style={styles.inputHint}>
+                      Rating: {selectedProvider.providerProfile.rating.toFixed(1)}
+                      {typeof selectedProvider.providerProfile.reviewCount === "number"
+                        ? ` (${selectedProvider.providerProfile.reviewCount} reviews)`
+                        : ""}
+                    </Text>
+                  )}
+                </>
+              )}
+              <HzServiceDetails
+                diagnosisInspection={diagnosisInspection}
+                onDiagnosisInspectionChange={setDiagnosisInspection}
+                description={issueDescription}
+                onDescriptionChange={setIssueDescription}
+              />
+            </HzCard>
+          </>
+        )}
 
         {/* Appointment Details */}
         <HzCard style={styles.card}>
@@ -168,7 +231,9 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           <Text style={styles.cardLabel}>Estimated Pricing</Text>
           <View style={styles.priceRow}>
             <Text style={styles.priceItem}>Hourly Diagnostic & Labor</Text>
-            <Text style={styles.priceItemVal}>PKR {hourlyRate}</Text>
+            <Text style={styles.priceItemVal}>
+              {typeof hourlyRate === "number" ? `PKR ${hourlyRate}` : "Price not provided"}
+            </Text>
           </View>
           <View style={styles.priceRow}>
             <Text style={styles.priceItem}>Platform Booking Fee</Text>
@@ -176,7 +241,9 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           </View>
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Estimated Total</Text>
-            <Text style={styles.totalVal}>PKR {hourlyRate}</Text>
+            <Text style={styles.totalVal}>
+              {typeof hourlyRate === "number" ? `PKR ${hourlyRate}` : "Price not provided"}
+            </Text>
           </View>
         </HzCard>
 
@@ -230,6 +297,11 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: BRAND.navy58,
     textTransform: "uppercase",
+  },
+  inputHint: {
+    fontSize: 12,
+    color: BRAND.navy75,
+    marginTop: 6,
   },
   providerName: {
     fontSize: 16,

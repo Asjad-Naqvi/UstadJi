@@ -49,7 +49,12 @@ import { HzProviderActiveJobScreen } from "./src/screens/HzProviderActiveJobScre
 import { HzAdminDashboardScreen } from "./src/screens/HzAdminDashboardScreen";
 import { HzCard, HzButton } from "./src/components/HzPrimitives";
 import { LogOut, Heart, User, Shield } from "lucide-react-native";
-import type { AvailabilitySlot, Booking, Provider } from "./src/services/api";
+import type {
+  AvailabilitySlot,
+  Booking,
+  BookingAlternativeProvider,
+  Provider,
+} from "./src/services/api";
 import { normalizePakistanPhone } from "./src/services/phone";
 
 type ConsumerProfileForm = {
@@ -339,10 +344,29 @@ export default function App() {
   const [reschedulingBooking, setReschedulingBooking] = useState<Booking | null>(null);
   const [currentBooking, setCurrentBooking] = useState<Booking | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
+  const [providerResultsParams, setProviderResultsParams] = useState<
+    { bookingId: string; excludeProviderId: string } | undefined
+  >();
+  const [alternativeBookingContext, setAlternativeBookingContext] = useState<{
+    bookingId: string;
+    provider: BookingAlternativeProvider;
+  }>();
   const [searchQuery, setSearchQuery] = useState("");
   const [providerProfileReturnScreen, setProviderProfileReturnScreen] = useState<
     "main" | "provider-results"
   >("provider-results");
+
+  useEffect(() => {
+    const providerSearchFlowScreens = [
+      "provider-results",
+      "provider-profile",
+      "provider-reviews",
+      "date-time-picker",
+    ];
+    if (!providerSearchFlowScreens.includes(currentScreen)) {
+      setProviderResultsParams(undefined);
+    }
+  }, [currentScreen]);
 
   const visibleOwnProviderProfile =
     ownProviderProfile?.id === currentUser?.id ? ownProviderProfile : null;
@@ -651,6 +675,7 @@ export default function App() {
           <HzProviderResultsScreen
             currentUser={currentUser}
             selectedTrade={selectedTrade}
+            navigationParams={providerResultsParams}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             onBack={() => setCurrentScreen("main")}
@@ -661,6 +686,16 @@ export default function App() {
             }}
             onBookProvider={(p) => {
               openDateTimePicker(p, "provider-results");
+            }}
+            onSelectAlternativeProvider={(provider, bookingId) => {
+              const selectedProvider = {
+                ...provider,
+                name: provider.fullName,
+                trade: provider.providerProfile?.trade,
+                rate: provider.providerProfile?.hourlyRate,
+              };
+              setAlternativeBookingContext({ bookingId, provider });
+              openDateTimePicker(selectedProvider, "provider-results");
             }}
             onReadReviews={(p) => {
               setSelectedProvider(p);
@@ -711,6 +746,7 @@ export default function App() {
               : selectedProvider?.id}
             mode={dateTimeMode}
             bookingId={reschedulingBooking?.id}
+            alternativeBookingContext={alternativeBookingContext}
             callerScreen={dateTimeCaller}
             onBack={(callerScreen) => setCurrentScreen(callerScreen)}
             onConfirm={(d, slot) => {
@@ -738,10 +774,12 @@ export default function App() {
             customerProfile={currentUser?.customerProfile}
             mode={dateTimeMode}
             existingBooking={reschedulingBooking || undefined}
+            alternativeBookingContext={alternativeBookingContext}
             onBack={() => setCurrentScreen("date-time-picker")}
             onConfirm={(b) => {
               if (!b) return;
               setCurrentBooking(b);
+              setAlternativeBookingContext(undefined);
               resetNavigation(
                 dateTimeMode === "reschedule" || b.status === "SCHEDULED"
                   ? "job-status"
@@ -771,6 +809,15 @@ export default function App() {
               setCurrentScreen("main");
             }}
             onAccepted={() => resetNavigation("job-status", "main")}
+            onFindAlternatives={(params) => {
+              setProviderResultsParams(params);
+              setSelectedTrade(currentBooking?.serviceCategory || selectedTrade);
+              setCurrentScreen("provider-results");
+            }}
+            onGoHome={() => {
+              setActiveTab("explore");
+              setCurrentScreen("main");
+            }}
           />
         );
 
@@ -853,6 +900,10 @@ export default function App() {
                   <HzBookingScheduleScreen
                     currentUser={currentUser}
                     selectedTrade={selectedTrade}
+                    onFindAlternatives={(params) => {
+                      setProviderResultsParams(params);
+                      setCurrentScreen("provider-results");
+                    }}
                     onNavigate={(screen) => {
                       if (screen === "home" || screen === "explore") setActiveTab("explore");
                       else if (screen === "bookings") setActiveTab("bookings");
