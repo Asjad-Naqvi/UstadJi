@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { ArrowLeft, Clock, CheckCircle2, XCircle, MapPin, DollarSign } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 import { api } from "../services/api";
@@ -141,7 +141,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Job Requests & Inbox</Text>
       </View>
@@ -170,7 +170,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
       <ScrollView style={styles.content} contentContainerStyle={{ padding: 16, gap: 14 }}>
         {effectiveLoading ? (
           <View style={styles.statusCard}>
-            <ActivityIndicator color={COLORS.navy} />
+            <ActivityIndicator color={BRAND.navy} />
             <Text style={styles.statusText}>Loading bookings…</Text>
           </View>
         ) : effectiveError ? (
@@ -187,7 +187,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                 <View style={styles.cardTop}>
                   <Text style={styles.cardCode}>{req.bookingCode}</Text>
                   <View style={styles.timerBadge}>
-                    <Clock size={12} color="#FFFFFF" />
+                    <BrandIcon icon={Clock} variant="inline" size={12} color={BRAND.white} />
                     <Text style={styles.timerText}>30m Window Active</Text>
                   </View>
                 </View>
@@ -198,12 +198,12 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                 </Text>
 
                 <View style={styles.infoRow}>
-                  <MapPin size={14} color="#9B9B9B" />
+                  <MapPin size={14} color={BRAND.navy58} />
                   <Text style={styles.infoText}>Sector F-7/2, Islamabad</Text>
                 </View>
 
                 <View style={styles.infoRow}>
-                  <Clock size={14} color="#9B9B9B" />
+                  <Clock size={14} color={BRAND.navy58} />
                   <Text style={styles.infoText}>
                     {String(req.appointmentDate).slice(0, 10)} at {req.startTime} - {req.endTime}
                   </Text>
@@ -224,7 +224,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                   />
                   <HzButton
                     label="Accept Request"
-                    style={{ flex: 1, height: 42, backgroundColor: COLORS.green }}
+                    style={{ flex: 1, height: 42, backgroundColor: BRAND.navy }}
                     disabled={effectiveLoading}
                     onPress={() => handleAccept(req)}
                   />
@@ -233,7 +233,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
             ))
           ) : (
             <View style={styles.emptyState}>
-              <CheckCircle2 size={44} color={COLORS.green} />
+              <CheckCircle2 size={44} color={BRAND.navy} />
               <Text style={styles.emptyTitle}>All Caught Up!</Text>
               <Text style={styles.emptySubtitle}>No pending booking requests right now.</Text>
             </View>
@@ -247,7 +247,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                   style={{
                     fontSize: 11,
                     fontWeight: "700",
-                    color: b.status === "IN_PROGRESS" ? COLORS.navy : COLORS.green,
+                    color: BRAND.navy,
                   }}
                 >
                   {b.status}
@@ -258,7 +258,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
                 <BrandIcon icon={Clock} variant="inline" size={14} />
-                <Text style={{ fontSize: 12, color: "#161533", fontWeight: "600" }}>
+                <Text style={{ fontSize: 12, color: BRAND.navy, fontWeight: "600" }}>
                   {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime}
                 </Text>
               </View>
@@ -271,7 +271,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
           ))
         ) : (
           <View style={styles.emptyState}>
-            <Clock size={44} color="#9B9B9B" />
+            <Clock size={44} color={BRAND.navy58} />
             <Text style={styles.emptyTitle}>No Active Jobs</Text>
             <Text style={styles.emptySubtitle}>You don&apos;t have any scheduled jobs currently.</Text>
           </View>
@@ -284,30 +284,30 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   tabsRow: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 10,
   },
   tab: {
@@ -315,18 +315,18 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     alignItems: "center",
     borderRadius: 10,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.ice,
   },
   tabActive: {
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
   },
   tabText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   tabTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   content: {
     flex: 1,
@@ -343,13 +343,13 @@ const styles = StyleSheet.create({
   cardCode: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   timerBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: COLORS.orange,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -357,16 +357,16 @@ const styles = StyleSheet.create({
   timerText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   issueText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   customerText: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
   },
   infoRow: {
@@ -377,25 +377,25 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 12,
-    color: "#555555",
+    color: BRAND.navy75,
   },
   priceRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.ice35,
     padding: 10,
     borderRadius: 10,
     marginTop: 10,
   },
   priceLabel: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   priceVal: {
     fontSize: 15,
     fontWeight: "800",
-    color: "#161533",
+    color: BRAND.navy,
   },
   btnRow: {
     flexDirection: "row",
@@ -411,11 +411,11 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   emptySubtitle: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   statusCard: {
     alignItems: "center",
@@ -423,11 +423,11 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 100,
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
-  statusText: { color: "#555555", fontSize: 12 },
-  errorText: { color: "#DC2626", fontSize: 12, textAlign: "center" },
+  statusText: { color: BRAND.navy75, fontSize: 12 },
+  errorText: { color: BRAND.navy, fontSize: 12, textAlign: "center" },
 });

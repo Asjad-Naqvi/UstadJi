@@ -174,7 +174,7 @@ export async function agentChat(body: {sessionId?:string;revision?:number;messag
   return data;
 }
 
-console.log(`🌐 [UstadJi API] Connecting to backend at: ${API_BASE_URL}`);
+console.log(`[UstadJi API] Connecting to backend at: ${API_BASE_URL}`);
 
 export const api = {
   // Auth

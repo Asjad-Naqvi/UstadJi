@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
 } from "react-native";
+import type { LucideIcon } from "lucide-react-native";
 import {
   ArrowLeft,
   Star,
@@ -17,18 +18,14 @@ import {
   Check,
 } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
-
-const NAVY = "#161533";
-const GREEN = "#4CAF84";
-const BG = "#FAF8F5";
-const BORDER = "#E8E3DB";
-const MUTED = "#9B9B9B";
+import { BrandIcon } from "../components/BrandIcon";
+import { BRAND } from "../theme/brand";
 
 interface PrefOption {
   id: string;
   label: string;
   desc: string;
-  Icon: React.FC<{ size: number; color: string }>;
+  Icon: LucideIcon;
 }
 
 const CUSTOMER_OPTIONS: PrefOption[] = [
@@ -128,7 +125,7 @@ export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProp
       <View style={styles.header}>
         {onBack ? (
           <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-            <ArrowLeft size={22} color="#1A1A1A" />
+            <ArrowLeft size={22} color={BRAND.navy} />
           </TouchableOpacity>
         ) : (
           <View style={{ width: 48 }} />
@@ -176,20 +173,13 @@ export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProp
                   isDisabled && { opacity: 0.45 },
                 ]}
               >
-                <View
-                  style={[
-                    styles.iconSquare,
-                    isSelected ? styles.iconSquareSelected : styles.iconSquareUnselected,
-                  ]}
-                >
-                  <Icon size={20} color={isSelected ? "#FFFFFF" : NAVY} />
-                </View>
+                <BrandIcon icon={Icon} variant="badge" size={20} containerSize={44} />
 
                 <View style={{ flex: 1 }}>
                   <Text
                     style={[
                       styles.prefLabel,
-                      isSelected && { color: "#FFFFFF" },
+                      isSelected && { color: BRAND.white },
                     ]}
                   >
                     {label}
@@ -197,7 +187,7 @@ export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProp
                   <Text
                     style={[
                       styles.prefDesc,
-                      isSelected && { color: "rgba(255,255,255,0.68)" },
+                      isSelected && { color: BRAND.white75 },
                     ]}
                   >
                     {desc}
@@ -206,7 +196,7 @@ export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProp
 
                 {isSelected && (
                   <View style={styles.checkBadge}>
-                    <Check size={14} color="#FFFFFF" />
+                    <Check size={14} color={BRAND.navy} />
                   </View>
                 )}
               </TouchableOpacity>
@@ -234,14 +224,14 @@ export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProp
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG },
+  container: { flex: 1, backgroundColor: BRAND.white },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    borderBottomColor: BRAND.navy14,
   },
   backBtn: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   headerTitle: {
@@ -249,14 +239,14 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 17,
     fontWeight: "600",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
-  progressTrack: { height: 3, backgroundColor: "#F0EDE8" },
-  progressFill: { height: "100%", backgroundColor: NAVY, borderRadius: 2 },
+  progressTrack: { height: 3, backgroundColor: BRAND.navy14 },
+  progressFill: { height: "100%", backgroundColor: BRAND.navy, borderRadius: 2 },
   scroll: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 24 },
-  heading: { fontSize: 22, fontWeight: "700", color: "#1A1A1A", lineHeight: 30 },
-  subheading: { fontSize: 14, color: MUTED, marginTop: 6, lineHeight: 20, marginBottom: 22 },
+  heading: { fontSize: 22, fontWeight: "700", color: BRAND.navy, lineHeight: 30 },
+  subheading: { fontSize: 14, color: BRAND.navy75, marginTop: 6, lineHeight: 20, marginBottom: 22 },
   cardsList: { gap: 10 },
   prefCard: {
     paddingVertical: 14,
@@ -267,31 +257,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 14,
   },
-  prefCardSelected: { backgroundColor: NAVY, borderColor: NAVY },
-  prefCardUnselected: { backgroundColor: "#FFFFFF", borderColor: BORDER },
-  iconSquare: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-  },
-  iconSquareSelected: {
-    backgroundColor: "rgba(255,255,255,0.15)",
-    borderColor: "rgba(255,255,255,0.2)",
-  },
-  iconSquareUnselected: {
-    backgroundColor: BG,
-    borderColor: BORDER,
-  },
-  prefLabel: { fontSize: 15, fontWeight: "600", color: "#1A1A1A", lineHeight: 22 },
-  prefDesc: { fontSize: 12, color: MUTED, lineHeight: 16, marginTop: 2 },
+  prefCardSelected: { backgroundColor: BRAND.navy, borderColor: BRAND.navy },
+  prefCardUnselected: { backgroundColor: BRAND.white, borderColor: BRAND.navy14 },
+  prefLabel: { fontSize: 15, fontWeight: "600", color: BRAND.navy, lineHeight: 22 },
+  prefDesc: { fontSize: 12, color: BRAND.navy75, lineHeight: 16, marginTop: 2 },
   checkBadge: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: GREEN,
+    backgroundColor: BRAND.ice,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -299,9 +273,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 24,
     paddingTop: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderTopWidth: 1,
-    borderTopColor: BORDER,
+    borderTopColor: BRAND.navy14,
   },
   counterRow: {
     flexDirection: "row",
@@ -309,6 +283,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 10,
   },
-  counterText: { fontSize: 13, color: MUTED },
-  clearText: { fontSize: 13, fontWeight: "600", color: NAVY },
+  counterText: { fontSize: 13, color: BRAND.navy75 },
+  clearText: { fontSize: 13, fontWeight: "600", color: BRAND.navy },
 });
