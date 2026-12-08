@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -19,9 +20,11 @@ import {
   AlertCircle,
   CheckCircle2,
   Bell,
+  UserRound,
+  Wrench,
 } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzCard, HzButton } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 import { api } from "../services/api";
 
 type AdminTab = "dashboard" | "users" | "disputes" | "monitoring";
@@ -58,7 +61,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
 
       await api.updateBookingStatus(bookingId, resolution, note, "ADMIN");
       Alert.alert(
-        "Dispute Resolved ✓",
+        "Dispute Resolved",
         resolution === "COMPLETED"
           ? "Case closed: Payout released to provider."
           : "Case closed: Customer refunded & booking cancelled."
@@ -72,25 +75,25 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
   };
 
   const stats = [
-    { title: "Total Bookings", val: "1,420", change: "+14.2%", icon: TrendingUp, color: COLORS.green },
-    { title: "Active Disputes", val: String(disputesList.length), change: "Requires review", icon: ShieldAlert, color: COLORS.orange },
-    { title: "Ustads Online", val: "84 Ustads", change: "Islamabad / Rwp", icon: Users, color: COLORS.navy },
-    { title: "Today Revenue", val: "PKR 148.5K", change: "+18%", icon: DollarSign, color: COLORS.green },
+    { title: "Total Bookings", val: "1,420", change: "+14.2%", icon: TrendingUp, color: BRAND.navy },
+    { title: "Active Disputes", val: String(disputesList.length), change: "Requires review", icon: ShieldAlert, color: BRAND.navy },
+    { title: "Ustads Online", val: "84 Ustads", change: "Islamabad / Rwp", icon: Users, color: BRAND.navy },
+    { title: "Today Revenue", val: "PKR 148.5K", change: "+18%", icon: DollarSign, color: BRAND.navy },
   ];
 
   return (
     <ScrollView style={styles.container}>
       {/* ADMIN HEADER WITH BACK BUTTON */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => onNavigate("login")} style={{ padding: 6, borderRadius: 20, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E8E3DB", marginRight: 8 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+        <TouchableOpacity onPress={() => onNavigate("login")} style={{ padding: 6, borderRadius: 20, backgroundColor: BRAND.white, borderWidth: 1, borderColor: BRAND.navy14, marginRight: 8 }}>
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Admin Operations Center</Text>
           <Text style={styles.subtitle}>UstadJi Platform Control & Mediation Hub</Text>
         </View>
         <TouchableOpacity style={styles.headerIconCircle} onPress={loadDisputes}>
-          <Bell size={18} color={COLORS.navy} />
+          <Bell size={18} color={BRAND.navy} />
         </TouchableOpacity>
       </View>
 
@@ -100,7 +103,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
           style={[styles.tabBtn, activeTab === "dashboard" && styles.tabBtnActive]}
           onPress={() => setActiveTab("dashboard")}
         >
-          <LayoutDashboard size={16} color={activeTab === "dashboard" ? "#FFFFFF" : COLORS.navy} />
+          <LayoutDashboard size={16} color={activeTab === "dashboard" ? BRAND.white : BRAND.navy} />
           <Text style={[styles.tabText, activeTab === "dashboard" && styles.tabTextActive]}>
             Overview
           </Text>
@@ -110,7 +113,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
           style={[styles.tabBtn, activeTab === "disputes" && styles.tabBtnActive]}
           onPress={() => setActiveTab("disputes")}
         >
-          <ShieldAlert size={16} color={activeTab === "disputes" ? "#FFFFFF" : COLORS.navy} />
+          <ShieldAlert size={16} color={activeTab === "disputes" ? BRAND.white : BRAND.navy} />
           <Text style={[styles.tabText, activeTab === "disputes" && styles.tabTextActive]}>
             Disputes ({disputesList.length})
           </Text>
@@ -120,7 +123,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
           style={[styles.tabBtn, activeTab === "monitoring" && styles.tabBtnActive]}
           onPress={() => setActiveTab("monitoring")}
         >
-          <Activity size={16} color={activeTab === "monitoring" ? "#FFFFFF" : COLORS.navy} />
+          <Activity size={16} color={activeTab === "monitoring" ? BRAND.white : BRAND.navy} />
           <Text style={[styles.tabText, activeTab === "monitoring" && styles.tabTextActive]}>
             Monitoring
           </Text>
@@ -135,7 +138,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
             <HzCard key={i} style={styles.statCard}>
               <View style={styles.statHeader}>
                 <Text style={styles.statTitle}>{st.title}</Text>
-                <Icon size={18} color={st.color} />
+                <BrandIcon icon={Icon} variant="inline" size={18} color={st.color} />
               </View>
               <Text style={styles.statVal}>{st.val}</Text>
               <Text style={[styles.statChange, { color: st.color }]}>{st.change}</Text>
@@ -156,9 +159,12 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
 
       {disputesList.length === 0 ? (
         <HzCard style={styles.disputeCard}>
-          <Text style={{ fontSize: 13, color: "#666666", textAlign: "center", paddingVertical: 10 }}>
-            🎉 No open disputes! All bookings are running smoothly.
-          </Text>
+          <View style={styles.emptyDisputes}>
+            <BrandIcon icon={CheckCircle2} variant="badge" size={18} />
+            <Text style={styles.emptyDisputesText}>
+              No open disputes. All bookings are running smoothly.
+            </Text>
+          </View>
         </HzCard>
       ) : (
         disputesList.map((dsp) => (
@@ -170,18 +176,24 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
               </View>
             </View>
 
-            <Text style={styles.disputeUsers}>
-              👤 Customer: {dsp.customer?.fullName || dsp.customerId}
-            </Text>
-            <Text style={styles.disputeUsers}>
-              🛠️ Provider: {dsp.provider?.fullName || dsp.providerId}
-            </Text>
+            <View style={styles.disputeUserRow}>
+              <BrandIcon icon={UserRound} variant="inline" size={14} />
+              <Text style={styles.disputeUsers}>
+                Customer: {dsp.customer?.fullName || dsp.customerId}
+              </Text>
+            </View>
+            <View style={styles.disputeUserRow}>
+              <BrandIcon icon={Wrench} variant="inline" size={14} />
+              <Text style={styles.disputeUsers}>
+                Provider: {dsp.provider?.fullName || dsp.providerId}
+              </Text>
+            </View>
             <Text style={styles.disputeIssue}>
               Reason: {dsp.cancellationReason || "Dispute logged via mobile app"}
             </Text>
 
             {dsp.statusHistory && dsp.statusHistory.length > 0 && (
-              <Text style={{ fontSize: 11, color: "#888888", marginTop: 4 }}>
+              <Text style={{ fontSize: 11, color: BRAND.navy58, marginTop: 4 }}>
                 Last changed by: {dsp.statusHistory[0].changedBy} ({new Date(dsp.statusHistory[0].createdAt).toLocaleTimeString()})
               </Text>
             )}
@@ -189,7 +201,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
             <View style={{ gap: 8, marginTop: 12 }}>
               <HzButton
                 label="Resolve: Release Payout to Provider"
-                style={{ backgroundColor: COLORS.green }}
+                style={{ backgroundColor: BRAND.navy }}
                 onPress={() => handleAdminResolve(dsp.id, "COMPLETED")}
               />
               <HzButton
@@ -205,7 +217,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
       {/* AI SYSTEM HEALTH MONITOR */}
       <HzCard style={styles.healthCard}>
         <View style={styles.healthHeader}>
-          <Activity size={20} color={COLORS.navy} />
+          <Activity size={20} color={BRAND.navy} />
           <Text style={styles.healthTitle}>Platform Health</Text>
           <View style={styles.healthyPill}>
             <Text style={styles.healthyPillText}>100% Operational</Text>
@@ -230,7 +242,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingTop: 16,
   },
@@ -243,22 +255,22 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   subtitle: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
   },
   headerIconCircle: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   tabNav: {
     flexDirection: "row",
@@ -269,24 +281,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   tabBtnActive: {
-    backgroundColor: COLORS.navy,
-    borderColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   tabText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   tabTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   statsGrid: {
     flexDirection: "row",
@@ -305,12 +317,12 @@ const styles = StyleSheet.create({
   },
   statTitle: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
   },
   statVal: {
     fontSize: 18,
     fontWeight: "800",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   statChange: {
     fontSize: 11,
@@ -331,11 +343,11 @@ const styles = StyleSheet.create({
   healthTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   healthyPill: {
     marginLeft: "auto",
-    backgroundColor: "rgba(76, 175, 132, 0.15)",
+    backgroundColor: BRAND.ice50,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -343,7 +355,7 @@ const styles = StyleSheet.create({
   healthyPillText: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.green,
+    color: BRAND.navy,
   },
   serviceRow: {
     flexDirection: "row",
@@ -351,16 +363,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 6,
     borderTopWidth: 1,
-    borderTopColor: COLORS.bg,
+    borderTopColor: BRAND.white,
   },
   serviceName: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   serviceMeta: {
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -371,12 +383,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   seeAll: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   disputeCard: {
     marginBottom: 12,
@@ -391,10 +403,10 @@ const styles = StyleSheet.create({
   disputeId: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   openBadge: {
-    backgroundColor: "rgba(255, 107, 53, 0.15)",
+    backgroundColor: BRAND.ice50,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
@@ -402,17 +414,36 @@ const styles = StyleSheet.create({
   openBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.orange,
+    color: BRAND.navy,
   },
   disputeUsers: {
+    flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginBottom: 4,
+  },
+  disputeUserRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  emptyDisputes: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 10,
+  },
+  emptyDisputesText: {
+    flexShrink: 1,
+    fontSize: 13,
+    color: BRAND.navy75,
+    textAlign: "center",
   },
   disputeIssue: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginBottom: 4,
   },
 });

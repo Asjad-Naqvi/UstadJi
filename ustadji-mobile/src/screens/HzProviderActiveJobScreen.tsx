@@ -10,8 +10,9 @@ import {
   TextInput,
 } from "react-native";
 import { ArrowLeft, CheckCircle2, Clock, Phone, MapPin, Mic, FileText, Check, AlertTriangle, ShieldAlert } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 import { HzProviderCustomerReview } from "../components/HzProviderCustomerReview";
 import { api, Booking } from "../services/api";
 
@@ -55,7 +56,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       setLoading(true);
       await api.updateBookingStatus(booking.id, "IN_PROGRESS", "Provider marked arrived & started work", "PROVIDER");
       setJobState("IN_PROGRESS");
-      Alert.alert("Status Updated ✓", "Job marked as IN PROGRESS. Customer has been notified.");
+      Alert.alert("Status Updated", "Job marked as IN PROGRESS. Customer has been notified.");
     } catch (e) {
       Alert.alert("Error Updating Status", (e as Error).message);
     } finally {
@@ -97,7 +98,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       setJobState("DISPUTED");
       setDisputeModalVisible(false);
       setDisputeReason("");
-      Alert.alert("Dispute Logged ⚠️", "Admin support team will inspect the case details and initiate resolution.");
+      Alert.alert("Dispute Logged", "Admin support team will inspect the case details and initiate resolution.");
     } catch (e) {
       Alert.alert("Error Raising Dispute", (e as Error).message);
     } finally {
@@ -110,14 +111,14 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       <View style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-            <ArrowLeft size={22} color={COLORS.navy} />
+            <ArrowLeft size={22} color={BRAND.navy} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Active Job Management</Text>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
-          <Clock size={48} color="#9B9B9B" />
-          <Text style={{ fontSize: 16, fontWeight: "700", color: "#161533" }}>No Active Job Selected</Text>
-          <Text style={{ fontSize: 12, color: "#9B9B9B", textAlign: "center" }}>
+          <Clock size={48} color={BRAND.navy58} />
+          <Text style={{ fontSize: 16, fontWeight: "700", color: BRAND.navy }}>No Active Job Selected</Text>
+          <Text style={{ fontSize: 12, color: BRAND.navy75, textAlign: "center" }}>
             Select an accepted job from your Inbox tab to manage its lifecycle status.
           </Text>
           <HzButton label="Return to Dashboard" onPress={onBack} style={{ marginTop: 12 }} />
@@ -131,7 +132,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Active Job Management</Text>
       </View>
@@ -144,13 +145,13 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
             <View
               style={[
                 styles.badge,
-                jobState === "SCHEDULED" && { backgroundColor: "rgba(76, 175, 132, 0.15)" },
-                jobState === "IN_PROGRESS" && { backgroundColor: "rgba(22, 21, 51, 0.15)" },
-                jobState === "COMPLETED" && { backgroundColor: "rgba(16, 185, 129, 0.2)" },
-                jobState === "DISPUTED" && { backgroundColor: "rgba(255, 107, 53, 0.15)" },
+                jobState === "SCHEDULED" && { backgroundColor: BRAND.ice50 },
+                jobState === "IN_PROGRESS" && { backgroundColor: BRAND.navy14 },
+                jobState === "COMPLETED" && { backgroundColor: BRAND.ice },
+                jobState === "DISPUTED" && { backgroundColor: BRAND.ice35 },
               ]}
             >
-              <Text style={[styles.badgeText, jobState === "DISPUTED" && { color: "#FF6B35" }]}>{jobState}</Text>
+              <Text style={styles.badgeText}>{jobState}</Text>
             </View>
           </View>
 
@@ -158,7 +159,10 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           <Text style={styles.customerText}>
             Customer: {customerName || "Name not provided"} • {customerPhone || "Phone not provided"}
           </Text>
-          <Text style={styles.addressText}>📍 {customerAddress}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <BrandIcon icon={MapPin} variant="inline" size={14} />
+            <Text style={styles.addressText}>{customerAddress}</Text>
+          </View>
           {customerProfile?.address && customerProfile.sector && customerProfile.city ? (
             <Text style={styles.addressSubText}>
               {customerProfile.sector}, {customerProfile.city}
@@ -168,22 +172,22 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           {/* Stepper */}
           <View style={styles.stepperRow}>
             <View style={styles.step}>
-              <View style={[styles.stepDot, { backgroundColor: COLORS.green }]}>
-                <Check size={12} color="#FFFFFF" />
+              <View style={[styles.stepDot, { backgroundColor: BRAND.navy }]}>
+                <Check size={12} color={BRAND.white} />
               </View>
               <Text style={styles.stepLabel}>Accepted</Text>
             </View>
-            <View style={[styles.stepLine, { backgroundColor: jobState !== "SCHEDULED" ? COLORS.green : "#E8E3DB" }]} />
+            <View style={[styles.stepLine, { backgroundColor: jobState !== "SCHEDULED" ? BRAND.navy : BRAND.navy14 }]} />
             <View style={styles.step}>
-              <View style={[styles.stepDot, { backgroundColor: jobState !== "SCHEDULED" ? COLORS.green : "#E8E3DB" }]}>
-                <Check size={12} color="#FFFFFF" />
+              <View style={[styles.stepDot, { backgroundColor: jobState !== "SCHEDULED" ? BRAND.navy : BRAND.ice }]}>
+                <Check size={12} color={jobState !== "SCHEDULED" ? BRAND.white : BRAND.navy} />
               </View>
               <Text style={styles.stepLabel}>On Site</Text>
             </View>
-            <View style={[styles.stepLine, { backgroundColor: jobState === "COMPLETED" ? COLORS.green : "#E8E3DB" }]} />
+            <View style={[styles.stepLine, { backgroundColor: jobState === "COMPLETED" ? BRAND.navy : BRAND.navy14 }]} />
             <View style={styles.step}>
-              <View style={[styles.stepDot, { backgroundColor: jobState === "COMPLETED" ? COLORS.green : "#E8E3DB" }]}>
-                <Check size={12} color="#FFFFFF" />
+              <View style={[styles.stepDot, { backgroundColor: jobState === "COMPLETED" ? BRAND.navy : BRAND.ice }]}>
+                <Check size={12} color={jobState === "COMPLETED" ? BRAND.white : BRAND.navy} />
               </View>
               <Text style={styles.stepLabel}>Completed</Text>
             </View>
@@ -194,7 +198,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
         {jobState === "DISPUTED" && (
           <HzCard style={styles.disputeBannerCard}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <ShieldAlert size={26} color="#FF6B35" />
+              <BrandIcon icon={ShieldAlert} variant="badge" size={20} containerSize={44} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.disputeTitle}>Dispute Logged — Under Admin Review</Text>
                 <Text style={styles.disputeSub}>
@@ -220,7 +224,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
                 onPress={handleStartWork}
               />
               <HzButton
-                label="Raise Dispute / Report Customer Issue ⚠️"
+                label="Raise Dispute / Report Customer Issue"
                 variant="danger"
                 disabled={loading}
                 onPress={() => setDisputeModalVisible(true)}
@@ -231,19 +235,19 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           {jobState === "IN_PROGRESS" && (
             <View style={{ gap: 10, marginTop: 10 }}>
               <TouchableOpacity style={styles.voiceNoteBtn}>
-                <Mic size={18} color="#FFFFFF" />
+                <Mic size={18} color={BRAND.white} />
                 <Text style={styles.voiceNoteText}>Record Work Voice Note (Whisper NLP)</Text>
               </TouchableOpacity>
 
               <HzButton
                 label={loading ? "Updating..." : "Mark Job Finished & Request Customer Approval"}
-                style={{ backgroundColor: COLORS.green }}
+                style={{ backgroundColor: BRAND.navy }}
                 disabled={loading}
                 onPress={handleCompleteWork}
               />
 
               <HzButton
-                label="Raise Dispute / Report Customer Issue ⚠️"
+                label="Raise Dispute / Report Customer Issue"
                 variant="danger"
                 disabled={loading}
                 onPress={() => setDisputeModalVisible(true)}
@@ -254,7 +258,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           {jobState === "COMPLETED" && (
             <View style={{ gap: 10, marginTop: 10 }}>
               <View style={styles.completedNotice}>
-                <CheckCircle2 size={20} color={COLORS.green} />
+                <CheckCircle2 size={20} color={BRAND.navy} />
                 <Text style={styles.completedNoticeText}>Job finished! Itemized invoice sent to customer.</Text>
               </View>
 
@@ -292,7 +296,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
         {invoiceGenerated && (
           <HzCard style={styles.invoiceCard}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 }}>
-              <FileText size={18} color={COLORS.navy} />
+              <FileText size={18} color={BRAND.navy} />
               <Text style={styles.invoiceHeading}>Generated Invoice #INV-1001</Text>
             </View>
 
@@ -329,7 +333,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <AlertTriangle size={22} color="#FF6B35" />
+              <BrandIcon icon={AlertTriangle} variant="badge" size={18} containerSize={36} />
               <Text style={styles.modalTitle}>Report Customer / Job Issue</Text>
             </View>
             <Text style={styles.modalSubtitle}>
@@ -347,11 +351,11 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
                   key={reason}
                   style={[
                     styles.reasonChip,
-                    disputeReason === reason && { backgroundColor: "rgba(255, 107, 53, 0.15)", borderColor: "#FF6B35" },
+                    disputeReason === reason && { backgroundColor: BRAND.ice, borderColor: BRAND.navy },
                   ]}
                   onPress={() => setDisputeReason(reason)}
                 >
-                  <Text style={[styles.reasonChipText, disputeReason === reason && { color: "#FF6B35", fontWeight: "700" }]}>
+                  <Text style={[styles.reasonChipText, disputeReason === reason && { color: BRAND.navy, fontWeight: "700" }]}>
                     {reason}
                   </Text>
                 </TouchableOpacity>
@@ -392,22 +396,22 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   content: {
     flex: 1,
@@ -418,7 +422,7 @@ const styles = StyleSheet.create({
   code: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   badge: {
     paddingHorizontal: 10,
@@ -428,27 +432,27 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   jobTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#1A1A1A",
+    color: BRAND.navy,
     marginTop: 8,
   },
   customerText: {
     fontSize: 12,
-    color: "#555555",
+    color: BRAND.navy75,
     marginTop: 4,
   },
   addressText: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
   },
   addressSubText: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
   },
   stepperRow: {
@@ -458,7 +462,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F5F3EF",
+    borderTopColor: BRAND.navy14,
   },
   step: {
     alignItems: "center",
@@ -474,7 +478,7 @@ const styles = StyleSheet.create({
   stepLabel: {
     fontSize: 10,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   stepLine: {
     flex: 1,
@@ -484,19 +488,19 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   voiceNoteBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
     paddingVertical: 12,
     borderRadius: 20,
   },
   voiceNoteText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -504,39 +508,39 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(76, 175, 132, 0.12)",
+    backgroundColor: BRAND.ice,
     padding: 12,
     borderRadius: 12,
   },
   completedNoticeText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   invoiceCard: {
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
   },
   invoiceHeading: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   itemRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: "#FAF8F5",
+    borderBottomColor: BRAND.navy14,
   },
   itemName: {
     fontSize: 13,
-    color: "#555555",
+    color: BRAND.navy75,
   },
   itemPrice: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   totalRow: {
     flexDirection: "row",
@@ -545,49 +549,49 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "#E8E3DB",
+    borderTopColor: BRAND.navy14,
   },
   totalLabel: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   totalVal: {
     fontSize: 17,
     fontWeight: "800",
-    color: COLORS.green,
+    color: BRAND.navy,
   },
   disputeBannerCard: {
     padding: 14,
-    backgroundColor: "rgba(255, 107, 53, 0.08)",
+    backgroundColor: BRAND.ice35,
     borderWidth: 1,
-    borderColor: "rgba(255, 107, 53, 0.3)",
+    borderColor: BRAND.navy14,
   },
   disputeTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FF6B35",
+    color: BRAND.navy,
   },
   disputeSub: {
     fontSize: 12,
-    color: "#161533",
+    color: BRAND.navy,
     marginTop: 2,
     fontWeight: "600",
   },
   disputeNote: {
     fontSize: 11,
-    color: "#666666",
+    color: BRAND.navy58,
     marginTop: 4,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    backgroundColor: BRAND.navy75,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
   },
   modalContent: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 16,
     padding: 20,
     width: "100%",
@@ -596,31 +600,31 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   modalSubtitle: {
     fontSize: 12,
-    color: "#666666",
+    color: BRAND.navy58,
   },
   reasonChip: {
     padding: 10,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
-    backgroundColor: "#FAF8F5",
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.white,
   },
   reasonChipText: {
     fontSize: 12,
-    color: "#161533",
+    color: BRAND.navy,
   },
   textInput: {
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     borderRadius: 8,
     padding: 10,
     fontSize: 12,
-    color: "#161533",
-    backgroundColor: "#FAF8F5",
+    color: BRAND.navy,
+    backgroundColor: BRAND.white,
     textAlignVertical: "top",
     marginTop: 6,
   },

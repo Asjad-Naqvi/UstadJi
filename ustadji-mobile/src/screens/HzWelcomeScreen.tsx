@@ -12,10 +12,10 @@ import {
 } from "react-native";
 import { BriefcaseBusiness, MessageCircle, Search } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
+import { BRAND } from "../theme/brand";
+import type { LucideIcon } from "lucide-react-native";
 
-const NAVY = "#1C1B33";
-const MUTED = "#9B9B9B";
-const BG = "#FAF8F5";
 const { width: SCREEN_W } = Dimensions.get("window");
 const CARD_WIDTH = SCREEN_W - 48;
 const CARD_GAP = 16;
@@ -24,7 +24,7 @@ interface CardData {
   id: string;
   title: string;
   body: string;
-  icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
+  icon: LucideIcon;
 }
 
 const CARDS: CardData[] = [
@@ -115,7 +115,7 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
       <View style={styles.hero}>
         <Text style={styles.headline}>
           Your Expert,{"\n"}
-          <Text style={{ color: NAVY }}>At Your Door.</Text>
+          <Text style={{ color: BRAND.navy }}>At Your Door.</Text>
         </Text>
         <Text style={styles.subtitle}>
           Connecting customers with local service professionals through AI-powered booking.
@@ -139,8 +139,8 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
               key={card.id}
               style={[styles.card, { width: CARD_WIDTH, marginRight: idx < CARDS.length - 1 ? CARD_GAP : 0 }]}
             >
-              <View style={styles.cardIconBadge}>
-                <card.icon size={24} color="#0284C7" strokeWidth={1.8} />
+              <View style={{ marginBottom: 16 }}>
+                <BrandIcon icon={card.icon} variant="badge" size={24} containerSize={56} />
               </View>
               <Text style={styles.cardTitle}>{card.title}</Text>
               <Text style={styles.cardBody}>{card.body}</Text>
@@ -158,7 +158,7 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
                 styles.dot,
                 {
                   width: idx === activeCard ? 24 : 8,
-                  backgroundColor: idx === activeCard ? NAVY : "#D8D8D8",
+                  backgroundColor: idx === activeCard ? BRAND.navy : BRAND.navy14,
                 },
               ]}
             />
@@ -183,7 +183,7 @@ export const HzWelcomeScreen: React.FC<HzWelcomeScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: BG,
+    backgroundColor: BRAND.white,
   },
   topBar: {
     height: 56,
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     fontSize: 17,
     fontWeight: "600",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   skipBtn: {
     marginLeft: "auto",
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   skipText: {
     fontSize: 14,
     fontWeight: "500",
-    color: MUTED,
+    color: BRAND.navy58,
   },
   hero: {
     paddingHorizontal: 24,
@@ -218,14 +218,14 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: "700",
     lineHeight: 34,
-    color: "#1A1A1A",
+    color: BRAND.navy,
     letterSpacing: -0.3,
   },
   subtitle: {
     marginTop: 10,
     fontSize: 14,
     lineHeight: 21,
-    color: MUTED,
+    color: BRAND.navy75,
   },
   carouselArea: {
     flex: 1,
@@ -234,34 +234,25 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#EEEEF0",
+    borderColor: BRAND.navy14,
     padding: 20,
     minHeight: 190,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: NAVY,
+    shadowColor: BRAND.navy,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
   },
-  cardIconBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: "#E0F2FE",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
   cardTitle: {
     fontSize: 16,
     fontWeight: "700",
     lineHeight: 22,
-    color: "#1A1A1A",
+    color: BRAND.navy,
     letterSpacing: -0.15,
     textAlign: "center",
   },
@@ -269,7 +260,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     fontSize: 13,
     lineHeight: 20,
-    color: MUTED,
+    color: BRAND.navy75,
     textAlign: "center",
   },
   dots: {
@@ -300,11 +291,11 @@ const styles = StyleSheet.create({
   },
   loginText: {
     fontSize: 14,
-    color: MUTED,
+    color: BRAND.navy75,
   },
   loginLink: {
     fontSize: 14,
     fontWeight: "500",
-    color: NAVY,
+    color: BRAND.navy,
   },
 });

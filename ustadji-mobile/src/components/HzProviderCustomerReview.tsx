@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Star } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { BRAND } from "../theme/brand";
 import { HzButton } from "./HzPrimitives";
 import { api, Review } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
@@ -76,8 +76,8 @@ export const HzProviderCustomerReview: React.FC<HzProviderCustomerReviewProps> =
               <Star
                 key={star}
                 size={18}
-                color={star <= savedReview.rating ? "#FFC107" : "#E8E3DB"}
-                fill={star <= savedReview.rating ? "#FFC107" : "transparent"}
+                color={star <= savedReview.rating ? BRAND.navy : BRAND.navy14}
+                fill={star <= savedReview.rating ? BRAND.navy : "transparent"}
               />
             ))}
             <Text style={styles.ratingText}>{savedReview.rating}/5</Text>
@@ -101,8 +101,8 @@ export const HzProviderCustomerReview: React.FC<HzProviderCustomerReviewProps> =
               >
                 <Star
                   size={24}
-                  color={star <= rating ? "#FFC107" : "#E8E3DB"}
-                  fill={star <= rating ? "#FFC107" : "transparent"}
+                  color={star <= rating ? BRAND.navy : BRAND.navy14}
+                  fill={star <= rating ? BRAND.navy : "transparent"}
                 />
               </TouchableOpacity>
             ))}
@@ -152,38 +152,38 @@ export const HzProviderCustomerReview: React.FC<HzProviderCustomerReviewProps> =
 const styles = StyleSheet.create({
   container: {
     borderTopWidth: 1,
-    borderTopColor: "#EEEAE3",
+    borderTopColor: BRAND.navy14,
     marginTop: 12,
     paddingTop: 10,
   },
-  heading: { color: COLORS.navy, fontSize: 12, fontWeight: "700" },
-  subtitle: { color: "#777777", fontSize: 11, marginTop: 4 },
-  ratingHint: { color: "#777777", fontSize: 11, marginTop: 5 },
+  heading: { color: BRAND.navy, fontSize: 12, fontWeight: "700" },
+  subtitle: { color: BRAND.navy58, fontSize: 11, marginTop: 4 },
+  ratingHint: { color: BRAND.navy58, fontSize: 11, marginTop: 5 },
   stars: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 8 },
-  ratingText: { color: COLORS.navy, fontSize: 12, fontWeight: "700", marginLeft: 3 },
-  comment: { color: "#444444", fontSize: 12, marginTop: 7, lineHeight: 17 },
-  tags: { color: COLORS.green, fontSize: 11, marginTop: 7 },
+  ratingText: { color: BRAND.navy, fontSize: 12, fontWeight: "700", marginLeft: 3 },
+  comment: { color: BRAND.navy75, fontSize: 12, marginTop: 7, lineHeight: 17 },
+  tags: { color: BRAND.navy, fontSize: 11, marginTop: 7 },
   input: {
     minHeight: 64,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     borderRadius: 8,
     padding: 9,
     marginTop: 10,
-    color: COLORS.navy,
+    color: BRAND.navy,
     textAlignVertical: "top",
   },
   tagList: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 9 },
   tag: {
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     borderRadius: 16,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
-  selectedTag: { borderColor: COLORS.green, backgroundColor: "rgba(76, 175, 132, 0.12)" },
-  tagText: { color: "#555555", fontSize: 11 },
-  selectedTagText: { color: COLORS.green, fontWeight: "700" },
-  error: { color: "#DC2626", fontSize: 12, marginTop: 8 },
+  selectedTag: { borderColor: BRAND.navy, backgroundColor: BRAND.ice },
+  tagText: { color: BRAND.navy75, fontSize: 11 },
+  selectedTagText: { color: BRAND.navy, fontWeight: "700" },
+  error: { color: BRAND.navy, fontSize: 12, marginTop: 8 },
   submitButton: { marginTop: 10 },
 });

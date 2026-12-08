@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React from "react";
 import {
   View,
@@ -5,7 +6,8 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Image,
+  TextInput,
+  ActivityIndicator,
 } from "react-native";
 import {
   ArrowLeft,
@@ -22,56 +24,84 @@ import {
   Camera,
   Mic,
   Bot,
+  MapPin,
 } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzCard, HzButton } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
+import { api, Provider, ProviderSummary } from "../services/api";
 
 interface HomeScreenProps {
   user?: any;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   onNavigate: (screen: string) => void;
   onSelectTrade?: (trade: string | null) => void;
+  onViewProvider?: (provider: Provider) => void;
   onBack: () => void;
 }
 
 const CATEGORIES = [
-  { id: "plumbing", name: "Plumbing", trade: "Plumber", icon: Wrench, count: "42 Ustads" },
-  { id: "electrician", name: "Electrician", trade: "Electrician", icon: Zap, count: "58 Ustads" },
-  { id: "ac", name: "AC Repair", trade: "HVAC", icon: Wind, count: "31 Ustads" },
-  { id: "cleaning", name: "Cleaning", trade: "Cleaner", icon: Sparkles, count: "29 Ustads" },
-  { id: "carpenter", name: "Carpentry", trade: "Carpenter", icon: Hammer, count: "19 Ustads" },
-  { id: "appliances", name: "Appliance", trade: "Appliance", icon: Tv, count: "25 Ustads" },
+  { id: "plumber", name: "Plumbing", trade: "Plumber", icon: Wrench },
+  { id: "electrician", name: "Electrician", trade: "Electrician", icon: Zap },
+  { id: "hvac", name: "AC Repair", trade: "HVAC", icon: Wind },
+  { id: "cleaner", name: "Cleaning", trade: "Cleaner", icon: Sparkles },
+  { id: "carpenter", name: "Carpentry", trade: "Carpenter", icon: Hammer },
+  { id: "appliance", name: "Appliance", trade: "Appliance", icon: Tv },
 ];
 
-const FEATURED_USTADS = [
-  {
-    id: "1e1a0343-e483-47f4-bdb3-7e120017ce84",
-    name: "Ustad Tariq Mehmood",
-    trade: "Master Plumber",
-    rating: "4.9",
-    reviews: "128",
-    price: "Rs. 800/hr",
-    sector: "F-8, Islamabad",
-    avatar: "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
-    verified: true,
-  },
-  {
-    id: "765abe5f-b21c-412d-beaf-c2b98ccb66fd",
-    name: "Ustad Rashid Ali",
-    trade: "HVAC & AC Expert",
-    rating: "4.8",
-    reviews: "94",
-    price: "Rs. 1,000/hr",
-    sector: "G-11, Islamabad",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    verified: true,
-  },
-];
+export const HzHomeScreen: React.FC<HomeScreenProps> = ({
+  user,
+  searchQuery = "",
+  onSearchChange,
+  onNavigate,
+  onSelectTrade,
+  onViewProvider,
+  onBack,
+}) => {
+  const [searchText, setSearchText] = React.useState(searchQuery);
+  const [summary, setSummary] = React.useState<ProviderSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = React.useState(true);
+  const [summaryError, setSummaryError] = React.useState<string | null>(null);
+  const [summaryRetryKey, setSummaryRetryKey] = React.useState(0);
 
-export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSelectTrade, onBack }) => {
-  const firstName = user?.fullName ? user.fullName.split(" ")[0] : "Zain";
-  const sector = user?.customerProfile?.sector || user?.sector || "F-7/2";
-  const city = user?.customerProfile?.city || user?.city || "Islamabad";
-  const location = `${sector}, ${city}`;
+  React.useEffect(() => {
+    setSearchText(searchQuery);
+  }, [searchQuery]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        setSummaryLoading(true);
+        setSummaryError(null);
+        const result = await api.getProviderSummary();
+        if (!cancelled) setSummary(result);
+      } catch (error) {
+        if (!cancelled) {
+          setSummaryError(error instanceof Error ? error.message : "Could not load providers");
+        }
+      } finally {
+        if (!cancelled) setSummaryLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [summaryRetryKey]);
+
+  const firstName = user?.fullName ? user.fullName.split(" ")[0] : "there";
+  const sector = user?.customerProfile?.sector || user?.sector;
+  const city = user?.customerProfile?.city || user?.city;
+  const location = sector || city ? [sector, city].filter(Boolean).join(", ") : "Set your service location";
+  const submitSearch = () => {
+    onSearchChange?.(searchText.trim());
+    onSelectTrade?.(null);
+    onNavigate("explore");
+  };
+  const countForCategory = (categoryId: string) =>
+    summary?.categories.find((category) => category.id === categoryId)?.count ?? 0;
+  const featuredProviders = summary?.featuredProviders ?? [];
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
@@ -81,17 +111,20 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
           onPress={onBack}
           style={styles.backBtn}
         >
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.greetingText}>Assalam-o-Alaikum, {firstName}! 👋</Text>
-          <Text style={styles.locationText}>📍 {location}</Text>
+          <Text style={styles.greetingText}>Assalam-o-Alaikum, {firstName}!</Text>
+          <View style={styles.locationRow}>
+            <BrandIcon icon={MapPin} variant="inline" size={14} color={BRAND.navy75} />
+            <Text style={styles.locationText}>{location}</Text>
+          </View>
         </View>
         <TouchableOpacity
           style={styles.aiBadge}
           onPress={() => onNavigate("ai_chat")}
         >
-          <Bot size={20} color="#FFFFFF" />
+          <BrandIcon icon={Bot} variant="inline" size={20} color={BRAND.white} />
           <Text style={styles.aiBadgeText}>AI Assistant</Text>
         </TouchableOpacity>
       </View>
@@ -104,7 +137,10 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
       >
         <View style={styles.heroContent}>
           <View style={styles.heroHeader}>
-            <Text style={styles.heroTag}>⚡ AI Multimodal Diagnosis</Text>
+            <View style={styles.heroTag}>
+              <BrandIcon icon={Zap} variant="inline" size={14} />
+              <Text style={styles.heroTagText}>AI Multimodal Diagnosis</Text>
+            </View>
           </View>
           <Text style={styles.heroTitle}>Koi masla hai home services mein?</Text>
           <Text style={styles.heroSubtitle}>
@@ -113,33 +149,38 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
 
           <View style={styles.heroActions}>
             <View style={styles.mediaPill}>
-              <Camera size={16} color={COLORS.navy} />
+              <Camera size={16} color={BRAND.navy} />
               <Text style={styles.mediaPillText}>Photo</Text>
             </View>
             <View style={styles.mediaPill}>
-              <Mic size={16} color={COLORS.navy} />
+              <Mic size={16} color={BRAND.navy} />
               <Text style={styles.mediaPillText}>Voice</Text>
             </View>
             <View style={styles.heroCta}>
               <Text style={styles.heroCtaText}>Start Diagnosis</Text>
-              <ChevronRight size={16} color="#FFFFFF" />
+              <ChevronRight size={16} color={BRAND.navy} />
             </View>
           </View>
         </View>
       </TouchableOpacity>
 
       {/* SEARCH BAR */}
-      <TouchableOpacity
-        style={styles.searchBar}
-        onPress={() => {
-          onSelectTrade?.(null);
-          onNavigate("explore");
-        }}
-        activeOpacity={0.8}
-      >
-        <Search size={20} color={COLORS.textMuted} />
-        <Text style={styles.searchPlaceholder}>Search &quot;Plumber&quot;, &quot;AC Service&quot;, &quot;Electrician&quot;...</Text>
-      </TouchableOpacity>
+      <View style={styles.searchBar}>
+        <Search size={20} color={BRAND.navy58} />
+        <TextInput
+          value={searchText}
+          onChangeText={setSearchText}
+          onSubmitEditing={submitSearch}
+          returnKeyType="search"
+          placeholder={'Search "Plumber", "AC Service", "F-10"...'}
+          placeholderTextColor={BRAND.navy58}
+          style={styles.searchInput}
+          accessibilityLabel="Search service providers"
+        />
+        <TouchableOpacity onPress={submitSearch} accessibilityLabel="Submit provider search">
+          <Search size={18} color={BRAND.navy} />
+        </TouchableOpacity>
+      </View>
 
       {/* CATEGORIES */}
       <View style={styles.sectionHeader}>
@@ -147,6 +188,7 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
         <TouchableOpacity
           onPress={() => {
             onSelectTrade?.(null);
+            onSearchChange?.("");
             onNavigate("explore");
           }}
         >
@@ -163,23 +205,38 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
               style={styles.categoryCard}
               onPress={() => {
                 onSelectTrade?.(cat.trade);
+                onSearchChange?.("");
                 onNavigate("explore");
               }}
               activeOpacity={0.8}
             >
-              <View style={styles.iconCircle}>
-                <Icon size={22} color={COLORS.navy} />
-              </View>
+              <BrandIcon icon={Icon} variant="badge" size={22} />
               <Text style={styles.categoryName}>{cat.name}</Text>
-              <Text style={styles.categoryCount}>{cat.count}</Text>
+              <Text style={styles.categoryCount}>
+                {summaryLoading
+                  ? "Loading…"
+                  : summaryError
+                    ? "Unavailable"
+                    : `${countForCategory(cat.id)} available`}
+              </Text>
             </TouchableOpacity>
           );
         })}
       </View>
+      {summaryError && (
+        <HzCard style={styles.summaryState}>
+          <Text style={styles.summaryStateText}>Could not load live provider counts.</Text>
+          <HzButton
+            label="Retry"
+            variant="secondary"
+            onPress={() => setSummaryRetryKey((key) => key + 1)}
+          />
+        </HzCard>
+      )}
 
       {/* FEATURED USTADS */}
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Top Verified Ustads</Text>
+        <Text style={styles.sectionTitle}>Top Rated Ustads</Text>
         <TouchableOpacity
           onPress={() => {
             onSelectTrade?.(null);
@@ -190,30 +247,51 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
         </TouchableOpacity>
       </View>
 
-      {FEATURED_USTADS.map((ustad) => (
+      {summaryLoading ? (
+        <HzCard style={styles.summaryState}>
+          <ActivityIndicator color={BRAND.navy} />
+          <Text style={styles.summaryStateText}>Loading featured providers…</Text>
+        </HzCard>
+      ) : summaryError ? (
+        <HzCard style={styles.summaryState}>
+          <Text style={styles.summaryStateText}>Featured providers are temporarily unavailable.</Text>
+        </HzCard>
+      ) : featuredProviders.length === 0 ? (
+        <HzCard style={styles.summaryState}>
+          <Text style={styles.summaryStateText}>No featured providers are available right now.</Text>
+        </HzCard>
+      ) : featuredProviders.map((ustad) => (
         <HzCard
           key={ustad.id}
           style={styles.ustadCard}
-          onPress={() => onNavigate("provider_profile")}
+          onPress={() => onViewProvider?.(ustad)}
         >
           <View style={styles.ustadRow}>
-            <Image source={{ uri: ustad.avatar }} style={styles.ustadAvatar} />
+            <View style={styles.ustadAvatar}>
+              <Text style={styles.ustadInitial}>{ustad.fullName.charAt(0).toUpperCase()}</Text>
+            </View>
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Text style={styles.ustadName}>{ustad.name}</Text>
-                {ustad.verified && <ShieldCheck size={16} color={COLORS.green} />}
+                <Text style={styles.ustadName}>{ustad.fullName}</Text>
+                {ustad.providerProfile?.isVerified &&                 <BrandIcon icon={ShieldCheck} variant="inline" size={16} />}
               </View>
-              <Text style={styles.ustadTrade}>{ustad.trade} • {ustad.sector}</Text>
+              <Text style={styles.ustadTrade}>
+                {ustad.providerProfile?.trade} • {ustad.providerProfile?.sectorsCovered}
+              </Text>
 
               <View style={styles.ratingRow}>
-                <Star size={14} color={COLORS.gold} fill={COLORS.gold} />
-                <Text style={styles.ratingText}>{ustad.rating}</Text>
-                <Text style={styles.reviewsText}>({ustad.reviews} reviews)</Text>
+                <BrandIcon icon={Star} variant="inline" size={14} />
+                <Text style={styles.ratingText}>
+                  {ustad.reviewSummary?.averageRating?.toFixed(1) ?? "New"}
+                </Text>
+                <Text style={styles.reviewsText}>
+                  ({ustad.reviewSummary?.reviewCount ?? 0} reviews)
+                </Text>
               </View>
             </View>
 
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={styles.ustadPrice}>{ustad.price}</Text>
+              <Text style={styles.ustadPrice}>PKR {ustad.providerProfile?.hourlyRate}/hr</Text>
               <TouchableOpacity
                 style={styles.bookButton}
                 onPress={() => onNavigate("ai_chat")}
@@ -233,7 +311,7 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({ user, onNavigate, onSe
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingTop: 16,
   },
@@ -246,36 +324,36 @@ const styles = StyleSheet.create({
   backBtn: {
     padding: 6,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   greetingText: {
     fontSize: 18,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   locationText: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
   },
   aiBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
   },
   aiBadgeText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 12,
     fontWeight: "600",
   },
   heroBanner: {
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     borderRadius: 20,
     padding: 18,
     marginBottom: 16,
@@ -288,23 +366,28 @@ const styles = StyleSheet.create({
     flexDirection: "row",
   },
   heroTag: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.green,
-    backgroundColor: "rgba(76, 175, 132, 0.15)",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: BRAND.ice,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
+  heroTagText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: BRAND.navy,
+  },
   heroTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: BRAND.white,
     lineHeight: 24,
   },
   heroSubtitle: {
     fontSize: 12,
-    color: "#D1D5DB",
+    color: BRAND.white75,
     lineHeight: 18,
   },
   heroActions: {
@@ -317,7 +400,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
@@ -325,38 +408,41 @@ const styles = StyleSheet.create({
   mediaPillText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   heroCta: {
     marginLeft: "auto",
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: COLORS.green,
+    backgroundColor: BRAND.ice,
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 14,
   },
   heroCtaText: {
-    color: "#FFFFFF",
+    color: BRAND.navy,
     fontSize: 12,
     fontWeight: "700",
   },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     paddingHorizontal: 14,
     height: 48,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     marginBottom: 20,
     gap: 10,
   },
-  searchPlaceholder: {
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 0,
     fontSize: 13,
-    color: COLORS.textMuted,
+    color: BRAND.navy,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -367,12 +453,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   seeAll: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   categoryGrid: {
     flexDirection: "row",
@@ -382,31 +468,38 @@ const styles = StyleSheet.create({
   },
   categoryCard: {
     width: "31%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 16,
     padding: 12,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
-  iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.bg,
+  locationRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 4,
     marginBottom: 6,
   },
   categoryName: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   categoryCount: {
     fontSize: 10,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
+  },
+  summaryState: {
+    marginBottom: 12,
+    alignItems: "center",
+    gap: 8,
+  },
+  summaryStateText: {
+    fontSize: 12,
+    color: BRAND.navy75,
+    textAlign: "center",
   },
   ustadCard: {
     marginBottom: 12,
@@ -420,15 +513,23 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
+    backgroundColor: BRAND.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ustadInitial: {
+    color: BRAND.navy,
+    fontSize: 20,
+    fontWeight: "700",
   },
   ustadName: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   ustadTrade: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
   },
   ratingRow: {
@@ -440,26 +541,26 @@ const styles = StyleSheet.create({
   ratingText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   reviewsText: {
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
   },
   ustadPrice: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginBottom: 6,
   },
   bookButton: {
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 14,
   },
   bookButtonText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 12,
     fontWeight: "600",
   },

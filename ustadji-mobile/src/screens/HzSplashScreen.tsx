@@ -8,11 +8,8 @@ import {
   StyleSheet,
 } from "react-native";
 import { Drill, Hammer, Nut, Paintbrush, PaintRoller, Wrench, Zap } from "lucide-react-native";
-
-const NAVY = "#161533";
-const BG = "#FAF8F5";
-const MUTED = "#9B9B9B";
-const TRACK = "#E8E3DB";
+import { BrandIcon } from "../components/BrandIcon";
+import { BRAND } from "../theme/brand";
 
 const FLOATING_TOOLS = [
   { icon: Wrench, top: "14%", left: "9%" },
@@ -105,7 +102,7 @@ export const HzSplashScreen: React.FC<HzSplashScreenProps> = ({ onFinish }) => {
               },
             ]}
           >
-            <Icon size={28} color="#9C835F" strokeWidth={1.7} />
+            <BrandIcon icon={Icon} variant="badge" size={18} containerSize={44} />
           </Animated.View>
         );
       })}
@@ -145,14 +142,14 @@ export const HzSplashScreen: React.FC<HzSplashScreenProps> = ({ onFinish }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: BG,
+    backgroundColor: BRAND.white,
     alignItems: "center",
     justifyContent: "center",
   },
   toolIcon: {
     position: "absolute",
-    width: 28,
-    height: 28,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -167,20 +164,20 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 32,
     fontWeight: "600",
-    color: "#1A1A1A",
+    color: BRAND.navy,
     textAlign: "center",
   },
   taglineEn: {
     marginTop: 8,
     fontSize: 14,
-    color: MUTED,
+    color: BRAND.navy75,
     textAlign: "center",
     lineHeight: 20,
   },
   taglineUr: {
     marginTop: 4,
     fontSize: 14,
-    color: MUTED,
+    color: BRAND.navy75,
     textAlign: "center",
     lineHeight: 20,
     writingDirection: "rtl",
@@ -190,19 +187,19 @@ const styles = StyleSheet.create({
     width: 160,
     height: 3,
     borderRadius: 2,
-    backgroundColor: TRACK,
+    backgroundColor: BRAND.navy14,
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
     borderRadius: 2,
-    backgroundColor: NAVY,
+    backgroundColor: BRAND.navy,
   },
   footer: {
     position: "absolute",
     bottom: 32,
     fontSize: 11,
-    color: MUTED,
+    color: BRAND.navy58,
     textAlign: "center",
   },
 });
