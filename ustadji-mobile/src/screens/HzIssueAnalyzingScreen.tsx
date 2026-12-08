@@ -1,7 +1,7 @@
 import { BRAND } from "../theme/brand";
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
-import { Bot, Sparkles, CheckCircle2 } from "lucide-react-native";
+import { Bot, CheckCircle2 } from "lucide-react-native";
 export const HzIssueAnalyzingScreen: React.FC<{ onNavigate: (s: string) => void }> = ({
   onNavigate,
 }) => {

@@ -59,14 +59,16 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({
   onBack,
 }) => {
   const [searchText, setSearchText] = React.useState(searchQuery);
+  const [prevSearchQuery, setPrevSearchQuery] = React.useState(searchQuery);
   const [summary, setSummary] = React.useState<ProviderSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = React.useState(true);
   const [summaryError, setSummaryError] = React.useState<string | null>(null);
   const [summaryRetryKey, setSummaryRetryKey] = React.useState(0);
 
-  React.useEffect(() => {
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
     setSearchText(searchQuery);
-  }, [searchQuery]);
+  }
 
   React.useEffect(() => {
     let cancelled = false;

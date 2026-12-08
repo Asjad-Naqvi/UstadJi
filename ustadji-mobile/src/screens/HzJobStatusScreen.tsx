@@ -10,7 +10,7 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { ArrowLeft, Clock, Phone, MapPin, CheckCircle2, RotateCcw, XCircle, FileText, AlertTriangle, ShieldAlert, Star, Calendar } from "lucide-react-native";
+import { ArrowLeft, Phone, AlertTriangle, ShieldAlert, Star, Calendar } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 

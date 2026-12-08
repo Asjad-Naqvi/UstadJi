@@ -7,16 +7,12 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import {
   Calendar,
   Clock,
-  ShieldCheck,
   CheckCircle,
   AlertCircle,
-  RotateCcw,
-  User,
   ArrowLeft,
   XCircle,
   Zap,
@@ -24,7 +20,7 @@ import {
   Lock,
   Star,
 } from "lucide-react-native";
-import { HzButton, HzCard, HzChip } from "../components/HzPrimitives";
+import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 import { api } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
@@ -88,7 +84,7 @@ export const HzBookingScheduleScreen: React.FC<{
       setErrorMsg(null);
       const data = await api.getBookings(customerId);
       setMyBookings(data);
-    } catch (err) {
+    } catch {
       setErrorMsg("Failed to load customer bookings from backend");
     } finally {
       setLoading(false);
@@ -99,7 +95,7 @@ export const HzBookingScheduleScreen: React.FC<{
     try {
       const data = await api.getBookings(customerId);
       setMyBookings(data);
-    } catch (err) {
+    } catch {
       // silent refresh
     }
   }
@@ -112,7 +108,7 @@ export const HzBookingScheduleScreen: React.FC<{
       if (data.length > 0 && (!selectedProvider || !data.some((p: any) => p.id === selectedProvider.id))) {
         setSelectedProvider(data[0]);
       }
-    } catch (err) {
+    } catch {
       setErrorMsg("Failed to load providers from backend");
     } finally {
       setLoading(false);

@@ -79,14 +79,16 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [searchDraft, setSearchDraft] = useState(searchQuery);
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
 
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
   const searchSector = getSearchSector(searchQuery);
   const effectiveSector = searchSector || userSector;
 
-  React.useEffect(() => {
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
     setSearchDraft(searchQuery);
-  }, [searchQuery]);
+  }
 
   React.useEffect(() => {
     let cancelled = false;

@@ -9,7 +9,7 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { ArrowLeft, CheckCircle2, Clock, Phone, MapPin, Mic, FileText, Check, AlertTriangle, ShieldAlert } from "lucide-react-native";
+import { ArrowLeft, CheckCircle2, Clock, MapPin, Mic, FileText, Check, AlertTriangle, ShieldAlert } from "lucide-react-native";
 import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";

@@ -8,7 +8,7 @@ import {
   StyleSheet,
   Image,
 } from "react-native";
-import { ArrowLeft, Edit3, CheckCircle, ShieldAlert, Sparkles, ChevronRight, Mic } from "lucide-react-native";
+import { ArrowLeft, Edit3, CheckCircle, Sparkles, Mic } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 
