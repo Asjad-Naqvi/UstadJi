@@ -1,8 +1,10 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   BadRequestException,
+  OnModuleInit,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { SlotLockService } from "../redis/slot-lock.service";
@@ -24,8 +26,12 @@ export interface TimeSlot {
   reason?: string;
 }
 
+const DEFAULT_ISSUE_DESCRIPTION = "Scheduled home service request";
+
 @Injectable()
-export class BookingsService {
+export class BookingsService implements OnModuleInit {
+  private readonly logger = new Logger(BookingsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly slotLockService: SlotLockService,
@@ -33,6 +39,49 @@ export class BookingsService {
     private readonly queueService: QueueService,
     private readonly bookingMatchingService: BookingMatchingService
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    try {
+      const repaired = await this.backfillNullIssueDescriptions();
+      if (repaired > 0) {
+        this.logger.warn(`Backfilled issueDescription for ${repaired} booking(s).`);
+      }
+    } catch (error) {
+      this.logger.error(
+        "Failed to backfill null booking issueDescription values.",
+        error instanceof Error ? error.stack : undefined
+      );
+    }
+  }
+
+  private backfillNullIssueDescriptions(): Promise<number> {
+    return this.prisma.$executeRaw`
+      UPDATE "Booking"
+      SET "issueDescription" = 'Scheduled home service request'
+      WHERE "issueDescription" IS NULL
+    `;
+  }
+
+  private isIssueDescriptionNullConversionError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    let fieldName = "";
+    let foundValue = "";
+
+    if (typeof error === "object" && error !== null && "meta" in error) {
+      const meta = error.meta;
+      if (typeof meta === "object" && meta !== null) {
+        if ("field_name" in meta && typeof meta.field_name === "string") {
+          fieldName = meta.field_name;
+        }
+        if ("found" in meta && typeof meta.found === "string") {
+          foundValue = meta.found;
+        }
+      }
+    }
+
+    const details = `${message} ${fieldName} ${foundValue}`.toLowerCase();
+    return details.includes("issuedescription") && details.includes("null");
+  }
 
   /**
    * Synchronizes provider availability in real time based on configured
@@ -155,7 +204,10 @@ export class BookingsService {
    * 3. Starts 30-min response window if manual approval
    */
   async createBooking(dto: CreateBookingDto) {
-    return this.bookingMatchingService.createBooking(dto);
+    return this.bookingMatchingService.createBooking({
+      ...dto,
+      issueDescription: dto.issueDescription?.trim() || DEFAULT_ISSUE_DESCRIPTION,
+    });
   }
 
   /**
@@ -230,6 +282,7 @@ export class BookingsService {
         appointmentDate: newAppointmentDate,
         startTime: dto.newStartTime,
         endTime: dto.newEndTime,
+        issueDescription: booking.issueDescription?.trim() || DEFAULT_ISSUE_DESCRIPTION,
         lockKey,
         rescheduleReason: dto.reason,
         statusHistory: {
@@ -318,6 +371,7 @@ export class BookingsService {
       where: { id: bookingId },
       data: {
         status: dto.status,
+        issueDescription: booking.issueDescription?.trim() || DEFAULT_ISSUE_DESCRIPTION,
         ...(dto.status === "DISPUTED" && { cancellationReason: dto.reason }),
         statusHistory: {
           create: {
@@ -386,7 +440,7 @@ export class BookingsService {
     if (providerId) where.providerId = providerId;
     if (status) where.status = status;
 
-    const bookings = await this.prisma.booking.findMany({
+    const findBookings = () => this.prisma.booking.findMany({
       where,
       include: {
         customer: {
@@ -418,6 +472,11 @@ export class BookingsService {
         },
       },
       orderBy: { createdAt: "desc" },
+    });
+    const bookings = await findBookings().catch(async (error: unknown) => {
+      if (!this.isIssueDescriptionNullConversionError(error)) throw error;
+      await this.backfillNullIssueDescriptions();
+      return findBookings();
     });
     return bookings.map(({ reviews, ...booking }) => {
       const customerReview =
