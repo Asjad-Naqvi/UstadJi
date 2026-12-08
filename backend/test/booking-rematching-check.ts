@@ -316,6 +316,7 @@ function createFixture(
 const request = {
   customerId: "customer-1",
   serviceCategory: "Plumbing",
+  diagnosisInspection: false,
   issueDescription: "Leaking tap",
   appointmentDate: "2030-01-02",
   startTime: "10:00",
@@ -336,6 +337,7 @@ async function main() {
     assert.equal(created.providerId, "provider-1");
     assert.equal(created.serviceCategory, request.serviceCategory);
     assert.equal(created.issueDescription, request.issueDescription);
+    assert.equal(created.diagnosisInspection, false);
     assert.equal(created.appointmentDate.toISOString().slice(0, 10), request.appointmentDate);
     assert.equal(created.startTime, request.startTime);
     assert.equal(created.endTime, request.endTime);

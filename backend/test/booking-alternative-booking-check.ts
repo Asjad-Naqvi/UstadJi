@@ -1,6 +1,9 @@
 import "reflect-metadata";
 import { strict as assert } from "assert";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
 import { BookingMatchingService } from "../src/bookings/booking-matching.service";
+import { CreateBookingDto } from "../src/bookings/dto/booking.dto";
 
 type TestProvider = {
   id: string;
@@ -276,6 +279,7 @@ const request = {
   customerId: "customer-1",
   originalBookingId: "original-booking",
   serviceCategory: "Plumbing",
+  diagnosisInspection: true,
   issueDescription: "New request details",
   appointmentDate: "2030-01-03",
   startTime: "12:00",
@@ -283,6 +287,36 @@ const request = {
 };
 
 async function main() {
+  const dtoBase = {
+    serviceCategory: "Plumbing",
+    appointmentDate: "2030-01-03",
+    startTime: "12:00",
+    endTime: "13:00",
+  };
+  const validServiceDetailCases = [
+    { ...dtoBase, diagnosisInspection: true },
+    { ...dtoBase, diagnosisInspection: true, issueDescription: "Inspect a leak" },
+    { ...dtoBase, diagnosisInspection: false, issueDescription: "Repair a leak" },
+  ];
+  for (const payload of validServiceDetailCases) {
+    assert.deepEqual(await validate(plainToInstance(CreateBookingDto, payload)), []);
+  }
+  assert.notEqual(
+    (await validate(plainToInstance(CreateBookingDto, {
+      ...dtoBase,
+      diagnosisInspection: false,
+    }))).length,
+    0
+  );
+  assert.notEqual(
+    (await validate(plainToInstance(CreateBookingDto, {
+      ...dtoBase,
+      diagnosisInspection: false,
+      issueDescription: "   ",
+    }))).length,
+    0
+  );
+
   const success = createFixture([{ id: "selected-provider" }]);
   try {
     const originalBefore = clone(success.originalBooking);
@@ -296,6 +330,7 @@ async function main() {
     assert.equal(created.providerId, "selected-provider");
     assert.equal(created.status, "PENDING_ACCEPTANCE");
     assert.equal(created.matchingState, "ACTIVE");
+    assert.equal(created.diagnosisInspection, true);
     assert.equal(created.issueDescription, request.issueDescription);
     assert.equal(success.attempts.find((attempt) => attempt.bookingId === created.id)?.status, "OFFERED");
     assert.equal(
@@ -314,6 +349,67 @@ async function main() {
     assert.equal(success.bookings.size, 2);
   } finally {
     success.restore();
+  }
+
+  const initialWithDescription = createFixture([{ id: "initial-provider" }]);
+  try {
+    const created = await initialWithDescription.service.createBooking({
+      ...request,
+      originalBookingId: undefined,
+      diagnosisInspection: false,
+      issueDescription: "Repair the leaking tap",
+      providerId: "initial-provider",
+    });
+    assert.equal(created.diagnosisInspection, false);
+    assert.equal(created.issueDescription, "Repair the leaking tap");
+    assert.equal(created.providerId, "initial-provider");
+  } finally {
+    initialWithDescription.restore();
+  }
+
+  const diagnosisOnly = createFixture([{ id: "inspection-provider" }]);
+  try {
+    const created = await diagnosisOnly.service.createBooking({
+      ...request,
+      originalBookingId: undefined,
+      issueDescription: undefined,
+      diagnosisInspection: true,
+      providerId: "inspection-provider",
+    });
+    assert.equal(created.diagnosisInspection, true);
+    assert.equal(created.issueDescription, null);
+    assert.equal(created.providerId, "inspection-provider");
+  } finally {
+    diagnosisOnly.restore();
+  }
+
+  const alternativeDiagnosisOnly = createFixture([{ id: "selected-provider" }]);
+  try {
+    const created = await alternativeDiagnosisOnly.service.createBooking({
+      ...request,
+      issueDescription: undefined,
+      providerId: "selected-provider",
+    });
+    assert.equal(created.diagnosisInspection, true);
+    assert.equal(created.issueDescription, null);
+  } finally {
+    alternativeDiagnosisOnly.restore();
+  }
+
+  const missingServiceDetails = createFixture([{ id: "selected-provider" }]);
+  try {
+    await assert.rejects(
+      missingServiceDetails.service.createBooking({
+        ...request,
+        diagnosisInspection: false,
+        issueDescription: undefined,
+        providerId: "selected-provider",
+      }),
+      /Diagnosis \/ Inspection or describe/
+    );
+    assert.equal(missingServiceDetails.bookings.size, 1);
+  } finally {
+    missingServiceDetails.restore();
   }
 
   const attempted = createFixture([{ id: "failed-provider" }]);

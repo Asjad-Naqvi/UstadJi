@@ -100,7 +100,8 @@ export interface Booking {
   customerId: string;
   providerId: string;
   serviceCategory: string;
-  issueDescription: string;
+  issueDescription: string | null;
+  diagnosisInspection: boolean;
   appointmentDate: string;
   startTime: string;
   endTime: string;
@@ -481,8 +482,9 @@ export const api = {
     customerId: string;
     providerId: string;
     originalBookingId?: string;
+    diagnosisInspection: boolean;
     serviceCategory: string;
-    issueDescription: string;
+    issueDescription?: string;
     appointmentDate: string;
     startTime: string;
     endTime: string;

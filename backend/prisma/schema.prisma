@@ -97,7 +97,8 @@ model Booking {
   providerId         String?
   provider           User?                  @relation("ProviderBookings", fields: [providerId], references: [id])
   serviceCategory    String                 // "Plumbing", "AC Repair", "Electrical"
-  issueDescription   String
+  issueDescription   String?
+  diagnosisInspection Boolean               @default(false)
   appointmentDate    DateTime               // Date (YYYY-MM-DD)
   startTime          String                 // "10:00"
   endTime            String                 // "11:00"

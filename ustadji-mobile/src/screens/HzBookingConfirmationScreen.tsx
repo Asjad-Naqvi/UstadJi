@@ -5,11 +5,11 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  TextInput,
 } from "react-native";
 import { ArrowLeft, Clock, MapPin, ShieldCheck } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { HzServiceDetails } from "../components/HzServiceDetails";
 import { api, AvailabilitySlot, Booking, BookingAlternativeProvider } from "../services/api";
 import { formatLocalDate } from "../services/local-date";
 
@@ -48,6 +48,7 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
   const [loading, setLoading] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [issueDescription, setIssueDescription] = React.useState("");
+  const [diagnosisInspection, setDiagnosisInspection] = React.useState(false);
   const isAlternativeBooking = Boolean(alternativeBookingContext?.bookingId);
 
   const providerName =
@@ -113,18 +114,18 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
       if (isAlternativeBooking && !serviceCategory?.trim()) {
         throw new Error("The selected provider's service information is unavailable.");
       }
-      if (isAlternativeBooking && !issueDescription.trim()) {
-        throw new Error("Describe the service you need before continuing.");
+      const description = issueDescription.trim();
+      if (!diagnosisInspection && !description) {
+        throw new Error("Select Diagnosis / Inspection or describe the service you need.");
       }
 
       const res = await api.createBooking({
         customerId,
         providerId,
         originalBookingId: alternativeBookingContext?.bookingId,
+        diagnosisInspection,
         serviceCategory: isAlternativeBooking ? serviceCategory! : serviceCategory || "Plumbing",
-        issueDescription: isAlternativeBooking
-          ? issueDescription.trim()
-          : "Scheduled repair booking via App",
+        issueDescription: description || undefined,
         appointmentDate: selectedDate || formatLocalDate(new Date()),
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
@@ -162,38 +163,32 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           <Text style={styles.tradeText}>{providerTrade}</Text>
         </HzCard>
 
-        {isAlternativeBooking && (
+        {mode === "booking" && (
           <>
             <HzCard style={styles.card}>
-              <Text style={styles.cardLabel}>Selected Provider Details</Text>
-              {typeof selectedProvider?.providerProfile?.experienceYears === "number" && (
-                <Text style={styles.inputHint}>
-                  Experience: {selectedProvider.providerProfile.experienceYears} years
-                </Text>
+              {isAlternativeBooking && (
+                <>
+                  <Text style={styles.cardLabel}>Selected Provider Details</Text>
+                  {typeof selectedProvider?.providerProfile?.experienceYears === "number" && (
+                    <Text style={styles.inputHint}>
+                      Experience: {selectedProvider.providerProfile.experienceYears} years
+                    </Text>
+                  )}
+                  {typeof selectedProvider?.providerProfile?.rating === "number" && (
+                    <Text style={styles.inputHint}>
+                      Rating: {selectedProvider.providerProfile.rating.toFixed(1)}
+                      {typeof selectedProvider.providerProfile.reviewCount === "number"
+                        ? ` (${selectedProvider.providerProfile.reviewCount} reviews)`
+                        : ""}
+                    </Text>
+                  )}
+                </>
               )}
-              {typeof selectedProvider?.providerProfile?.rating === "number" && (
-                <Text style={styles.inputHint}>
-                  Rating: {selectedProvider.providerProfile.rating.toFixed(1)}
-                  {typeof selectedProvider.providerProfile.reviewCount === "number"
-                    ? ` (${selectedProvider.providerProfile.reviewCount} reviews)`
-                    : ""}
-                </Text>
-              )}
-            </HzCard>
-            <HzCard style={styles.card}>
-              <Text style={styles.cardLabel}>Describe the service you need *</Text>
-              <Text style={styles.inputHint}>
-                Enter the details again for this new booking.
-              </Text>
-              <TextInput
-                value={issueDescription}
-                onChangeText={setIssueDescription}
-                placeholder="Describe the issue or work required"
-                placeholderTextColor={COLORS.textMuted}
-                multiline
-                textAlignVertical="top"
-                style={styles.issueInput}
-                maxLength={2000}
+              <HzServiceDetails
+                diagnosisInspection={diagnosisInspection}
+                onDiagnosisInspectionChange={setDiagnosisInspection}
+                description={issueDescription}
+                onDescriptionChange={setIssueDescription}
               />
             </HzCard>
           </>
@@ -307,17 +302,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textSecondary,
     marginTop: 6,
-  },
-  issueInput: {
-    minHeight: 96,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 10,
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    backgroundColor: COLORS.inputBg,
   },
   providerName: {
     fontSize: 16,

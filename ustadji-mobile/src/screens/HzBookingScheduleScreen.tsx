@@ -22,6 +22,7 @@ import {
 } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard, HzChip } from "../components/HzPrimitives";
+import { HzServiceDetails } from "../components/HzServiceDetails";
 import { api } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 
@@ -48,6 +49,8 @@ export const HzBookingScheduleScreen: React.FC<{
   );
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const [diagnosisInspection, setDiagnosisInspection] = useState(false);
+  const [issueDescription, setIssueDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -131,6 +134,11 @@ export const HzBookingScheduleScreen: React.FC<{
 
   const handleCreateBooking = async () => {
     if (!selectedProvider || !selectedSlot) return;
+    const description = issueDescription.trim();
+    if (!diagnosisInspection && !description) {
+      setErrorMsg("Select Diagnosis / Inspection or describe the service you need.");
+      return;
+    }
 
     try {
       setLoading(true);
@@ -139,8 +147,9 @@ export const HzBookingScheduleScreen: React.FC<{
       const res = await api.createBooking({
         customerId,
         providerId: selectedProvider.id,
+        diagnosisInspection,
         serviceCategory: selectedProvider.providerProfile?.trade || "Home Service",
-        issueDescription: "Scheduled repair booking via App",
+        issueDescription: description || undefined,
         appointmentDate: selectedDate,
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
@@ -572,6 +581,14 @@ export const HzBookingScheduleScreen: React.FC<{
               );
             })}
           </View>
+
+          <Text style={styles.sectionTitle}>4. Service Details</Text>
+          <HzServiceDetails
+            diagnosisInspection={diagnosisInspection}
+            onDiagnosisInspectionChange={setDiagnosisInspection}
+            description={issueDescription}
+            onDescriptionChange={setIssueDescription}
+          />
 
           {/* SUBMIT BUTTON */}
           <View style={{ marginTop: 24 }}>
