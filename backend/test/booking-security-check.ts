@@ -206,6 +206,39 @@ async function main(){
     const scheduler=new BookingsService({booking:{findUnique:async()=>records[0]}} as any,{acquireSlotLock:async()=>{acquired++;}} as any,{} as any,{} as any,{} as any);
     scheduler.getAvailableSlots=async()=>[{startTime:'10:00',endTime:'11:00',isAvailable:true,isLocked:false}];
     await assert.rejects(()=>scheduler.rescheduleBooking('b1',{newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'23:00'}),/not available/);assert.equal(acquired,0);
+    let repairQueries=0;
+    let bookingReads=0;
+    const repairService=new BookingsService({
+      $executeRaw:async(strings:TemplateStringsArray)=>{repairQueries++;assert.match(strings.join(''),/UPDATE "Booking"/);return 0;},
+      booking:{findMany:async()=>{if(++bookingReads===1)throw new Error('Value null found in non-nullable field issueDescription');return [{reviews:[]}];}},
+    } as any,{} as any,{} as any,{} as any,{} as any);
+    await repairService.onModuleInit();
+    assert.equal((await repairService.findAll()).length,1);
+    assert.equal(repairQueries,2);
+    assert.equal(bookingReads,2);
+    const createService=new BookingsService({} as any,{} as any,{} as any,{} as any,{
+      createBooking:async(dto:any)=>dto,
+    } as any);
+    assert.equal((await createService.createBooking({issueDescription:'   '} as any)).issueDescription,'Scheduled home service request');
+    let lifecycleRow:any={id:'repair-booking',bookingCode:'BK-REPAIR',customerId:'c',providerId:'p',status:'SCHEDULED',appointmentDate:new Date('2030-01-02T00:00:00.000Z'),issueDescription:null,lockKey:null};
+    let lifecycleWrite:any;
+    const lifecycleService=new BookingsService({
+      booking:{
+        findUnique:async()=>({...lifecycleRow}),
+        update:async({data}:any)=>{lifecycleWrite=data;lifecycleRow={...lifecycleRow,...data};return {...lifecycleRow,statusHistory:[]};},
+      },
+    } as any,{
+      acquireSlotLock:async()=>({success:true,lockKey:'replacement-lock'}),
+      releaseSlotLock:async()=>true,
+    } as any,{sendNotification:async()=>undefined} as any,{
+      scheduleAppointmentReminder:()=>undefined,
+      cancelAppointmentReminder:()=>undefined,
+    } as any,{} as any);
+    lifecycleService.getAvailableSlots=async()=>[{startTime:'12:00',endTime:'13:00',isAvailable:true,isLocked:false}];
+    await lifecycleService.rescheduleBooking('repair-booking',{newDate:'2030-01-03',newStartTime:'12:00',newEndTime:'13:00'} as any);
+    assert.equal(lifecycleWrite.issueDescription,'Scheduled home service request');
+    await lifecycleService.updateStatus('repair-booking',{status:'IN_PROGRESS',changedBy:'PROVIDER'} as any);
+    assert.equal(lifecycleWrite.issueDescription,'Scheduled home service request');
     const configured=process.env.JWT_SECRET;delete process.env.JWT_SECRET;assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET='ustadji-super-secret-jwt-key-2026';assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET=configured;
     let connections=0;
     const mockLogger={log:()=>{},warn:()=>{},error:()=>{}};
