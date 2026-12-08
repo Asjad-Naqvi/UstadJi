@@ -18,6 +18,12 @@ import { normalizePakistanPhone } from "../../auth/dto/auth.dto";
 
 export class GetProvidersQueryDto {
   @IsOptional()
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @IsOptional()
   @IsString()
   trade?: string;
 

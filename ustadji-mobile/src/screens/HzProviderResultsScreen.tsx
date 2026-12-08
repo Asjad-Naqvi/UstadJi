@@ -7,8 +7,9 @@ import {
   StyleSheet,
   Image,
   ActivityIndicator,
+  TextInput,
 } from "react-native";
-import { ArrowLeft, ArrowUpDown, Star, ShieldCheck, MapPin, Zap, Clock, Info } from "lucide-react-native";
+import { ArrowLeft, ArrowUpDown, Star, ShieldCheck, MapPin, Zap, Clock, Info, Search, X } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 
@@ -17,6 +18,8 @@ import { api } from "../services/api";
 interface HzProviderResultsScreenProps {
   currentUser?: any;
   selectedTrade?: string | null;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   onBack: () => void;
   onViewProfile: (provider: any) => void;
   onBookProvider: (provider: any) => void;
@@ -51,9 +54,17 @@ const DEFAULT_AVATARS: Record<string, string> = {
   "noman@ustadji.pk": "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80",
 };
 
+function getSearchSector(query: string): string | undefined {
+  return /^[a-z]{1,3}\s*-?\s*\d+(?:\s*\/\s*\d+)?$/i.test(query.trim())
+    ? query.trim()
+    : undefined;
+}
+
 export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = ({
   currentUser,
   selectedTrade,
+  searchQuery = "",
+  onSearchChange,
   onBack,
   onViewProfile,
   onBookProvider,
@@ -67,8 +78,15 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [searchDraft, setSearchDraft] = useState(searchQuery);
 
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
+  const searchSector = getSearchSector(searchQuery);
+  const effectiveSector = searchSector || userSector;
+
+  React.useEffect(() => {
+    setSearchDraft(searchQuery);
+  }, [searchQuery]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -88,8 +106,9 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             : userPrefs;
 
         const data = await api.getProviders({
+          search: searchQuery.trim() || undefined,
           trade: selectedTrade || undefined,
-          sector: userSector,
+          sector: effectiveSector,
           preferredTime,
           prefs,
         });
@@ -114,6 +133,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
             matchPercent: p.matching?.matchPercent,
             matchScore: p.matching?.matchScore ?? 0,
+            badges: p.matching?.badges ?? [],
             avatar: DEFAULT_AVATARS[p.email || ""] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
             verified: p.providerProfile?.isVerified === true,
           }));
@@ -136,7 +156,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, selectedTrade, currentUser, userSector, retryKey]);
+  }, [activeFilter, selectedTrade, currentUser, effectiveSector, searchQuery, retryKey]);
 
   const retry = () => {
     setLoadError(null);
@@ -164,6 +184,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const filters: RefinementFilter[] = ["All Matching", "Top Rated"];
   const activeSortLabel = SORT_OPTIONS.find((s) => s.id === sortBy)?.label || "Best Match";
   const tradeLabel = selectedTrade ? TRADE_LABELS[selectedTrade] || selectedTrade : null;
+  const submitSearch = () => onSearchChange?.(searchDraft.trim());
 
   return (
     <View style={styles.container}>
@@ -176,8 +197,10 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           <Text style={styles.headerTitle}>Matched Ustads</Text>
           <Text style={styles.headerSubtitle}>
             {tradeLabel
-              ? `${tradeLabel} • ${userSector || "Islamabad"}`
-              : `All verified trades • ${userSector || "Islamabad"}`}
+              ? `${tradeLabel} • ${effectiveSector || "Islamabad"}`
+              : searchQuery
+                ? `Search: ${searchQuery} • ${effectiveSector || "Islamabad"}`
+                : `All verified trades • ${effectiveSector || "Islamabad"}`}
           </Text>
         </View>
         {tradeLabel && (
@@ -189,6 +212,33 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
 
       {/* Refinement Chips & Sort Control */}
       <View style={styles.filterRow}>
+        <View style={styles.searchRow}>
+          <Search size={17} color={COLORS.textMuted} />
+          <TextInput
+            value={searchDraft}
+            onChangeText={setSearchDraft}
+            onSubmitEditing={submitSearch}
+            returnKeyType="search"
+            placeholder="Search providers, services, or sectors"
+            placeholderTextColor={COLORS.textMuted}
+            style={styles.searchInput}
+            accessibilityLabel="Edit provider search"
+          />
+          {searchDraft.length > 0 && (
+            <TouchableOpacity
+              onPress={() => {
+                setSearchDraft("");
+                onSearchChange?.("");
+              }}
+              accessibilityLabel="Clear provider search"
+            >
+              <X size={17} color={COLORS.navy} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity onPress={submitSearch} accessibilityLabel="Submit provider search">
+            <Text style={styles.searchAction}>Search</Text>
+          </TouchableOpacity>
+        </View>
         <View style={styles.controlsHeaderRow}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {filters.map((f) => (
@@ -289,6 +339,15 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                     {p.verified && <ShieldCheck size={16} color={COLORS.green} />}
                   </View>
                   <Text style={styles.pTrade}>{p.trade} • {p.experience}</Text>
+                  {p.badges.length > 0 && (
+                    <View style={styles.badgesRow}>
+                      {p.badges.map((badge: string) => (
+                        <View key={badge} style={styles.rankingBadge}>
+                          <Text style={styles.rankingBadgeText}>{badge}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                   <View style={styles.metaRow}>
                     <Star size={14} color="#FFC107" fill="#FFC107" />
                     <Text style={styles.pRating}>
@@ -385,6 +444,29 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E8E3DB",
     gap: 8,
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 40,
+    backgroundColor: "#FAF8F5",
+    borderWidth: 1,
+    borderColor: "#E8E3DB",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 6,
+    fontSize: 12,
+    color: COLORS.navy,
+  },
+  searchAction: {
+    color: COLORS.navy,
+    fontSize: 12,
+    fontWeight: "700",
   },
   controlsHeaderRow: {
     flexDirection: "row",
@@ -518,6 +600,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#9B9B9B",
     marginTop: 2,
+  },
+  badgesRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5,
+    marginTop: 5,
+  },
+  rankingBadge: {
+    backgroundColor: "#DCEBFF",
+    borderRadius: 9,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  rankingBadgeText: {
+    color: COLORS.navy,
+    fontSize: 9,
+    fontWeight: "700",
   },
   metaRow: {
     flexDirection: "row",

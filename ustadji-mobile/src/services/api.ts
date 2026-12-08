@@ -89,9 +89,15 @@ export interface Provider {
     matchScore: number;
     matchPercent: number;
     sectorFallback: boolean;
+    badges?: string[];
     breakdown: Record<string, number>;
     weightsApplied: Record<string, number>;
   };
+}
+
+export interface ProviderSummary {
+  categories: { id: string; name: string; count: number }[];
+  featuredProviders: Provider[];
 }
 
 export interface Booking {
@@ -294,10 +300,17 @@ export const api = {
   },
 
   // Providers
+  async getProviderSummary(): Promise<ProviderSummary> {
+    const res = await fetch(`${API_BASE_URL}/providers/summary`);
+    if (!res.ok) throw new Error("Failed to fetch provider summary");
+    return res.json() as Promise<ProviderSummary>;
+  },
+
   async getProviders(
     tradeOrParams?:
       | string
       | {
+          search?: string;
           trade?: string;
           sector?: string;
           date?: string;
@@ -311,6 +324,7 @@ export const api = {
     let url = `${API_BASE_URL}/providers`;
     const params = new URLSearchParams();
     if (typeof tradeOrParams === "object" && tradeOrParams !== null) {
+      if (tradeOrParams.search) params.append("search", tradeOrParams.search);
       if (tradeOrParams.trade) params.append("trade", tradeOrParams.trade);
       if (tradeOrParams.sector) params.append("sector", tradeOrParams.sector);
       if (tradeOrParams.date) params.append("date", tradeOrParams.date);

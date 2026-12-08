@@ -337,6 +337,10 @@ export default function App() {
   const [reschedulingBooking, setReschedulingBooking] = useState<Booking | null>(null);
   const [currentBooking, setCurrentBooking] = useState<Booking | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [providerProfileReturnScreen, setProviderProfileReturnScreen] = useState<
+    "main" | "provider-results"
+  >("provider-results");
 
   const visibleOwnProviderProfile =
     ownProviderProfile?.id === currentUser?.id ? ownProviderProfile : null;
@@ -645,9 +649,12 @@ export default function App() {
           <HzProviderResultsScreen
             currentUser={currentUser}
             selectedTrade={selectedTrade}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
             onBack={() => setCurrentScreen("main")}
             onViewProfile={(p) => {
               setSelectedProvider(p);
+              setProviderProfileReturnScreen("provider-results");
               setCurrentScreen("provider-profile");
             }}
             onBookProvider={(p) => {
@@ -666,7 +673,7 @@ export default function App() {
           <HzProviderProfileScreen
             key={selectedProvider?.id}
             provider={selectedProvider}
-            onBack={() => setCurrentScreen("provider-results")}
+            onBack={() => setCurrentScreen(providerProfileReturnScreen)}
             onBook={() => openDateTimePicker(selectedProvider, "provider-profile")}
             onReadReviews={() => {
               setProviderReviewsReturnScreen("provider-profile");
@@ -816,7 +823,14 @@ export default function App() {
                 {activeTab === "explore" && (
                   <HzHomeScreen
                     user={currentUser}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
                     onSelectTrade={setSelectedTrade}
+                    onViewProvider={(provider) => {
+                      setSelectedProvider(provider);
+                      setProviderProfileReturnScreen("main");
+                      setCurrentScreen("provider-profile");
+                    }}
                     onBack={goBack}
                     onNavigate={(screen) => {
                       if (screen === "ai_chat") setCurrentScreen("chat");

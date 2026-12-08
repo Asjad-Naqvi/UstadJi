@@ -42,6 +42,16 @@ const TRADE_SYNONYMS: Record<string, string[]> = {
   appliance: ["appliance", "appliances"],
 };
 
+const TRADE_CATEGORY_NAMES: Record<string, string> = {
+  plumber: "Plumbing",
+  electrician: "Electrician",
+  hvac: "AC Repair",
+  carpenter: "Carpentry",
+  painter: "Painting",
+  cleaner: "Cleaning",
+  appliance: "Appliance",
+};
+
 const SHIFT_WINDOWS: Record<"morning" | "afternoon" | "evening", [number, number]> = {
   morning: [7 * 60, 12 * 60],
   afternoon: [12 * 60, 17 * 60],
@@ -74,6 +84,35 @@ function normalizeText(value: string): string {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+}
+
+function getTradeCategoryId(trade: string): string {
+  const normalizedTrade = normalizeText(trade);
+  const tradeTokens = normalizedTrade.split(" ").filter(Boolean);
+
+  for (const [categoryId, synonyms] of Object.entries(TRADE_SYNONYMS)) {
+    const matchesCategory = synonyms.some((synonym) => {
+      const normalizedSynonym = normalizeText(synonym);
+      if (normalizedSynonym.includes(" ")) {
+        return ` ${normalizedTrade} `.includes(` ${normalizedSynonym} `);
+      }
+      return tradeTokens.includes(normalizedSynonym);
+    });
+    if (matchesCategory) return categoryId;
+  }
+
+  return normalizedTrade.replace(/\s+/g, "-") || "other";
+}
+
+function getPakistanLocalDate(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((value) => value.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 function normalizeSector(value: string): string {
@@ -130,6 +169,14 @@ export class ProvidersService {
       }
     }
     return false;
+  }
+
+  private matchesSearch(fullName: string, trade: string, sectorsCovered: string, search: string): boolean {
+    const terms = normalizeText(search).split(" ").filter(Boolean);
+    if (terms.length === 0) return true;
+
+    const searchableFields = [fullName, trade, sectorsCovered].map(normalizeText);
+    return terms.every((term) => searchableFields.some((field) => field.includes(term)));
   }
 
   private getSectorProximity(sectorsCovered: string, customerSector?: string): {
@@ -243,6 +290,13 @@ export class ProvidersService {
       const profile = p.providerProfile;
       if (!profile || profile.isAvailable === false) return false;
 
+      if (
+        query.search &&
+        !this.matchesSearch(p.fullName, profile.trade, profile.sectorsCovered, query.search)
+      ) {
+        return false;
+      }
+
       // Trade filter
       if (query.trade && !this.matchesTrade(profile.trade, query.trade)) {
         return false;
@@ -317,6 +371,8 @@ export class ProvidersService {
     const rates = candidates.map((c) => c.providerProfile!.hourlyRate);
     const minRate = Math.min(...rates);
     const maxRate = Math.max(...rates);
+    const todayDate = getPakistanLocalDate(new Date());
+    const todayDay = getCalendarDayOfWeek(todayDate);
 
     const C = 4.2;
     const m = 10;
@@ -371,6 +427,20 @@ export class ProvidersService {
 
       const { password, providerBookings, ...safeUser } = p;
       const { reviews, ...safeProfile } = safeUser.providerProfile!;
+      const reviewSummary = reviewSummaries.get(safeProfile.id);
+      const currentRating = reviewSummary?.averageRating ?? profile.rating;
+      const currentReviewCount = reviewSummary?.reviewCount || profile.reviewCount;
+      const availableToday =
+        (!query.date || query.date === todayDate) &&
+        profile.isAvailable &&
+        profile.workingHours.some(
+          (window) => window.dayOfWeek === todayDay && window.isWorkingDay
+        );
+      const badges = [
+        ...(query.sector && !sectorFallback && sProximity >= 0.85 ? ["Nearest Sector"] : []),
+        ...(currentReviewCount > 0 && currentRating >= 4.5 ? ["Top Rated"] : []),
+        ...(availableToday ? ["Available Today"] : []),
+      ];
       return {
         ...safeUser,
         providerProfile: {
@@ -380,11 +450,12 @@ export class ProvidersService {
             reviewer: { displayName: safeReviewerName(customer.fullName) },
           })),
         },
-        reviewSummary: reviewSummaries.get(safeProfile.id),
+        reviewSummary,
         matching: {
           matchScore,
           matchPercent: Math.round(matchScore * 100),
           sectorFallback,
+          badges,
           breakdown: {
             rating: round4(sRating),
             reliability: round4(sReliability),
@@ -408,6 +479,85 @@ export class ProvidersService {
     });
 
     return scored;
+  }
+
+  async getSummary() {
+    const providers = await this.prisma.user.findMany({
+      where: { role: "PROVIDER" },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        providerProfile: {
+          select: {
+            id: true,
+            userId: true,
+            trade: true,
+            experienceYears: true,
+            hourlyRate: true,
+            rating: true,
+            ratingSum: true,
+            reviewCount: true,
+            sectorsCovered: true,
+            isVerified: true,
+            isAvailable: true,
+            bookingPreference: true,
+            bufferMinutes: true,
+          },
+        },
+      },
+    });
+    const availableProviders = providers.filter(
+      (provider) => provider.providerProfile?.isAvailable
+    );
+
+    const counts = new Map<string, number>(
+      Object.keys(TRADE_SYNONYMS).map((categoryId) => [categoryId, 0])
+    );
+    const categoryNames = new Map(Object.entries(TRADE_CATEGORY_NAMES));
+    for (const provider of availableProviders) {
+      const profile = provider.providerProfile;
+      if (!profile) continue;
+
+      const categoryId = getTradeCategoryId(profile.trade);
+      counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
+      if (!categoryNames.has(categoryId)) {
+        categoryNames.set(categoryId, profile.trade.trim() || "Other");
+      }
+    }
+
+    const reviewSummaries = await getReviewSummaries(
+      this.prisma,
+      availableProviders.flatMap((provider) =>
+        provider.providerProfile ? [provider.providerProfile.id] : []
+      )
+    );
+    const featuredProviders = availableProviders
+      .flatMap((provider) => {
+        const profile = provider.providerProfile;
+        if (!profile) return [];
+        const reviewSummary = reviewSummaries.get(profile.id);
+        if (!reviewSummary || reviewSummary.reviewCount === 0) return [];
+        return [{ ...provider, providerProfile: profile, reviewSummary }];
+      })
+      .sort((a, b) => {
+        const ratingDifference =
+          (b.reviewSummary.averageRating ?? 0) - (a.reviewSummary.averageRating ?? 0);
+        if (ratingDifference !== 0) return ratingDifference;
+        const reviewDifference = b.reviewSummary.reviewCount - a.reviewSummary.reviewCount;
+        if (reviewDifference !== 0) return reviewDifference;
+        return a.providerProfile.hourlyRate - b.providerProfile.hourlyRate;
+      })
+      .slice(0, 3);
+
+    return {
+      categories: [...counts].map(([id, count]) => ({
+        id,
+        name: categoryNames.get(id) ?? id,
+        count,
+      })),
+      featuredProviders,
+    };
   }
 
   async findOne(userId: string) {
