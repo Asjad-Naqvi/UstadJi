@@ -15,12 +15,10 @@ import {
   ArrowUp,
   Mic,
   Camera,
-  Wrench,
   Search,
   Clock,
-  Headphones,
 } from "lucide-react-native";
-import { HzButton, HzCard } from "../components/HzPrimitives";
+import { HzButton } from "../components/HzPrimitives";
 
 interface HzChatScreenProps {
   onFindProvider: () => void;
@@ -37,7 +35,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
 }) => {
   const [reasoningExpanded, setReasoningExpanded] = useState(false);
   const [selectedUse, setSelectedUse] = useState<"residential" | "commercial">("residential");
-  const [messages, setMessages] = useState<Array<{ sender: "user" | "agent"; text: string }>>([
+  const [messages, setMessages] = useState<{ sender: "user" | "agent"; text: string }[]>([
     {
       sender: "agent",
       text: "Assalam-o-Alaikum! Main UstaadG hoon. Mujhe batayein aapko kis service ki zaroorat hai, ya niche diye gaye options mein se select karein.",

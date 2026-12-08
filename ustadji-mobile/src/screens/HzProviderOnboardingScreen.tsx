@@ -10,7 +10,7 @@ import {
   Platform,
 } from "react-native";
 import { ArrowLeft, User, Mail, Phone, Lock, Eye, EyeOff } from "lucide-react-native";
-import { HzButton, HzChip } from "../components/HzPrimitives";
+import { HzButton } from "../components/HzPrimitives";
 import { api } from "../services/api";
 import { normalizePakistanPhone } from "../services/phone";
 import { BRAND } from "../theme/brand";

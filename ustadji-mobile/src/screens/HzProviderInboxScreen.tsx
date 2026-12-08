@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
-import { ArrowLeft, Clock, CheckCircle2, XCircle, MapPin, DollarSign } from "lucide-react-native";
+import { ArrowLeft, Clock, CheckCircle2, MapPin } from "lucide-react-native";
 import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";

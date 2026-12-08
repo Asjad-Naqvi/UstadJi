@@ -13,11 +13,9 @@ import {
   LayoutDashboard,
   Users,
   ShieldAlert,
-  Settings,
   TrendingUp,
   Activity,
   DollarSign,
-  AlertCircle,
   CheckCircle2,
   Bell,
   UserRound,
@@ -34,7 +32,6 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [disputesList, setDisputesList] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     loadDisputes();
@@ -42,19 +39,15 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
 
   async function loadDisputes() {
     try {
-      setLoading(true);
       const data = await api.getBookings(undefined, undefined, "DISPUTED");
       setDisputesList(data || []);
     } catch (e) {
       console.warn("Error loading disputed bookings:", e);
-    } finally {
-      setLoading(false);
     }
   }
 
   const handleAdminResolve = async (bookingId: string, resolution: "COMPLETED" | "CANCELLED") => {
     try {
-      setLoading(true);
       const note = resolution === "COMPLETED"
         ? "Admin Resolution: Dispute settled in favor of Provider (Payout released)"
         : "Admin Resolution: Dispute settled in favor of Customer (Refund issued)";
@@ -69,8 +62,6 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
       loadDisputes();
     } catch (e) {
       Alert.alert("Error Resolving Dispute", (e as Error).message);
-    } finally {
-      setLoading(false);
     }
   };
 

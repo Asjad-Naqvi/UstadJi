@@ -9,8 +9,8 @@ import {
   StyleSheet,
   Image,
 } from "react-native";
-import { Camera, Video, Mic, ArrowLeft, Trash2, CheckCircle2, Lightbulb } from "lucide-react-native";
-import { HzButton, HzCard } from "../components/HzPrimitives";
+import { Camera, Video, Mic, ArrowLeft, Trash2, Lightbulb } from "lucide-react-native";
+import { HzButton } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 
 export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }> = ({
