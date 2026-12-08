@@ -3,6 +3,8 @@ import { Image, View, Text, TouchableOpacity, StyleSheet, ScrollView } from "rea
 import { ShoppingBag, Wrench, ChevronRight, ArrowLeft } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
+import { BRAND } from "../theme/brand";
 
 interface HzRoleSelectionScreenProps {
   onSelect: (role: "consumer" | "provider") => void;
@@ -58,14 +60,17 @@ export const HzRoleSelectionScreen: React.FC<HzRoleSelectionScreenProps> = ({
               ]}
             >
               <View style={styles.cardHeader}>
-                <View style={[styles.iconCircle, isSelected && { backgroundColor: "#FFFFFF" }]}>
-                  <Icon size={24} color={isSelected ? COLORS.navy : COLORS.navy} />
-                </View>
-                <ChevronRight size={20} color={isSelected ? "#FFFFFF" : "#9B9B9B"} />
+                <BrandIcon icon={Icon} variant={isSelected ? "inverse" : "badge"} size={24} />
+                <BrandIcon
+                  icon={ChevronRight}
+                  variant="inline"
+                  size={20}
+                  color={isSelected ? BRAND.white : BRAND.navy58}
+                />
               </View>
 
-              <Text style={[styles.cardTitle, isSelected && { color: "#FFFFFF" }]}>{title}</Text>
-              <Text style={[styles.cardDesc, isSelected && { color: "#E5E7EB" }]}>{description}</Text>
+              <Text style={[styles.cardTitle, isSelected && { color: BRAND.white }]}>{title}</Text>
+              <Text style={[styles.cardDesc, isSelected && { color: BRAND.white75 }]}>{description}</Text>
             </TouchableOpacity>
           );
         })}
@@ -87,7 +92,7 @@ export const HzRoleSelectionScreen: React.FC<HzRoleSelectionScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   content: {
     paddingHorizontal: 16,
@@ -104,12 +109,12 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#1A1A1A",
+    color: BRAND.navy,
     lineHeight: 30,
   },
   subheading: {
     fontSize: 14,
-    color: "#9B9B9B",
+    color: BRAND.navy75,
     marginTop: 4,
     lineHeight: 20,
   },
@@ -123,14 +128,14 @@ const styles = StyleSheet.create({
     minHeight: 150,
   },
   cardUnselected: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   cardSelected: {
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
     borderWidth: 2,
-    borderColor: "#161533",
+    borderColor: BRAND.navy,
   },
   cardHeader: {
     flexDirection: "row",
@@ -138,22 +143,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 16,
   },
-  iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#F5F3EF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   cardTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   cardDesc: {
     fontSize: 13,
-    color: "#9B9B9B",
+    color: BRAND.navy75,
     marginTop: 6,
     lineHeight: 18,
   },

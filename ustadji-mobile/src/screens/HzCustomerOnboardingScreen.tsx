@@ -11,15 +11,15 @@ import {
   Platform,
 } from "react-native";
 import { ArrowLeft, User, Mail, Phone, Lock, Eye, EyeOff, MapPin } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
 import { api } from "../services/api";
 import { normalizePakistanPhone } from "../services/phone";
+import { BRAND } from "../theme/brand";
 
-const NAVY = "#161533";
-const BG = "#FAF8F5";
-const BORDER = "#E8E3DB";
-const MUTED = "#9B9B9B";
+const NAVY = BRAND.navy;
+const BG = BRAND.white;
+const BORDER = BRAND.navy14;
+const MUTED = BRAND.navy58;
 
 const NAME_RE = /^[a-zA-Z\s'\-]+$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -139,7 +139,7 @@ export const HzCustomerOnboardingScreen: React.FC<HzCustomerOnboardingScreenProp
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-            <ArrowLeft size={22} color="#1A1A1A" />
+            <ArrowLeft size={22} color={BRAND.navy} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Customer Registration</Text>
           <View style={{ width: 48 }} />
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderBottomWidth: 1,
     borderBottomColor: BORDER,
   },
@@ -353,30 +353,30 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 17,
     fontWeight: "600",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
-  progressTrack: { height: 3, backgroundColor: "#F0EDE8" },
+  progressTrack: { height: 3, backgroundColor: BRAND.ice },
   progressFill: { height: "100%", backgroundColor: NAVY, borderRadius: 2 },
   scroll: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 24 },
-  heading: { fontSize: 22, fontWeight: "700", color: "#1A1A1A", lineHeight: 28 },
+  heading: { fontSize: 22, fontWeight: "700", color: BRAND.navy, lineHeight: 28 },
   subheading: { fontSize: 14, color: MUTED, marginTop: 4, lineHeight: 20, marginBottom: 20 },
   fieldGroup: { marginBottom: 16 },
-  label: { fontSize: 13, fontWeight: "600", color: "#1A1A1A", marginBottom: 6 },
+  label: { fontSize: 13, fontWeight: "600", color: BRAND.navy, marginBottom: 6 },
   fieldBox: {
     flexDirection: "row",
     alignItems: "center",
     height: 52,
     borderRadius: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
     borderColor: BORDER,
     paddingHorizontal: 14,
     gap: 10,
   },
-  fieldError: { borderColor: "#DC2626" },
-  input: { flex: 1, fontSize: 15, color: "#1A1A1A" },
-  errorText: { fontSize: 12, color: "#DC2626", marginTop: 4 },
+  fieldError: { borderColor: BRAND.navy, backgroundColor: BRAND.ice },
+  input: { flex: 1, fontSize: 15, color: BRAND.navy },
+  errorText: { fontSize: 12, color: BRAND.navy, marginTop: 4 },
   chipRow: { flexDirection: "row", gap: 8 },
   chip: {
     paddingHorizontal: 14,
@@ -385,16 +385,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chipActive: { backgroundColor: NAVY, borderColor: NAVY },
-  chipInactive: { backgroundColor: "#FFFFFF", borderColor: BORDER },
+  chipInactive: { backgroundColor: BRAND.white, borderColor: BORDER },
   chipText: { fontSize: 13, fontWeight: "600" },
-  chipTextActive: { color: "#FFFFFF" },
+  chipTextActive: { color: BRAND.white },
   chipTextInactive: { color: NAVY },
   submitError: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: BRAND.ice,
     borderRadius: 12,
     padding: 12,
     marginTop: 8,
   },
-  submitErrorText: { fontSize: 13, color: "#DC2626", textAlign: "center" },
-  ctaBar: { paddingHorizontal: 20, paddingBottom: 24, paddingTop: 12, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: BORDER },
+  submitErrorText: { fontSize: 13, color: BRAND.navy, textAlign: "center" },
+  ctaBar: { paddingHorizontal: 20, paddingBottom: 24, paddingTop: 12, backgroundColor: BRAND.white, borderTopWidth: 1, borderTopColor: BORDER },
 });
