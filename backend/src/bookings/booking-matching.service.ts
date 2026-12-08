@@ -22,6 +22,7 @@ const OFFER_TTL_MS = 30 * 60 * 1000;
 const MATCHING_LEASE_MS = 2 * 60 * 1000;
 const OUTBOX_LEASE_MS = 2 * 60 * 1000;
 const ACTIVE_BOOKING_STATUSES = ["PENDING_ACCEPTANCE", "SCHEDULED", "IN_PROGRESS"];
+const DEFAULT_ISSUE_DESCRIPTION = "Scheduled home service request";
 
 interface ProviderCandidate {
   id: string;
@@ -297,7 +298,7 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         customerId: dto.customerId,
         providerId: null,
         serviceCategory: dto.serviceCategory,
-        issueDescription,
+        issueDescription: issueDescription ?? (diagnosisInspection ? null : DEFAULT_ISSUE_DESCRIPTION),
         diagnosisInspection,
         appointmentDate,
         startTime: dto.startTime,
@@ -658,6 +659,7 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         },
         data: {
           status: "CANCELLED",
+          issueDescription: booking.issueDescription?.trim() || DEFAULT_ISSUE_DESCRIPTION,
           matchingState: "EXHAUSTED",
           matchingClaimToken: null,
           matchingClaimedAt: null,

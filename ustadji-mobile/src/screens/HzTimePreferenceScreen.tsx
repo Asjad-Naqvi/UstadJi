@@ -6,21 +6,18 @@ import {
   ScrollView,
   StyleSheet,
 } from "react-native";
+import type { LucideIcon } from "lucide-react-native";
 import { ArrowLeft, Sunrise, Sun, Moon, CheckCircle2, Circle } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
+import { BRAND } from "../theme/brand";
 import { api } from "../services/api";
-
-const NAVY = "#161533";
-const GREEN = "#4CAF84";
-const BG = "#FAF8F5";
-const BORDER = "#E8E3DB";
-const MUTED = "#9B9B9B";
 
 type CustomerTimeSlot = "morning" | "afternoon" | "evening";
 
 const CUSTOMER_SLOTS: {
   id: CustomerTimeSlot;
-  Icon: React.FC<{ size: number; color: string }>;
+  Icon: LucideIcon;
   label: string;
   range: string;
 }[] = [
@@ -126,7 +123,7 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
       <View style={styles.header}>
         {onBack ? (
           <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-            <ArrowLeft size={22} color="#1A1A1A" />
+            <ArrowLeft size={22} color={BRAND.navy} />
           </TouchableOpacity>
         ) : (
           <View style={{ width: 48 }} />
@@ -167,15 +164,15 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
                       isSelected ? styles.timeCardSelected : styles.timeCardUnselected,
                     ]}
                   >
-                    <Icon size={24} color={isSelected ? NAVY : MUTED} />
+                    <BrandIcon icon={Icon} variant="inline" size={24} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.timeLabel}>{label}</Text>
                       <Text style={styles.timeRange}>{range}</Text>
                     </View>
                     {isSelected ? (
-                      <CheckCircle2 size={22} color={NAVY} />
+                      <CheckCircle2 size={22} color={BRAND.navy} />
                     ) : (
-                      <Circle size={22} color={BORDER} />
+                      <Circle size={22} color={BRAND.navy14} />
                     )}
                   </TouchableOpacity>
                 );
@@ -265,7 +262,7 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
           <Text
             style={[
               styles.summaryText,
-              { color: canContinueProvider ? GREEN : MUTED },
+              { color: canContinueProvider ? BRAND.navy : BRAND.navy58 },
             ]}
           >
             {canContinueProvider
@@ -284,14 +281,14 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG },
+  container: { flex: 1, backgroundColor: BRAND.white },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    borderBottomColor: BRAND.navy14,
   },
   backBtn: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   headerTitle: {
@@ -299,14 +296,14 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 17,
     fontWeight: "600",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
-  progressTrack: { height: 3, backgroundColor: "#F0EDE8" },
-  progressFill: { height: "100%", backgroundColor: NAVY, borderRadius: 2 },
+  progressTrack: { height: 3, backgroundColor: BRAND.navy14 },
+  progressFill: { height: "100%", backgroundColor: BRAND.navy, borderRadius: 2 },
   scroll: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 24 },
-  heading: { fontSize: 22, fontWeight: "700", color: "#1A1A1A", lineHeight: 28 },
-  subheading: { fontSize: 14, color: MUTED, marginTop: 4, lineHeight: 20, marginBottom: 20 },
+  heading: { fontSize: 22, fontWeight: "700", color: BRAND.navy, lineHeight: 28 },
+  subheading: { fontSize: 14, color: BRAND.navy75, marginTop: 4, lineHeight: 20, marginBottom: 20 },
   cardsList: { gap: 12 },
   timeCard: {
     height: 68,
@@ -318,25 +315,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   timeCardSelected: {
-    backgroundColor: "#FFF9F0",
-    borderColor: NAVY,
+    backgroundColor: BRAND.ice,
+    borderColor: BRAND.navy,
   },
   timeCardUnselected: {
-    backgroundColor: "#FFFFFF",
-    borderColor: BORDER,
+    backgroundColor: BRAND.white,
+    borderColor: BRAND.navy14,
   },
-  timeLabel: { fontSize: 15, fontWeight: "600", color: "#1A1A1A" },
-  timeRange: { fontSize: 12, color: MUTED, marginTop: 2 },
-  noteText: { fontSize: 12, color: MUTED, textAlign: "center", marginTop: 16 },
+  timeLabel: { fontSize: 15, fontWeight: "600", color: BRAND.navy },
+  timeRange: { fontSize: 12, color: BRAND.navy58, marginTop: 2 },
+  noteText: { fontSize: 12, color: BRAND.navy58, textAlign: "center", marginTop: 16 },
   sectionCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: BRAND.navy14,
     padding: 16,
     marginBottom: 16,
   },
-  sectionTitle: { fontSize: 13, fontWeight: "600", color: "#1A1A1A", marginBottom: 12 },
+  sectionTitle: { fontSize: 13, fontWeight: "600", color: BRAND.navy, marginBottom: 12 },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 14,
@@ -350,25 +347,25 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
   },
-  chipActive: { backgroundColor: NAVY, borderColor: NAVY },
-  chipInactive: { backgroundColor: "#FFFFFF", borderColor: BORDER },
+  chipActive: { backgroundColor: BRAND.navy, borderColor: BRAND.navy },
+  chipInactive: { backgroundColor: BRAND.white, borderColor: BRAND.navy14 },
   chipText: { fontSize: 13, fontWeight: "600" },
-  chipTextActive: { color: "#FFFFFF" },
-  chipTextInactive: { color: "#2A2A2A" },
+  chipTextActive: { color: BRAND.white },
+  chipTextInactive: { color: BRAND.navy },
   summaryText: { fontSize: 12, fontWeight: "500", textAlign: "center", marginBottom: 10 },
   saveError: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: BRAND.ice50,
     borderRadius: 10,
     padding: 12,
     marginTop: 4,
   },
-  saveErrorText: { color: "#B91C1C", fontSize: 13, lineHeight: 18 },
+  saveErrorText: { color: BRAND.navy, fontSize: 13, lineHeight: 18 },
   ctaBar: {
     paddingHorizontal: 20,
     paddingBottom: 24,
     paddingTop: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderTopWidth: 1,
-    borderTopColor: BORDER,
+    borderTopColor: BRAND.navy14,
   },
 });

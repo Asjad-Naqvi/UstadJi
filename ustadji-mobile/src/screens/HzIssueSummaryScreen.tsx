@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React from "react";
 import {
   View,
@@ -7,9 +8,9 @@ import {
   StyleSheet,
   Image,
 } from "react-native";
-import { ArrowLeft, Edit3, CheckCircle, ShieldAlert, Sparkles, ChevronRight } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { ArrowLeft, Edit3, CheckCircle, Sparkles, Mic } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 
 const TRADE_DISPLAY: Record<string, string> = {
   Plumber: "Plumbing & Pipe Work",
@@ -33,7 +34,7 @@ export const HzIssueSummaryScreen: React.FC<{
       {/* HEADER */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => onNavigate("issue_capture")}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Yahan Hai Aapka Summary</Text>
@@ -45,11 +46,11 @@ export const HzIssueSummaryScreen: React.FC<{
       <HzCard style={styles.summaryCard}>
         <View style={styles.cardHeader}>
           <View style={styles.aiTag}>
-            <Sparkles size={14} color={COLORS.green} />
+            <Sparkles size={14} color={BRAND.navy} />
             <Text style={styles.aiTagText}>AI Structured Assessment</Text>
           </View>
           <TouchableOpacity onPress={() => onNavigate("issue_capture")}>
-            <Edit3 size={18} color={COLORS.navy} />
+            <Edit3 size={18} color={BRAND.navy} />
           </TouchableOpacity>
         </View>
 
@@ -82,15 +83,15 @@ export const HzIssueSummaryScreen: React.FC<{
         <View style={styles.fieldBlock}>
           <Text style={styles.fieldLabel}>Suggested Scope of Work</Text>
           <View style={styles.bulletRow}>
-            <CheckCircle size={14} color={COLORS.green} />
+            <CheckCircle size={14} color={BRAND.navy} />
             <Text style={styles.bulletText}>Pressure test & Gas top-up (R22/R410)</Text>
           </View>
           <View style={styles.bulletRow}>
-            <CheckCircle size={14} color={COLORS.green} />
+            <CheckCircle size={14} color={BRAND.navy} />
             <Text style={styles.bulletText}>Compressor electrical capacitor check</Text>
           </View>
           <View style={styles.bulletRow}>
-            <CheckCircle size={14} color={COLORS.green} />
+            <CheckCircle size={14} color={BRAND.navy} />
             <Text style={styles.bulletText}>Outdoor unit condenser cleaning</Text>
           </View>
         </View>
@@ -115,7 +116,8 @@ export const HzIssueSummaryScreen: React.FC<{
           style={styles.attachThumb}
         />
         <View style={styles.voiceNotePill}>
-          <Text style={styles.voiceText}>🎙️ Voice Note (0:14s)</Text>
+          <BrandIcon icon={Mic} variant="inline" size={16} />
+          <Text style={styles.voiceText}>Voice Note (0:14s)</Text>
         </View>
       </View>
 
@@ -144,7 +146,7 @@ export const HzIssueSummaryScreen: React.FC<{
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingTop: 16,
   },
@@ -157,11 +159,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   subtitle: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
   },
   summaryCard: {
@@ -177,7 +179,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "rgba(76, 175, 132, 0.12)",
+    backgroundColor: BRAND.ice35,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -185,7 +187,7 @@ const styles = StyleSheet.create({
   aiTagText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.green,
+    color: BRAND.navy,
   },
   metaRow: {
     flexDirection: "row",
@@ -194,28 +196,28 @@ const styles = StyleSheet.create({
   },
   metaLabel: {
     fontSize: 11,
-    color: COLORS.textMuted,
+    color: BRAND.navy58,
     marginBottom: 4,
   },
   navyTag: {
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 14,
   },
   navyTagText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 12,
     fontWeight: "600",
   },
   urgencyTag: {
-    backgroundColor: "rgba(22, 21, 51, 0.1)",
+    backgroundColor: BRAND.navy14,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
   },
   urgencyTagText: {
-    color: COLORS.navy,
+    color: BRAND.navy,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -225,12 +227,12 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginBottom: 4,
   },
   fieldVal: {
     fontSize: 13,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     lineHeight: 18,
   },
   bulletRow: {
@@ -241,10 +243,10 @@ const styles = StyleSheet.create({
   },
   bulletText: {
     fontSize: 12,
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   costBox: {
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     padding: 12,
     flexDirection: "row",
@@ -255,21 +257,21 @@ const styles = StyleSheet.create({
   costLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   costSub: {
     fontSize: 10,
-    color: COLORS.textMuted,
+    color: BRAND.navy58,
   },
   costValue: {
     fontSize: 16,
     fontWeight: "800",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginBottom: 10,
   },
   attachmentRow: {
@@ -284,17 +286,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   voiceNotePill: {
-    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: BRAND.white,
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   voiceText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   actionBlock: {
     gap: 10,

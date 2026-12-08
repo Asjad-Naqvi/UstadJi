@@ -15,6 +15,8 @@ import {
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { COLORS } from "./src/theme/theme";
+import { BRAND } from "./src/theme/brand";
+import { BrandIcon } from "./src/components/BrandIcon";
 import { HzBottomNav } from "./src/components/HzBottomNav";
 import { HzSplashScreen } from "./src/screens/HzSplashScreen";
 import { HzWelcomeScreen } from "./src/screens/HzWelcomeScreen";
@@ -349,9 +351,19 @@ export default function App() {
     bookingId: string;
     provider: BookingAlternativeProvider;
   }>();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [providerProfileReturnScreen, setProviderProfileReturnScreen] = useState<
+    "main" | "provider-results"
+  >("provider-results");
 
   useEffect(() => {
-    if (currentScreen !== "provider-results" && currentScreen !== "date-time-picker") {
+    const providerSearchFlowScreens = [
+      "provider-results",
+      "provider-profile",
+      "provider-reviews",
+      "date-time-picker",
+    ];
+    if (!providerSearchFlowScreens.includes(currentScreen)) {
       setProviderResultsParams(undefined);
     }
   }, [currentScreen]);
@@ -600,7 +612,7 @@ export default function App() {
             <View style={styles.adminTopBar}>
               <Text style={styles.adminTitle}>Admin Portal</Text>
               <TouchableOpacity onPress={handleSignOut} style={styles.signOutBtn}>
-                <LogOut size={16} color="#DC2626" />
+                <BrandIcon icon={LogOut} variant="inline" size={16} />
                 <Text style={styles.signOutText}>Sign Out</Text>
               </TouchableOpacity>
             </View>
@@ -664,9 +676,12 @@ export default function App() {
             currentUser={currentUser}
             selectedTrade={selectedTrade}
             navigationParams={providerResultsParams}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
             onBack={() => setCurrentScreen("main")}
             onViewProfile={(p) => {
               setSelectedProvider(p);
+              setProviderProfileReturnScreen("provider-results");
               setCurrentScreen("provider-profile");
             }}
             onBookProvider={(p) => {
@@ -695,7 +710,7 @@ export default function App() {
           <HzProviderProfileScreen
             key={selectedProvider?.id}
             provider={selectedProvider}
-            onBack={() => setCurrentScreen("provider-results")}
+            onBack={() => setCurrentScreen(providerProfileReturnScreen)}
             onBook={() => openDateTimePicker(selectedProvider, "provider-profile")}
             onReadReviews={() => {
               setProviderReviewsReturnScreen("provider-profile");
@@ -857,7 +872,14 @@ export default function App() {
                 {activeTab === "explore" && (
                   <HzHomeScreen
                     user={currentUser}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
                     onSelectTrade={setSelectedTrade}
+                    onViewProvider={(provider) => {
+                      setSelectedProvider(provider);
+                      setProviderProfileReturnScreen("main");
+                      setCurrentScreen("provider-profile");
+                    }}
                     onBack={goBack}
                     onNavigate={(screen) => {
                       if (screen === "ai_chat") setCurrentScreen("chat");
@@ -897,11 +919,11 @@ export default function App() {
                   <ScrollView style={styles.tabContent}>
                     <Text style={styles.tabHeading}>Saved Favourite Ustads</Text>
                     <HzCard style={{ padding: 16 }}>
-                      <Text style={{ fontSize: 15, fontWeight: "700", color: "#161533" }}>
+                      <Text style={{ fontSize: 15, fontWeight: "700", color: BRAND.navy }}>
                         Ustad Tariq Mehmood
                       </Text>
-                      <Text style={{ fontSize: 12, color: "#9B9B9B", marginTop: 2 }}>
-                        Master Plumber • 4.9 ★ • F-7/2 Islamabad
+                      <Text style={{ fontSize: 12, color: BRAND.navy75, marginTop: 2 }}>
+                        Master Plumber • 4.9 rating • F-7/2 Islamabad
                       </Text>
                       <HzButton
                         label="Book Again"
@@ -942,7 +964,7 @@ export default function App() {
                             style={styles.editProfileButton}
                             onPress={beginProfileEdit}
                           >
-                            <User size={16} color="#FFFFFF" />
+                            <BrandIcon icon={User} variant="inline" size={16} color={BRAND.white} />
                             <Text style={styles.editProfileButtonText}>Edit Profile</Text>
                           </TouchableOpacity>
                         </>
@@ -955,7 +977,7 @@ export default function App() {
                                 style={styles.profileInput}
                                 value={profileForm[field.key]}
                                 placeholder={field.placeholder}
-                                placeholderTextColor="#9B9B9B"
+                                placeholderTextColor={BRAND.navy58}
                                 keyboardType={field.key === "phone" ? "phone-pad" : "default"}
                                 autoCapitalize={field.key === "phone" ? "none" : "words"}
                                 onChangeText={(value) =>
@@ -981,7 +1003,7 @@ export default function App() {
                               disabled={profileSaving}
                             >
                               {profileSaving ? (
-                                <ActivityIndicator size="small" color="#FFFFFF" />
+                                <ActivityIndicator size="small" color={BRAND.white} />
                               ) : (
                                 <Text style={styles.profileSaveText}>Save Changes</Text>
                               )}
@@ -991,7 +1013,7 @@ export default function App() {
                       )}
 
                       <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
-                        <LogOut size={16} color="#DC2626" />
+                        <BrandIcon icon={LogOut} variant="inline" size={16} />
                         <Text style={styles.signOutButtonText}>Sign Out (Back to Login)</Text>
                       </TouchableOpacity>
                     </HzCard>
@@ -1134,7 +1156,7 @@ export default function App() {
                               style={styles.editProfileButton}
                               onPress={beginOwnProviderProfileEdit}
                             >
-                              <User size={16} color="#FFFFFF" />
+                              <BrandIcon icon={User} variant="inline" size={16} color={BRAND.white} />
                               <Text style={styles.editProfileButtonText}>Edit Provider Profile</Text>
                             </TouchableOpacity>
                           ) : (
@@ -1146,7 +1168,7 @@ export default function App() {
                                     style={styles.profileInput}
                                     value={ownProviderProfileForm[field.key]}
                                     placeholder={field.placeholder}
-                                    placeholderTextColor="#9B9B9B"
+                                    placeholderTextColor={BRAND.navy58}
                                     keyboardType={
                                       field.key === "phone"
                                         ? "phone-pad"
@@ -1181,7 +1203,7 @@ export default function App() {
                                   disabled={ownProviderProfileSaving}
                                 >
                                   {ownProviderProfileSaving ? (
-                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                    <ActivityIndicator size="small" color={BRAND.white} />
                                   ) : (
                                     <Text style={styles.profileSaveText}>Save Changes</Text>
                                   )}
@@ -1193,7 +1215,7 @@ export default function App() {
                       ) : null}
 
                       <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
-                        <LogOut size={16} color="#DC2626" />
+                        <BrandIcon icon={LogOut} variant="inline" size={16} />
                         <Text style={styles.signOutButtonText}>Sign Out (Back to Login)</Text>
                       </TouchableOpacity>
                     </HzCard>
@@ -1231,7 +1253,7 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Platform.OS === "web" ? "#EFEDE8" : "#FAF8F5",
+    backgroundColor: Platform.OS === "web" ? BRAND.ice : BRAND.white,
     paddingTop: StatusBar.currentHeight || 0,
   },
   mobileViewport: {
@@ -1242,18 +1264,18 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 520,
     alignSelf: "center",
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: "#E8E3DB",
-    shadowColor: "#161533",
+    borderColor: BRAND.navy14,
+    shadowColor: BRAND.navy,
     shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 2 },
   },
   sessionError: {
-    backgroundColor: "#FEE2E2",
-    color: "#B91C1C",
+    backgroundColor: BRAND.ice,
+    color: BRAND.navy,
     paddingHorizontal: 14,
     paddingVertical: 8,
     fontSize: 12,
@@ -1264,15 +1286,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
   },
   adminTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   signOutBtn: {
     flexDirection: "row",
@@ -1282,17 +1304,17 @@ const styles = StyleSheet.create({
   signOutText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#DC2626",
+    color: BRAND.navy,
   },
   tabContent: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     padding: 16,
   },
   tabHeading: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
     marginBottom: 16,
   },
   profileCard: {
@@ -1304,7 +1326,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 8,
@@ -1312,20 +1334,20 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   profileName: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   profileMeta: {
     fontSize: 13,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   profileDetail: {
     fontSize: 13,
-    color: "#555555",
+    color: BRAND.navy75,
     textAlign: "center",
     marginTop: 2,
   },
@@ -1339,7 +1361,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 16,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BRAND.ice,
   },
   profileRetryText: {
     color: COLORS.navy,
@@ -1350,7 +1372,7 @@ const styles = StyleSheet.create({
     width: "100%",
     flexDirection: "row",
     justifyContent: "space-around",
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.ice50,
     borderRadius: 12,
     paddingVertical: 12,
     marginTop: 10,
@@ -1366,7 +1388,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   providerStatLabel: {
-    color: "#777777",
+    color: BRAND.navy58,
     fontSize: 10,
     textAlign: "center",
   },
@@ -1387,18 +1409,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   providerHoursDay: {
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 12,
     fontWeight: "600",
   },
   providerHoursWindows: {
     flex: 1,
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 12,
     textAlign: "right",
   },
   profileSuccess: {
-    color: "#15803D",
+    color: BRAND.navy,
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
@@ -1413,7 +1435,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   profileFormLabel: {
-    color: "#161533",
+    color: BRAND.navy,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -1421,14 +1443,14 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
-    backgroundColor: "#FFFFFF",
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.white,
     paddingHorizontal: 12,
-    color: "#1A1A1A",
+    color: BRAND.navy,
     fontSize: 14,
   },
   profileError: {
-    color: "#DC2626",
+    color: BRAND.navy,
     textAlign: "center",
     fontSize: 12,
   },
@@ -1445,18 +1467,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   profileCancelButton: {
-    backgroundColor: "#F1F5F9",
+    backgroundColor: BRAND.ice,
   },
   profileSaveButton: {
     backgroundColor: COLORS.navy,
   },
   profileCancelText: {
-    color: "#334155",
+    color: BRAND.navy75,
     fontSize: 13,
     fontWeight: "600",
   },
   profileSaveText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -1472,13 +1494,13 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   editProfileButtonText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 13,
     fontWeight: "600",
   },
   profileSector: {
     fontSize: 13,
-    color: COLORS.green,
+    color: BRAND.navy75,
     fontWeight: "600",
     marginTop: 4,
   },
@@ -1486,14 +1508,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: BRAND.ice,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
     marginTop: 20,
   },
   signOutButtonText: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 13,
     fontWeight: "600",
   },

@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -8,7 +9,6 @@ import {
   StyleSheet,
 } from "react-native";
 import { ArrowLeft, Clock } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzButton } from "../components/HzPrimitives";
 import { api, AvailabilitySlot, BookingAlternativeProvider } from "../services/api";
 import { formatLocalDate } from "../services/local-date";
@@ -139,7 +139,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => onBack(callerScreen)} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
         {mode === "reschedule" ? "Reschedule Appointment" : "Select Date & Time"}
@@ -158,9 +158,9 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
                 style={[styles.datePill, isSelected && styles.datePillSelected]}
                 onPress={() => setSelectedDate(date.iso)}
               >
-                <Text style={[styles.dayLabel, isSelected && { color: "#FFFFFF" }]}>{date.day}</Text>
-                <Text style={[styles.dateNum, isSelected && { color: "#FFFFFF" }]}>{date.dateNum}</Text>
-                <Text style={[styles.monthLabel, isSelected && { color: "#E5E7EB" }]}>{date.month}</Text>
+                <Text style={[styles.dayLabel, isSelected && { color: BRAND.white }]}>{date.day}</Text>
+                <Text style={[styles.dateNum, isSelected && { color: BRAND.white }]}>{date.dateNum}</Text>
+                <Text style={[styles.monthLabel, isSelected && { color: BRAND.navy14 }]}>{date.month}</Text>
               </TouchableOpacity>
             );
           })}
@@ -172,7 +172,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
 
         {effectiveLoading ? (
           <View style={styles.messageBox}>
-            <ActivityIndicator color={COLORS.navy} />
+            <ActivityIndicator color={BRAND.navy} />
             <Text style={styles.messageText}>Loading available slots…</Text>
           </View>
         ) : effectiveLoadError ? (
@@ -213,13 +213,13 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
                 >
                   <Clock
                     size={16}
-                    color={isSelected ? "#FFFFFF" : !isAvailable ? "#9B9B9B" : COLORS.navy}
+                    color={isSelected ? BRAND.white : !isAvailable ? BRAND.navy58 : BRAND.navy}
                   />
                   <Text
                     style={[
                       styles.slotTimeText,
-                      isSelected && { color: "#FFFFFF" },
-                      !isAvailable && { color: "#9B9B9B" },
+                      isSelected && { color: BRAND.white },
+                      !isAvailable && { color: BRAND.navy58 },
                     ]}
                   >
                     {formatTime(slot.startTime)}
@@ -227,8 +227,8 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
                   <Text
                     style={[
                       styles.slotPeriodText,
-                      isSelected && { color: "#E5E7EB" },
-                      !isAvailable && { color: COLORS.orange },
+                      isSelected && { color: BRAND.navy14 },
+                      !isAvailable && { color: BRAND.navy },
                     ]}
                   >
                     {isAvailable ? period : "Unavailable"}
@@ -270,22 +270,22 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   content: {
     flex: 1,
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
     marginBottom: 10,
   },
   dateRow: {
@@ -302,35 +302,35 @@ const styles = StyleSheet.create({
   datePill: {
     width: 64,
     height: 84,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
   },
   datePillSelected: {
-    backgroundColor: "#161533",
-    borderColor: "#161533",
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   dayLabel: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     fontWeight: "500",
   },
   dateNum: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#161533",
+    color: BRAND.navy,
   },
   monthLabel: {
     fontSize: 10,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   slotNote: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginBottom: 12,
   },
   messageBox: {
@@ -339,18 +339,18 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 100,
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   messageText: {
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 13,
     textAlign: "center",
   },
   errorText: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 13,
     textAlign: "center",
   },
@@ -361,51 +361,51 @@ const styles = StyleSheet.create({
   },
   slotCard: {
     width: "48%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
   slotSelected: {
-    backgroundColor: "#161533",
-    borderColor: "#161533",
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   slotDisabled: {
-    backgroundColor: "#F3F4F6",
-    borderColor: "#E5E7EB",
+    backgroundColor: BRAND.ice,
+    borderColor: BRAND.navy14,
   },
   slotTimeText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   slotPeriodText: {
     fontSize: 10,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginLeft: "auto",
   },
   bottomBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: "#E8E3DB",
+    borderTopColor: BRAND.navy14,
   },
   summaryDateLabel: {
     fontSize: 10,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   summaryDateVal: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
 });
 

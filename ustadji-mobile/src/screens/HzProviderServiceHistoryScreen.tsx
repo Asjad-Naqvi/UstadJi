@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { ArrowLeft, Star } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { HzProviderCustomerReview } from "../components/HzProviderCustomerReview";
 import { api, Booking } from "../services/api";
@@ -90,7 +90,7 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={styles.backButton}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <View>
           <Text style={styles.title}>Service History</Text>
@@ -100,7 +100,7 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
 
       <ScrollView contentContainerStyle={styles.content}>
         {effectiveLoading ? (
-          <ActivityIndicator color={COLORS.navy} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={BRAND.navy} style={{ marginTop: 24 }} />
         ) : effectiveError ? (
           <HzCard style={styles.messageCard}>
             <Text style={styles.errorText}>{effectiveError}</Text>
@@ -144,8 +144,8 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
                         <Star
                           key={star}
                           size={16}
-                          color={star <= customerReview.rating ? "#FFC107" : "#E8E3DB"}
-                          fill={star <= customerReview.rating ? "#FFC107" : "transparent"}
+                          color={star <= customerReview.rating ? BRAND.navy : BRAND.navy14}
+                          fill={star <= customerReview.rating ? BRAND.navy : "transparent"}
                         />
                       ))}
                       <Text style={styles.ratingText}>{customerReview.rating}/5</Text>
@@ -186,40 +186,40 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FAF8F5" },
+  container: { flex: 1, backgroundColor: BRAND.white },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   backButton: { padding: 4 },
-  title: { fontSize: 16, fontWeight: "700", color: COLORS.navy },
-  subtitle: { fontSize: 11, color: "#777777" },
+  title: { fontSize: 16, fontWeight: "700", color: BRAND.navy },
+  subtitle: { fontSize: 11, color: BRAND.navy58 },
   content: { padding: 16, gap: 12 },
   messageCard: { padding: 16, alignItems: "center" },
-  errorText: { color: "#DC2626", fontSize: 13, textAlign: "center" },
-  emptyText: { color: "#777777", fontSize: 13 },
+  errorText: { color: BRAND.navy, fontSize: 13, textAlign: "center" },
+  emptyText: { color: BRAND.navy75, fontSize: 13 },
   bookingCard: { padding: 14 },
   bookingHeader: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  bookingTitle: { color: COLORS.navy, fontSize: 14, fontWeight: "700" },
-  meta: { color: "#777777", fontSize: 11, marginTop: 4 },
-  status: { color: COLORS.green, fontSize: 10, fontWeight: "700" },
-  description: { color: "#444444", fontSize: 12, marginTop: 8 },
+  bookingTitle: { color: BRAND.navy, fontSize: 14, fontWeight: "700" },
+  meta: { color: BRAND.navy58, fontSize: 11, marginTop: 4 },
+  status: { color: BRAND.navy, fontSize: 10, fontWeight: "700" },
+  description: { color: BRAND.navy75, fontSize: 12, marginTop: 8 },
   review: {
     borderTopWidth: 1,
-    borderTopColor: "#EEEAE3",
+    borderTopColor: BRAND.navy14,
     marginTop: 12,
     paddingTop: 10,
   },
-  reviewHeading: { color: COLORS.navy, fontSize: 12, fontWeight: "700" },
+  reviewHeading: { color: BRAND.navy, fontSize: 12, fontWeight: "700" },
   stars: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 7 },
-  ratingText: { color: COLORS.navy, fontSize: 12, fontWeight: "700", marginLeft: 5 },
-  comment: { color: "#444444", fontSize: 12, marginTop: 7, lineHeight: 17 },
-  tags: { color: COLORS.green, fontSize: 11, marginTop: 7, textTransform: "capitalize" },
-  noReview: { color: "#888888", fontSize: 11, marginTop: 10 },
+  ratingText: { color: BRAND.navy, fontSize: 12, fontWeight: "700", marginLeft: 5 },
+  comment: { color: BRAND.navy75, fontSize: 12, marginTop: 7, lineHeight: 17 },
+  tags: { color: BRAND.navy, fontSize: 11, marginTop: 7, textTransform: "capitalize" },
+  noReview: { color: BRAND.navy58, fontSize: 11, marginTop: 10 },
 });

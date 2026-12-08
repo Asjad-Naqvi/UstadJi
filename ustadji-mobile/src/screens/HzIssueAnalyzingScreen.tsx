@@ -1,8 +1,7 @@
+import { BRAND } from "../theme/brand";
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
-import { Bot, Sparkles, CheckCircle2 } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
-
+import { Bot, CheckCircle2 } from "lucide-react-native";
 export const HzIssueAnalyzingScreen: React.FC<{ onNavigate: (s: string) => void }> = ({
   onNavigate,
 }) => {
@@ -36,7 +35,7 @@ export const HzIssueAnalyzingScreen: React.FC<{ onNavigate: (s: string) => void 
       <View style={styles.badgeContainer}>
         <View style={styles.pulseRing} />
         <View style={styles.navyBadge}>
-          <Bot size={42} color="#FFFFFF" />
+          <Bot size={42} color={BRAND.white} />
         </View>
       </View>
 
@@ -51,17 +50,17 @@ export const HzIssueAnalyzingScreen: React.FC<{ onNavigate: (s: string) => void 
           return (
             <View key={idx} style={styles.stepRow}>
               {isDone ? (
-                <CheckCircle2 size={18} color={COLORS.green} />
+                <CheckCircle2 size={18} color={BRAND.navy} />
               ) : isCurrent ? (
-                <ActivityIndicator size="small" color={COLORS.navy} />
+                <ActivityIndicator size="small" color={BRAND.navy} />
               ) : (
                 <View style={styles.dotPlaceholder} />
               )}
               <Text
                 style={[
                   styles.stepText,
-                  isCurrent && { fontWeight: "700", color: COLORS.navy },
-                  isDone && { color: COLORS.green },
+                  isCurrent && { fontWeight: "700", color: BRAND.navy },
+                  isDone && { color: BRAND.navy },
                 ]}
               >
                 {step}
@@ -77,7 +76,7 @@ export const HzIssueAnalyzingScreen: React.FC<{ onNavigate: (s: string) => void 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
@@ -94,13 +93,13 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: "rgba(22, 21, 51, 0.08)",
+    backgroundColor: BRAND.navy08,
   },
   navyBadge: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
     elevation: 4,
@@ -108,21 +107,21 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 22,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   subheading: {
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 4,
     marginBottom: 32,
   },
   stepsBox: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 18,
     padding: 18,
     width: "100%",
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     gap: 14,
   },
   stepRow: {
@@ -134,10 +133,10 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: BRAND.navy14,
   },
   stepText: {
     fontSize: 13,
-    color: COLORS.textMuted,
+    color: BRAND.navy58,
   },
 });

@@ -16,6 +16,11 @@ export class ProvidersController {
     return this.providersService.findAll(query);
   }
 
+  @Get("summary")
+  async getProviderSummary() {
+    return this.providersService.getSummary();
+  }
+
   @Get(":id")
   async getProvider(@Param("id") id: string) {
     return this.providersService.findOne(id);

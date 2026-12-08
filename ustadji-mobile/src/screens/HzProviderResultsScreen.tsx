@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useMemo, useState } from "react";
 import {
   View,
@@ -7,9 +8,21 @@ import {
   StyleSheet,
   Image,
   ActivityIndicator,
+  TextInput,
 } from "react-native";
-import { ArrowLeft, ArrowUpDown, Star, ShieldCheck, MapPin, Zap, Clock, Info, User } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import {
+  ArrowLeft,
+  ArrowUpDown,
+  Clock,
+  Info,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Star,
+  User,
+  X,
+  Zap,
+} from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 
 import { api, BookingAlternativeProvider } from "../services/api";
@@ -18,6 +31,8 @@ interface HzProviderResultsScreenProps {
   currentUser?: any;
   selectedTrade?: string | null;
   navigationParams?: { bookingId: string; excludeProviderId: string };
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   onBack: () => void;
   onViewProfile: (provider: any) => void;
   onBookProvider: (provider: any) => void;
@@ -53,10 +68,18 @@ const DEFAULT_AVATARS: Record<string, string> = {
   "noman@ustadji.pk": "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80",
 };
 
+function getSearchSector(query: string): string | undefined {
+  return /^[a-z]{1,3}\s*-?\s*\d+(?:\s*\/\s*\d+)?$/i.test(query.trim())
+    ? query.trim()
+    : undefined;
+}
+
 export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = ({
   currentUser,
   selectedTrade,
   navigationParams,
+  searchQuery = "",
+  onSearchChange,
   onBack,
   onViewProfile,
   onBookProvider,
@@ -71,10 +94,19 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [searchDraft, setSearchDraft] = useState(searchQuery);
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
 
   const userSector = currentUser?.customerProfile?.sector || currentUser?.sector;
   const bookingId = navigationParams?.bookingId;
   const isAlternativeFlow = Boolean(bookingId);
+  const searchSector = getSearchSector(searchQuery);
+  const effectiveSector = searchSector || userSector;
+
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
+    setSearchDraft(searchQuery);
+  }
 
   React.useEffect(() => {
     if (bookingId) return;
@@ -95,8 +127,10 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             : userPrefs;
 
         const data = await api.getProviders({
+          search: searchQuery.trim() || undefined,
+          minRating: activeFilter === "Top Rated" ? 4 : undefined,
           trade: selectedTrade || undefined,
-          sector: userSector,
+          sector: effectiveSector,
           preferredTime,
           prefs,
         });
@@ -121,6 +155,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
             matchPercent: p.matching?.matchPercent,
             matchScore: p.matching?.matchScore ?? 0,
+            badges: p.matching?.badges ?? [],
             avatar: DEFAULT_AVATARS[p.email || ""] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
             verified: p.providerProfile?.isVerified === true,
           }));
@@ -143,7 +178,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, bookingId, selectedTrade, currentUser, userSector, retryKey]);
+  }, [activeFilter, bookingId, selectedTrade, currentUser, effectiveSector, searchQuery, retryKey]);
 
   React.useEffect(() => {
     if (!bookingId) return;
@@ -171,6 +206,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           isAvailable: provider.providerProfile?.isAvailable,
           availableForRequestedSlot: provider.availableForRequestedSlot,
           matching: provider.matching,
+          badges: provider.matching?.badges ?? [],
           rawProvider: provider,
         }));
         setProviders(formatted);
@@ -219,13 +255,14 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   const filters: RefinementFilter[] = ["All Matching", "Top Rated"];
   const activeSortLabel = SORT_OPTIONS.find((s) => s.id === sortBy)?.label || "Best Match";
   const tradeLabel = selectedTrade ? TRADE_LABELS[selectedTrade] || selectedTrade : null;
+  const submitSearch = () => onSearchChange?.(searchDraft.trim());
 
   return (
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>
@@ -235,8 +272,10 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             {isAlternativeFlow
               ? tradeLabel || "For your booking"
               : tradeLabel
-              ? `${tradeLabel} • ${userSector || "Islamabad"}`
-              : `All verified trades • ${userSector || "Islamabad"}`}
+                ? `${tradeLabel} • ${effectiveSector || "Islamabad"}`
+                : searchQuery
+                  ? `Search: ${searchQuery} • ${effectiveSector || "Islamabad"}`
+                  : `All verified trades • ${effectiveSector || "Islamabad"}`}
           </Text>
         </View>
         {tradeLabel && (
@@ -249,6 +288,34 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
       {/* Refinement Chips & Sort Control */}
       {!isAlternativeFlow && (
         <View style={styles.filterRow}>
+          <View style={styles.searchRow}>
+            <Search size={17} color={BRAND.navy58} />
+            <TextInput
+              value={searchDraft}
+              onChangeText={setSearchDraft}
+              onSubmitEditing={submitSearch}
+              returnKeyType="search"
+              placeholder="Search providers, services, or sectors"
+              placeholderTextColor={BRAND.navy58}
+              style={styles.searchInput}
+              accessibilityLabel="Edit provider search"
+            />
+            {searchDraft.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchDraft("");
+                  onSearchChange?.("");
+                }}
+                accessibilityLabel="Clear provider search"
+              >
+                <X size={17} color={BRAND.navy} />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={submitSearch} accessibilityLabel="Submit provider search">
+              <Text style={styles.searchAction}>Search</Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.controlsHeaderRow}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {filters.map((f) => (
@@ -268,8 +335,8 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
               style={[styles.sortTrigger, sortMenuOpen && styles.sortTriggerActive]}
               onPress={() => setSortMenuOpen((prev) => !prev)}
             >
-              <ArrowUpDown size={13} color={sortMenuOpen ? "#FFFFFF" : COLORS.navy} />
-              <Text style={[styles.sortTriggerText, sortMenuOpen && { color: "#FFFFFF" }]}>
+              <ArrowUpDown size={13} color={sortMenuOpen ? BRAND.white : BRAND.navy} />
+              <Text style={[styles.sortTriggerText, sortMenuOpen && { color: BRAND.white }]}>
                 {activeSortLabel}
               </Text>
             </TouchableOpacity>
@@ -307,7 +374,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
       <ScrollView style={styles.list} contentContainerStyle={{ padding: 16, gap: 14 }}>
         {/* Ranking explanation banner */}
         <View style={styles.rankingBanner}>
-          <Info size={16} color={COLORS.navy} />
+          <Info size={16} color={BRAND.navy} />
           <Text style={styles.rankingText}>
             {sectorFallback
               ? "No providers found in your exact sector; showing nearby Islamabad matches ranked by score."
@@ -319,7 +386,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
 
         {loading ? (
           <HzCard style={styles.statusCard}>
-            <ActivityIndicator color={COLORS.navy} />
+            <ActivityIndicator color={BRAND.navy} />
             <Text style={styles.statusText}>
               {isAlternativeFlow ? "Loading alternative providers…" : "Loading matching providers…"}
             </Text>
@@ -334,17 +401,17 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           </HzCard>
         ) : displayedProviders.length === 0 ? (
           <HzCard style={{ padding: 20, alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
-              {bookingId || navigationParams?.excludeProviderId
+            <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
+              {isAlternativeFlow || navigationParams?.excludeProviderId
                 ? "No other matching providers found"
                 : "No matching providers found"}
             </Text>
-            <Text style={{ fontSize: 12, color: "#9B9B9B", textAlign: "center" }}>
-              {bookingId
+            <Text style={{ fontSize: 12, color: BRAND.navy58, textAlign: "center" }}>
+              {isAlternativeFlow
                 ? "No alternative providers are available for this booking right now."
                 : navigationParams?.excludeProviderId
                   ? `No other ${tradeLabel || "service"} providers are available right now.`
-                : `Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
+                  : `Try switching back to "All Matching" to view all available ${tradeLabel || "service"} providers.`}
             </Text>
           </HzCard>
         ) : null}
@@ -357,7 +424,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
               <View style={styles.pTop}>
                 {isAlternativeFlow ? (
                   <View style={[styles.pAvatar, styles.recommendationAvatar]}>
-                    <User size={22} color={COLORS.navy} />
+                    <User size={22} color={BRAND.navy} />
                   </View>
                 ) : (
                   <Image source={{ uri: p.avatar }} style={styles.pAvatar} />
@@ -367,7 +434,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                     <Text style={styles.pName}>
                       {p.name || (isAlternativeFlow ? "Name not provided" : "Service Provider")}
                     </Text>
-                    {p.verified && <ShieldCheck size={16} color={COLORS.green} />}
+                    {p.verified && <ShieldCheck size={16} color={BRAND.navy} />}
                   </View>
                   <Text style={styles.pTrade}>
                     {isAlternativeFlow
@@ -378,12 +445,21 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                         }`
                       : `${p.trade} • ${p.experience}`}
                   </Text>
+                  {Array.isArray(p.badges) && p.badges.length > 0 && (
+                    <View style={styles.badgesRow}>
+                      {p.badges.map((badge: string) => (
+                        <View key={badge} style={styles.rankingBadge}>
+                          <Text style={styles.rankingBadgeText}>{badge}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                   <View style={styles.metaRow}>
                     {isAlternativeFlow ? (
                       <>
                         {typeof p.rating === "number" ? (
                           <>
-                            <Star size={14} color="#FFC107" fill="#FFC107" />
+                            <Star size={14} color={BRAND.navy} fill={BRAND.navy} />
                             <Text style={styles.pRating}>{p.rating.toFixed(1)}</Text>
                           </>
                         ) : (
@@ -395,7 +471,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                       </>
                     ) : (
                       <>
-                        <Star size={14} color="#FFC107" fill="#FFC107" />
+                        <Star size={14} color={BRAND.navy} fill={BRAND.navy} />
                         <Text style={styles.pRating}>
                           {typeof p.rating === "number" ? p.rating.toFixed(1) : "No ratings yet"}
                         </Text>
@@ -440,16 +516,16 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                 </View>
               ) : (
                 <View style={styles.locationRow}>
-                  <MapPin size={13} color="#9B9B9B" />
+                  <MapPin size={13} color={BRAND.navy58} />
                   <Text style={styles.locationText}>{p.sector}</Text>
                   {isAuto ? (
                     <View style={styles.instantPill}>
-                      <Zap size={11} color="#FFFFFF" />
+                      <Zap size={11} color={BRAND.white} />
                       <Text style={styles.instantText}>Instant Auto-Confirm</Text>
                     </View>
                   ) : (
                     <View style={styles.manualPill}>
-                      <Clock size={11} color="#FFFFFF" />
+                      <Clock size={11} color={BRAND.white} />
                       <Text style={styles.manualText}>30m Manual Approval</Text>
                     </View>
                   )}
@@ -500,34 +576,57 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   headerSubtitle: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   filterRow: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 8,
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 40,
+    backgroundColor: BRAND.white,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 6,
+    fontSize: 12,
+    color: BRAND.navy,
+  },
+  searchAction: {
+    color: BRAND.navy,
+    fontSize: 12,
+    fontWeight: "700",
   },
   controlsHeaderRow: {
     flexDirection: "row",
@@ -535,7 +634,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   tradeContextPill: {
-    backgroundColor: "rgba(22, 21, 51, 0.08)",
+    backgroundColor: BRAND.navy08,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -543,7 +642,7 @@ const styles = StyleSheet.create({
   tradeContextText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   sortTrigger: {
     flexDirection: "row",
@@ -552,17 +651,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#161533",
+    borderColor: BRAND.navy,
   },
   sortTriggerActive: {
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
   },
   sortTriggerText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   sortOptionsRow: {
     gap: 8,
@@ -572,41 +671,41 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 14,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   sortChipActive: {
-    backgroundColor: COLORS.green,
-    borderColor: COLORS.green,
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   sortChipText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   sortChipTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   filterChip: {
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   filterChipActive: {
-    backgroundColor: "#161533",
-    borderColor: "#161533",
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   filterText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   filterTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   list: {
     flex: 1,
@@ -615,14 +714,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(22, 21, 51, 0.06)",
+    backgroundColor: BRAND.navy08,
     padding: 10,
     borderRadius: 12,
   },
   rankingText: {
     flex: 1,
     fontSize: 11,
-    color: "#161533",
+    color: BRAND.navy,
   },
   statusCard: {
     alignItems: "center",
@@ -630,12 +729,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   statusText: {
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 12,
     textAlign: "center",
   },
   errorTitle: {
-    color: "#B91C1C",
+    color: BRAND.navy,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -660,12 +759,29 @@ const styles = StyleSheet.create({
   pName: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   pTrade: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
+  },
+  badgesRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5,
+    marginTop: 5,
+  },
+  rankingBadge: {
+    backgroundColor: BRAND.ice,
+    borderRadius: 9,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  rankingBadgeText: {
+    color: BRAND.navy,
+    fontSize: 9,
+    fontWeight: "700",
   },
   metaRow: {
     flexDirection: "row",
@@ -676,23 +792,23 @@ const styles = StyleSheet.create({
   pRating: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   pReviews: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   pRate: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#161533",
+    color: BRAND.navy,
   },
   pRateUnit: {
     fontSize: 10,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   matchBadge: {
-    backgroundColor: "rgba(76, 175, 132, 0.14)",
+    backgroundColor: BRAND.ice35,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 8,
@@ -701,7 +817,7 @@ const styles = StyleSheet.create({
   matchBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.green,
+    color: BRAND.navy,
   },
   locationRow: {
     flexDirection: "row",
@@ -709,19 +825,19 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#F5F3EF",
+    borderTopColor: BRAND.ice,
     gap: 6,
   },
   locationText: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     flex: 1,
   },
   instantPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: COLORS.green,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -729,13 +845,13 @@ const styles = StyleSheet.create({
   instantText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   manualPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: COLORS.orange,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -743,7 +859,7 @@ const styles = StyleSheet.create({
   manualText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   btnRow: {
     flexDirection: "row",

@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React from "react";
 import {
   View,
@@ -7,7 +8,6 @@ import {
   StyleSheet,
 } from "react-native";
 import { ArrowLeft, Clock, MapPin, ShieldCheck } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { HzServiceDetails } from "../components/HzServiceDetails";
 import { api, AvailabilitySlot, Booking, BookingAlternativeProvider } from "../services/api";
@@ -145,7 +145,7 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
           {mode === "reschedule" ? "Confirm Reschedule" : "Booking Confirmation"}
@@ -158,7 +158,7 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           <Text style={styles.cardLabel}>Selected Service Provider</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
             <Text style={styles.providerName}>{providerName}</Text>
-            {!isAlternativeBooking && <ShieldCheck size={16} color={COLORS.green} />}
+            <ShieldCheck size={16} color={BRAND.navy} />
           </View>
           <Text style={styles.tradeText}>{providerTrade}</Text>
         </HzCard>
@@ -198,13 +198,13 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
         <HzCard style={styles.card}>
           <Text style={styles.cardLabel}>Appointment Schedule</Text>
           <View style={styles.detailRow}>
-            <Clock size={16} color={COLORS.navy} />
+            <Clock size={16} color={BRAND.navy} />
             <Text style={styles.detailText}>
               {selectedDate || formatLocalDate(new Date())} • {selectedTime}
             </Text>
           </View>
           <View style={styles.detailRow}>
-            <MapPin size={16} color={COLORS.navy} />
+            <MapPin size={16} color={BRAND.navy} />
             <View style={{ flex: 1 }}>
               <Text style={styles.detailText}>{customerAddress}</Text>
               {customerArea && customerAddress !== customerArea ? (
@@ -216,7 +216,7 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
 
         {mode === "booking" && (
           <View style={styles.policyBox}>
-            <Clock size={18} color={COLORS.orange} />
+            <Clock size={18} color={BRAND.navy} />
             <View style={{ flex: 1 }}>
               <Text style={styles.policyTitle}>30-Minute Provider Response Policy</Text>
               <Text style={styles.policyDesc}>
@@ -269,22 +269,22 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   content: {
     flex: 1,
@@ -295,22 +295,22 @@ const styles = StyleSheet.create({
   cardLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     textTransform: "uppercase",
   },
   inputHint: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 6,
   },
   providerName: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   tradeText: {
     fontSize: 12,
-    color: "#555555",
+    color: BRAND.navy75,
     marginTop: 2,
   },
   detailRow: {
@@ -321,31 +321,31 @@ const styles = StyleSheet.create({
   },
   detailText: {
     fontSize: 13,
-    color: "#1A1A1A",
+    color: BRAND.navy,
     fontWeight: "500",
   },
   detailSubText: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
   },
   policyBox: {
     flexDirection: "row",
     gap: 10,
-    backgroundColor: "rgba(255, 107, 53, 0.08)",
+    backgroundColor: BRAND.ice35,
     borderWidth: 1,
-    borderColor: "rgba(255, 107, 53, 0.3)",
+    borderColor: BRAND.navy14,
     borderRadius: 14,
     padding: 14,
   },
   policyTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.orange,
+    color: BRAND.navy,
   },
   policyDesc: {
     fontSize: 11,
-    color: "#555555",
+    color: BRAND.navy75,
     marginTop: 2,
     lineHeight: 16,
   },
@@ -354,16 +354,16 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: "#FAF8F5",
+    borderBottomColor: BRAND.white,
   },
   priceItem: {
     fontSize: 13,
-    color: "#555555",
+    color: BRAND.navy75,
   },
   priceItemVal: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   totalRow: {
     flexDirection: "row",
@@ -372,20 +372,20 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "#E8E3DB",
+    borderTopColor: BRAND.navy14,
   },
   totalLabel: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   totalVal: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#161533",
+    color: BRAND.navy,
   },
   errorText: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 12,
     marginBottom: 10,
   },

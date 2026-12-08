@@ -11,6 +11,8 @@ import {
 } from "react-native";
 import { Phone, Lock, Eye, EyeOff } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
+import { BRAND } from "../theme/brand";
 import { api } from "../services/api";
 import { normalizePakistanPhone } from "../services/phone";
 
@@ -284,11 +286,11 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         <View style={styles.field}>
           <Text style={styles.inputLabel}>Email or demo phone number</Text>
           <View style={styles.fieldBox}>
-            <Phone size={20} color="#9B9B9B" />
+            <BrandIcon icon={Phone} variant="inline" size={20} color={BRAND.navy58} />
             <TextInput
               style={styles.textInput}
               placeholder="Email or +92 3XX XXXXXXX"
-              placeholderTextColor="#9B9B9B"
+              placeholderTextColor={BRAND.navy58}
               value={phone}
               onChangeText={(v) => { setPhone(v); setErrorMsg(null); }}
               keyboardType="email-address"
@@ -300,17 +302,22 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
         <View style={styles.field}>
           <Text style={styles.inputLabel}>Password</Text>
           <View style={styles.fieldBox}>
-            <Lock size={20} color="#9B9B9B" />
+            <BrandIcon icon={Lock} variant="inline" size={20} color={BRAND.navy58} />
             <TextInput
               style={styles.textInput}
               placeholder="Password"
-              placeholderTextColor="#9B9B9B"
+              placeholderTextColor={BRAND.navy58}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
             />
             <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}>
-              {showPassword ? <EyeOff size={20} color="#9B9B9B" /> : <Eye size={20} color="#9B9B9B" />}
+              <BrandIcon
+                icon={showPassword ? EyeOff : Eye}
+                variant="inline"
+                size={20}
+                color={BRAND.navy58}
+              />
             </TouchableOpacity>
           </View>
         </View>
@@ -429,7 +436,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                   value={resetEmail}
                   onChangeText={setResetEmail}
                   placeholder="you@example.com"
-                  placeholderTextColor="#9B9B9B"
+                  placeholderTextColor={BRAND.navy58}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoComplete="email"
@@ -447,6 +454,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                       autoComplete="one-time-code"
                       maxLength={6}
                       placeholder="Six-digit code"
+                      placeholderTextColor={BRAND.navy58}
                     />
                   </View>
                   <View style={styles.field}>
@@ -456,6 +464,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                       value={resetNewPassword}
                       onChangeText={setResetNewPassword}
                       placeholder="At least 8 characters"
+                      placeholderTextColor={BRAND.navy58}
                       secureTextEntry
                       maxLength={72}
                     />
@@ -476,7 +485,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                 disabled={resetLoading}
               >
                 {resetLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={BRAND.white} />
                 ) : (
                   <Text style={styles.resetSubmitText}>{codeSent ? "Reset password" : "Send code"}</Text>
                 )}
@@ -509,7 +518,7 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 430,
     alignSelf: "center",
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   content: {
     flexGrow: 1,
@@ -528,23 +537,23 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   heading: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#1A1A1A",
+    color: BRAND.navy,
     lineHeight: 30,
   },
   subheading: {
     fontSize: 13,
-    color: "#9B9B9B",
+    color: BRAND.navy75,
     marginTop: 4,
     lineHeight: 18,
   },
   roleGroup: {
     flexDirection: "row",
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BRAND.ice,
     padding: 4,
     borderRadius: 12,
     marginTop: 20,
@@ -559,16 +568,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
   },
   roleTabActive: {
-    backgroundColor: "#0f172a",
+    backgroundColor: BRAND.navy,
   },
   roleTabText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#475569",
+    color: BRAND.navy75,
     textAlign: "center",
   },
   roleTabTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   fields: {
     gap: 12,
@@ -579,23 +588,23 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   fieldBox: {
     flexDirection: "row",
     alignItems: "center",
     height: 50,
     borderRadius: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     paddingHorizontal: 16,
     gap: 10,
   },
   textInput: {
     flex: 1,
     fontSize: 15,
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   eyeBtn: {
     padding: 4,
@@ -607,12 +616,12 @@ const styles = StyleSheet.create({
   forgotText: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#161533",
+    color: BRAND.navy,
   },
   resetOverlay: {
     flex: 1,
     justifyContent: "center",
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    backgroundColor: BRAND.navy75,
     padding: 20,
   },
   resetCard: {
@@ -621,15 +630,15 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     padding: 20,
     borderRadius: 18,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   resetTitle: {
-    color: "#161533",
+    color: BRAND.navy,
     fontSize: 20,
     fontWeight: "700",
   },
   resetDescription: {
-    color: "#64748B",
+    color: BRAND.navy75,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 4,
@@ -642,32 +651,32 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
-    backgroundColor: "#FFFFFF",
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.white,
     paddingHorizontal: 14,
-    color: "#1A1A1A",
+    color: BRAND.navy,
     fontSize: 14,
   },
   resetSubmit: {
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
     borderRadius: 12,
     marginTop: 2,
   },
   resetSubmitText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 14,
     fontWeight: "700",
   },
   resetSuccess: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: BRAND.ice,
     borderRadius: 12,
     padding: 12,
   },
   resetSuccessText: {
-    color: "#166534",
+    color: BRAND.navy,
     fontSize: 13,
     lineHeight: 19,
   },
@@ -677,21 +686,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   resetCloseText: {
-    color: "#334155",
+    color: BRAND.navy75,
     fontSize: 13,
     fontWeight: "600",
   },
   errorBanner: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: BRAND.ice,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#FECACA",
+    borderColor: BRAND.navy14,
     paddingVertical: 10,
     paddingHorizontal: 14,
     marginTop: 12,
   },
   errorText: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 13,
     fontWeight: "500",
     textAlign: "center",
@@ -708,12 +717,12 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 14,
-    color: "#9B9B9B",
+    color: BRAND.navy75,
   },
   footerLink: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   demoSection: {
     alignItems: "center",
@@ -725,12 +734,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: BRAND.ice,
   },
   demoToggleText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#0f172a",
+    color: BRAND.navy,
   },
   demoChips: {
     gap: 8,
@@ -740,20 +749,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   demoChipActive: {
-    backgroundColor: "#161533",
-    borderColor: "#161533",
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   demoChipText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   demoChipTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
 });

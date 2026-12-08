@@ -1,7 +1,7 @@
+import { BRAND } from "../theme/brand";
 import React, { useRef } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Bot, Send } from 'lucide-react-native';
-import { COLORS } from '../theme/theme';
 import { useAgentConversation } from '../components/AgentChatProvider';
 
 export const HzAiBookingChatScreen: React.FC<{ user?: any; onNavigate: (s: string) => void }> = ({
@@ -13,7 +13,7 @@ export const HzAiBookingChatScreen: React.FC<{ user?: any; onNavigate: (s: strin
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Bot size={24} color={COLORS.navy} />
+        <Bot size={24} color={BRAND.navy} />
         <View style={{ flex: 1 }}>
           <Text style={styles.agentTitle}>UstadJi AI Agent</Text>
           <Text style={styles.agentStatus}>Local Ollama · Experimental Roman Urdu</Text>
@@ -40,8 +40,8 @@ export const HzAiBookingChatScreen: React.FC<{ user?: any; onNavigate: (s: strin
             </Text>
           </View>
         ))}
-        {!!error && <Text accessibilityRole="alert" style={{ color: "#B42318", padding: 10 }}>{error}</Text>}
-        {result?.simulated && <Text style={{ padding: 10, color: COLORS.navy }}>Test mode — sirf simulated booking; ustad ko request nahi jayegi.</Text>}
+        {!!error && <Text accessibilityRole="alert" style={{ color: BRAND.navy, padding: 10 }}>{error}</Text>}
+        {result?.simulated && <Text style={{ padding: 10, color: BRAND.navy }}>Test mode — sirf simulated booking; ustad ko request nahi jayegi.</Text>}
         {loading && <ActivityIndicator accessibilityLabel="Agent jawab tayyar kar raha hai" />}
         {!loading && !result?.booking && result?.providers.map((p) => (
           <TouchableOpacity key={p.id} style={[styles.chipBtn, { marginBottom: 8 }]} onPress={() => void act({ providerId: p.id }, p.name + " select karein")}>
@@ -87,7 +87,7 @@ export const HzAiBookingChatScreen: React.FC<{ user?: any; onNavigate: (s: strin
           style={styles.sendBtn}
           onPress={send}
         >
-          <Send size={18} color="#FFFFFF" />
+          <Send size={18} color={BRAND.white} />
         </TouchableOpacity>
       </View>
     </View>
@@ -97,34 +97,34 @@ export const HzAiBookingChatScreen: React.FC<{ user?: any; onNavigate: (s: strin
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
   },
   avatarCircle: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
   },
   agentTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   agentStatus: {
     fontSize: 11,
-    color: COLORS.green,
+    color: BRAND.navy,
     marginTop: 2,
   },
   feed: {
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,
@@ -153,26 +153,26 @@ const styles = StyleSheet.create({
     maxWidth: "85%",
   },
   agentBubble: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   userBubble: {
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
   },
   msgText: {
     fontSize: 14,
     lineHeight: 20,
   },
   agentMsgText: {
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   userMsgText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   timeText: {
     fontSize: 10,
-    color: COLORS.textMuted,
+    color: BRAND.navy58,
     marginTop: 4,
     marginHorizontal: 4,
   },
@@ -183,28 +183,28 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   chipBtn: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: COLORS.navy,
+    borderColor: BRAND.navy,
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   chipText: {
     fontSize: 12,
-    color: COLORS.navy,
+    color: BRAND.navy,
     fontWeight: "500",
   },
   cardEmbed: {
     marginTop: 10,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     borderRadius: 12,
     padding: 10,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   cardAvatar: {
     width: 40,
@@ -214,35 +214,35 @@ const styles = StyleSheet.create({
   cardName: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   cardTrade: {
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
   },
   cardRating: {
     fontSize: 11,
-    color: COLORS.navy,
+    color: BRAND.navy,
     fontWeight: "600",
   },
   cardPrice: {
     fontSize: 11,
-    color: COLORS.navy,
+    color: BRAND.navy,
     fontWeight: "700",
   },
   cardBtn: {
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 12,
   },
   cardBtnText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 11,
     fontWeight: "600",
   },
   voiceOverlay: {
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     padding: 16,
     borderRadius: 20,
     marginHorizontal: 16,
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   voiceTitle: {
-    color: "#FFFFFF",
+    color: BRAND.white,
     fontSize: 13,
     fontWeight: "600",
     marginBottom: 10,
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   },
   waveBar: {
     width: 4,
-    backgroundColor: COLORS.green,
+    backgroundColor: BRAND.navy,
     borderRadius: 2,
   },
   voiceControls: {
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    backgroundColor: BRAND.white20,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -282,42 +282,42 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: COLORS.green,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
   },
   inputBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: "#E8E3DB",
+    borderTopColor: BRAND.navy14,
     gap: 8,
   },
   micBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     alignItems: "center",
     justifyContent: "center",
   },
   inputField: {
     flex: 1,
     height: 40,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     borderRadius: 20,
     paddingHorizontal: 14,
     fontSize: 13,
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   sendBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
   },

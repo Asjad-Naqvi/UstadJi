@@ -42,6 +42,16 @@ const TRADE_SYNONYMS: Record<string, string[]> = {
   appliance: ["appliance", "appliances"],
 };
 
+const TRADE_CATEGORY_NAMES: Record<string, string> = {
+  plumber: "Plumbing",
+  electrician: "Electrician",
+  hvac: "AC Repair",
+  carpenter: "Carpentry",
+  painter: "Painting",
+  cleaner: "Cleaning",
+  appliance: "Appliance",
+};
+
 const SHIFT_WINDOWS: Record<"morning" | "afternoon" | "evening", [number, number]> = {
   morning: [7 * 60, 12 * 60],
   afternoon: [12 * 60, 17 * 60],
@@ -101,6 +111,35 @@ function normalizeText(value: string): string {
     .trim();
 }
 
+function getTradeCategoryId(trade: string): string {
+  const normalizedTrade = normalizeText(trade);
+  const tradeTokens = normalizedTrade.split(" ").filter(Boolean);
+
+  for (const [categoryId, synonyms] of Object.entries(TRADE_SYNONYMS)) {
+    const matchesCategory = synonyms.some((synonym) => {
+      const normalizedSynonym = normalizeText(synonym);
+      if (normalizedSynonym.includes(" ")) {
+        return ` ${normalizedTrade} `.includes(` ${normalizedSynonym} `);
+      }
+      return tradeTokens.includes(normalizedSynonym);
+    });
+    if (matchesCategory) return categoryId;
+  }
+
+  return normalizedTrade.replace(/\s+/g, "-") || "other";
+}
+
+function getPakistanLocalDate(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((value) => value.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 function normalizeSector(value: string): string {
   return value
     .normalize("NFKC")
@@ -155,6 +194,14 @@ export class ProvidersService {
       }
     }
     return false;
+  }
+
+  private matchesSearch(fullName: string, trade: string, sectorsCovered: string, search: string): boolean {
+    const terms = normalizeText(search).split(" ").filter(Boolean);
+    if (terms.length === 0) return true;
+
+    const searchableFields = [fullName, trade, sectorsCovered].map(normalizeText);
+    return terms.every((term) => searchableFields.some((field) => field.includes(term)));
   }
 
   private getSectorProximity(sectorsCovered: string, customerSector?: string): {
@@ -263,10 +310,19 @@ export class ProvidersService {
     // Stage 1: Hard Filters (do not gate on isVerified)
     const activeBookingStatuses = new Set(["PENDING_ACCEPTANCE", "SCHEDULED", "IN_PROGRESS"]);
     const terminalStatuses = new Set(["COMPLETED", "CANCELLED", "REJECTED", "EXPIRED"]);
+    const searchQuery = query.search?.trim() ?? "";
+    const hasExplicitSearch = searchQuery.length > 0;
 
     const preSectorCandidates = providers.filter((p) => {
       const profile = p.providerProfile;
       if (!profile || profile.isAvailable === false) return false;
+
+      if (
+        hasExplicitSearch &&
+        !this.matchesSearch(p.fullName, profile.trade, profile.sectorsCovered, searchQuery)
+      ) {
+        return false;
+      }
 
       // Trade filter
       if (query.trade && !this.matchesTrade(profile.trade, query.trade)) {
@@ -276,7 +332,7 @@ export class ProvidersService {
       // Reliability floor for established providers (cold-start protection for < 5 terminal bookings)
       const bookings = p.providerBookings || [];
       const terminal = bookings.filter((b) => terminalStatuses.has(b.status));
-      if (terminal.length >= 5) {
+      if (!hasExplicitSearch && terminal.length >= 5) {
         const completed = terminal.filter((b) => b.status === "COMPLETED").length;
         if (completed / terminal.length < 0.60) {
           return false;
@@ -324,13 +380,18 @@ export class ProvidersService {
     });
 
     // Sector filter with controlled fallback
-    const sectorMatched = query.sector
+    const sectorMatched = query.sector && !hasExplicitSearch
       ? preSectorCandidates.filter(
           (p) => this.getSectorProximity(p.providerProfile!.sectorsCovered, query.sector).matched
         )
       : preSectorCandidates;
 
-    const sectorFallback = Boolean(query.sector && sectorMatched.length === 0 && preSectorCandidates.length > 0);
+    const sectorFallback = Boolean(
+      query.sector &&
+      !hasExplicitSearch &&
+      sectorMatched.length === 0 &&
+      preSectorCandidates.length > 0
+    );
     const candidates = sectorFallback ? preSectorCandidates : sectorMatched;
 
     if (candidates.length === 0) {
@@ -341,17 +402,32 @@ export class ProvidersService {
       this.prisma,
       candidates.map((candidate) => candidate.providerProfile!.id)
     );
+    const minRating = query.minRating;
+    const matchingCandidates = minRating === undefined
+      ? candidates
+      : candidates.filter((candidate) => {
+          const profile = candidate.providerProfile!;
+          const currentRating =
+            reviewSummaries.get(profile.id)?.averageRating ?? profile.rating;
+          return currentRating >= minRating;
+        });
+
+    if (matchingCandidates.length === 0) {
+      return [];
+    }
 
     // Stage 2: Weighted Sum Model (WSM)
     const weights = this.computeWeights(query.prefs);
-    const rates = candidates.map((c) => c.providerProfile!.hourlyRate);
+    const rates = matchingCandidates.map((c) => c.providerProfile!.hourlyRate);
     const minRate = Math.min(...rates);
     const maxRate = Math.max(...rates);
+    const todayDate = getPakistanLocalDate(new Date());
+    const todayDay = getCalendarDayOfWeek(todayDate);
 
     const C = 4.2;
     const m = 10;
 
-    const scored = candidates.map((p) => {
+    const scored = matchingCandidates.map((p) => {
       const profile = p.providerProfile!;
       const bookings = p.providerBookings || [];
       const terminal = bookings.filter((b) => terminalStatuses.has(b.status));
@@ -401,6 +477,20 @@ export class ProvidersService {
 
       const { password, providerBookings, ...safeUser } = p;
       const { reviews, ...safeProfile } = safeUser.providerProfile!;
+      const reviewSummary = reviewSummaries.get(safeProfile.id);
+      const currentRating = reviewSummary?.averageRating ?? profile.rating;
+      const currentReviewCount = reviewSummary?.reviewCount || profile.reviewCount;
+      const availableToday =
+        (!query.date || query.date === todayDate) &&
+        profile.isAvailable &&
+        profile.workingHours.some(
+          (window) => window.dayOfWeek === todayDay && window.isWorkingDay
+        );
+      const badges = [
+        ...(query.sector && !sectorFallback && sProximity >= 0.85 ? ["Nearest Sector"] : []),
+        ...(currentReviewCount > 0 && currentRating >= 4.5 ? ["Top Rated"] : []),
+        ...(availableToday ? ["Available Today"] : []),
+      ];
       return {
         ...safeUser,
         providerProfile: {
@@ -410,11 +500,12 @@ export class ProvidersService {
             reviewer: { displayName: safeReviewerName(customer.fullName) },
           })),
         },
-        reviewSummary: reviewSummaries.get(safeProfile.id),
+        reviewSummary,
         matching: {
           matchScore,
           matchPercent: Math.round(matchScore * 100),
           sectorFallback,
+          badges,
           breakdown: {
             rating: round4(sRating),
             reliability: round4(sReliability),
@@ -438,6 +529,91 @@ export class ProvidersService {
     });
 
     return scored;
+  }
+
+  async getSummary() {
+    const providers = await this.prisma.user.findMany({
+      where: { role: "PROVIDER" },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        providerProfile: {
+          select: {
+            id: true,
+            userId: true,
+            trade: true,
+            experienceYears: true,
+            hourlyRate: true,
+            rating: true,
+            ratingSum: true,
+            reviewCount: true,
+            sectorsCovered: true,
+            isVerified: true,
+            isAvailable: true,
+            bookingPreference: true,
+            bufferMinutes: true,
+          },
+        },
+      },
+    });
+    const availableProviders = providers.filter(
+      (provider) => provider.providerProfile?.isAvailable
+    );
+
+    const counts = new Map<string, number>(
+      Object.keys(TRADE_SYNONYMS).map((categoryId) => [categoryId, 0])
+    );
+    const categoryNames = new Map(Object.entries(TRADE_CATEGORY_NAMES));
+    for (const provider of availableProviders) {
+      const profile = provider.providerProfile;
+      if (!profile) continue;
+
+      const categoryId = getTradeCategoryId(profile.trade);
+      counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
+      if (!categoryNames.has(categoryId)) {
+        categoryNames.set(categoryId, profile.trade.trim() || "Other");
+      }
+    }
+
+    const reviewSummaries = await getReviewSummaries(
+      this.prisma,
+      availableProviders.flatMap((provider) =>
+        provider.providerProfile ? [provider.providerProfile.id] : []
+      )
+    );
+    const featuredProviders = availableProviders
+      .flatMap((provider) => {
+        const profile = provider.providerProfile;
+        if (!profile) return [];
+        const reviewSummary = reviewSummaries.get(profile.id);
+        if (
+          !reviewSummary ||
+          reviewSummary.reviewCount === 0 ||
+          (reviewSummary.averageRating ?? 0) < 4
+        ) {
+          return [];
+        }
+        return [{ ...provider, providerProfile: profile, reviewSummary }];
+      })
+      .sort((a, b) => {
+        const ratingDifference =
+          (b.reviewSummary.averageRating ?? 0) - (a.reviewSummary.averageRating ?? 0);
+        if (ratingDifference !== 0) return ratingDifference;
+        const reviewDifference = b.reviewSummary.reviewCount - a.reviewSummary.reviewCount;
+        if (reviewDifference !== 0) return reviewDifference;
+        return a.providerProfile.hourlyRate - b.providerProfile.hourlyRate;
+      })
+      .slice(0, 3);
+
+    return {
+      categories: [...counts].map(([id, count]) => ({
+        id,
+        name: categoryNames.get(id) ?? id,
+        count,
+      })),
+      featuredProviders,
+    };
   }
 
   async findOne(userId: string) {

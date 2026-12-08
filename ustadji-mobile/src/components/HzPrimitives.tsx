@@ -9,7 +9,10 @@ import {
   TextStyle,
   TextInputProps,
 } from "react-native";
+import { CircleAlert } from "lucide-react-native";
 import { COLORS, SHADOWS } from "../theme/theme";
+import { BrandIcon } from "./BrandIcon";
+import { BRAND } from "../theme/brand";
 
 // --- BUTTON ---
 interface HzButtonProps {
@@ -32,16 +35,16 @@ export const HzButton: React.FC<HzButtonProps> = ({
   textStyle,
 }) => {
   const getBgColor = () => {
-    if (disabled) return "#D1D5DB";
+    if (disabled) return BRAND.ice;
     if (variant === "primary") return COLORS.navy;
-    if (variant === "danger") return "#DC2626";
-    if (variant === "secondary") return "#FFFFFF";
+    if (variant === "danger") return COLORS.navy;
+    if (variant === "secondary") return BRAND.white;
     return "transparent";
   };
 
   const getTextColor = () => {
-    if (disabled) return "#9CA3AF";
-    if (variant === "primary" || variant === "danger") return "#FFFFFF";
+    if (disabled) return BRAND.navy58;
+    if (variant === "primary" || variant === "danger") return BRAND.white;
     return COLORS.navy;
   };
 
@@ -150,7 +153,12 @@ export const HzInput: React.FC<HzInputProps> = ({
         {...props}
       />
     </View>
-    {error && <Text style={styles.errorText}>{error}</Text>}
+    {error && (
+      <View style={styles.errorRow}>
+        <BrandIcon icon={CircleAlert} variant="inline" size={14} />
+        <Text style={styles.errorText}>{error}</Text>
+      </View>
+    )}
   </View>
 );
 
@@ -173,18 +181,18 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: COLORS.border,
   },
   chip: {
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: COLORS.border,
     alignSelf: "flex-start",
   },
   chipSelected: {
@@ -192,14 +200,14 @@ const styles = StyleSheet.create({
     borderColor: COLORS.navy,
   },
   chipUnselected: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
   },
   chipText: {
     fontSize: 13,
     fontWeight: "500",
   },
   chipTextSelected: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   chipTextUnselected: {
     color: COLORS.navy,
@@ -217,10 +225,10 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: COLORS.border,
     paddingHorizontal: 14,
     height: 50,
   },
@@ -233,11 +241,17 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   inputError: {
-    borderColor: "#DC2626",
+    borderColor: COLORS.navy,
+    backgroundColor: BRAND.ice,
+  },
+  errorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 4,
   },
   errorText: {
     fontSize: 12,
-    color: "#DC2626",
-    marginTop: 4,
+    color: COLORS.navy,
   },
 });

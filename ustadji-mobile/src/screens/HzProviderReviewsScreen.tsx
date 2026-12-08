@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { ArrowLeft, Star } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { api, ProviderReviewSummary, Review } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
@@ -111,7 +111,7 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={styles.backButton}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Provider Reviews</Text>
@@ -121,13 +121,13 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
 
       <ScrollView contentContainerStyle={styles.content}>
         {effectiveLoading ? (
-          <ActivityIndicator color={COLORS.navy} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={BRAND.navy} style={{ marginTop: 24 }} />
         ) : (
           <>
             {effectiveSummary && (
               <HzCard style={styles.summaryCard}>
                 <View style={styles.averageRow}>
-                  <Star size={20} color="#FFC107" fill="#FFC107" />
+                  <Star size={20} color={BRAND.navy} fill={BRAND.navy} />
                   <Text style={styles.average}>
                     {effectiveSummary.averageRating === null
                       ? "—"
@@ -140,7 +140,7 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
                     effectiveSummary.histogram.find((item) => item.rating === rating)?.count ?? 0;
                   return (
                     <View key={rating} style={styles.histogramRow}>
-                      <Text style={styles.histogramLabel}>{rating} ★</Text>
+                      <Text style={styles.histogramLabel}>{rating} / 5</Text>
                       <View style={styles.histogramTrack}>
                         <View
                           style={[
@@ -191,8 +191,8 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
                     <Star
                       key={star}
                       size={16}
-                      color={star <= review.rating ? "#FFC107" : "#E8E3DB"}
-                      fill={star <= review.rating ? "#FFC107" : "transparent"}
+                      color={star <= review.rating ? BRAND.navy : BRAND.navy14}
+                      fill={star <= review.rating ? BRAND.navy : "transparent"}
                     />
                   ))}
                 </View>
@@ -219,38 +219,38 @@ export const HzProviderReviewsScreen: React.FC<HzProviderReviewsScreenProps> = (
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FAF8F5" },
+  container: { flex: 1, backgroundColor: BRAND.white },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   backButton: { padding: 4 },
-  title: { fontSize: 16, fontWeight: "700", color: COLORS.navy },
-  subtitle: { fontSize: 11, color: "#777777" },
+  title: { fontSize: 16, fontWeight: "700", color: BRAND.navy },
+  subtitle: { fontSize: 11, color: BRAND.navy58 },
   content: { padding: 16, gap: 12 },
   summaryCard: { padding: 16 },
   averageRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 },
-  average: { fontSize: 20, fontWeight: "800", color: COLORS.navy },
-  count: { fontSize: 12, color: "#777777" },
+  average: { fontSize: 20, fontWeight: "800", color: BRAND.navy },
+  count: { fontSize: 12, color: BRAND.navy75 },
   histogramRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 5 },
-  histogramLabel: { width: 34, color: "#555555", fontSize: 12 },
-  histogramTrack: { flex: 1, height: 8, backgroundColor: "#EEEAE3", borderRadius: 4 },
-  histogramFill: { height: 8, backgroundColor: "#FFC107", borderRadius: 4 },
-  histogramCount: { width: 26, color: "#777777", fontSize: 11, textAlign: "right" },
+  histogramLabel: { width: 34, color: BRAND.navy75, fontSize: 12 },
+  histogramTrack: { flex: 1, height: 8, backgroundColor: BRAND.ice, borderRadius: 4 },
+  histogramFill: { height: 8, backgroundColor: BRAND.navy, borderRadius: 4 },
+  histogramCount: { width: 26, color: BRAND.navy58, fontSize: 11, textAlign: "right" },
   messageCard: { padding: 16, alignItems: "center" },
-  errorText: { color: "#DC2626", fontSize: 13, textAlign: "center" },
-  emptyText: { color: "#777777", fontSize: 13 },
+  errorText: { color: BRAND.navy, fontSize: 13, textAlign: "center" },
+  emptyText: { color: BRAND.navy75, fontSize: 13 },
   reviewCard: { padding: 14 },
   reviewTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  reviewer: { color: COLORS.navy, fontSize: 13, fontWeight: "700" },
-  date: { color: "#888888", fontSize: 11 },
+  reviewer: { color: BRAND.navy, fontSize: 13, fontWeight: "700" },
+  date: { color: BRAND.navy58, fontSize: 11 },
   stars: { flexDirection: "row", gap: 3, marginTop: 8 },
-  comment: { color: "#444444", fontSize: 13, marginTop: 8, lineHeight: 18 },
-  tags: { color: COLORS.green, fontSize: 11, marginTop: 8, textTransform: "capitalize" },
+  comment: { color: BRAND.navy75, fontSize: 13, marginTop: 8, lineHeight: 18 },
+  tags: { color: BRAND.navy, fontSize: 11, marginTop: 8, textTransform: "capitalize" },
 });

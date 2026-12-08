@@ -158,6 +158,77 @@ async function testTradeSynonymAndProfileFiltering() {
   }
 }
 
+async function testKeywordSearchFiltering() {
+  const service = createServiceWithProviders([
+    makeProvider({
+      id: "name-match",
+      fullName: "Wiring Ustad",
+      trade: "Electrical Technician",
+      sectorsCovered: "G-11",
+    }),
+    makeProvider({
+      id: "trade-match",
+      fullName: "Ali Khan",
+      trade: "Electrical Wiring Technician",
+      sectorsCovered: "F-7",
+    }),
+    makeProvider({
+      id: "sector-match",
+      fullName: "Sector Specialist",
+      trade: "Painter",
+      sectorsCovered: "F-10",
+    }),
+    makeProvider({
+      id: "unavailable-match",
+      fullName: "Wiring Offline",
+      trade: "Electrician",
+      isAvailable: false,
+    }),
+    makeProvider({
+      id: "bilal-low-rated",
+      fullName: "Bilal Ahmed",
+      trade: "Plumber",
+      rating: 2,
+      reviewCount: 10,
+      sectorsCovered: "G-11",
+      bookings: makeBookings(0, 5),
+    }),
+  ]);
+
+  assert.deepEqual(
+    (await service.findAll({ search: "WIRING" })).map((provider) => provider.id).sort(),
+    ["name-match", "trade-match"]
+  );
+  assert.deepEqual(
+    (await service.findAll({ search: "f-10" })).map((provider) => provider.id),
+    ["sector-match"]
+  );
+  assert.deepEqual(
+    (await service.findAll({ search: "ali khan" })).map((provider) => provider.id),
+    ["trade-match"]
+  );
+  assert.deepEqual(
+    (await service.findAll({ search: "wiring", trade: "Electrician" }))
+      .map((provider) => provider.id)
+      .sort(),
+    ["name-match", "trade-match"]
+  );
+  assert.deepEqual(
+    (await service.findAll({ search: "Bilal", sector: "F-7" })).map((provider) => provider.id),
+    ["bilal-low-rated"]
+  );
+  assert.deepEqual(
+    (
+      await service.findAll({
+        search: "Bilal",
+        sector: "F-7",
+        minRating: 4,
+      })
+    ).map((provider) => provider.id),
+    []
+  );
+}
+
 async function testReliabilityFloorAndColdStart() {
   const service = createServiceWithProviders([
     makeProvider({
@@ -228,6 +299,7 @@ async function testSectorProximityAndFallback() {
   assert.equal(fallbackResults.length, 2);
   assert.equal(fallbackResults[0].matching.sectorFallback, true);
   assert.equal(fallbackResults[0].matching.breakdown.proximity, 0.2);
+  assert.equal(fallbackResults[0].matching.badges.includes("Nearest Sector"), false);
 
   const legacyPositional = await fallbackService.findAll("Plumber", undefined);
   assert.equal(legacyPositional[0].matching.breakdown.proximity, 0.5);
@@ -240,6 +312,101 @@ async function testSectorProximityAndFallback() {
   const f1Matches = await sectorBoundaryService.findAll({ trade: "Plumber", sector: "F-1" });
   assert.equal(f1Matches.find((p) => p.id === "f1")?.matching.breakdown.proximity, 1.0);
   assert.equal(f1Matches.find((p) => p.id === "f10")?.matching.breakdown.proximity, 0.55);
+}
+
+async function testSectorRankingBadges() {
+  const dateParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(new Date());
+  const part = (type: string) => dateParts.find((value) => value.type === type)?.value;
+  const today = getCalendarDayOfWeek(`${part("year")}-${part("month")}-${part("day")}`);
+  const service = createServiceWithProviders([
+    makeProvider({
+      id: "exact-sector",
+      fullName: "Exact Sector Provider",
+      sectorsCovered: "F-7/2",
+      rating: 4.9,
+      reviewCount: 30,
+      workingHours: defaultWorkingHours("09:00", "18:00", [today]),
+    }),
+    makeProvider({
+      id: "nearby-sector",
+      fullName: "Nearby Sector Provider",
+      sectorsCovered: "F-7",
+      rating: 4.2,
+      workingHours: defaultWorkingHours("09:00", "18:00", [today]),
+    }),
+  ]);
+
+  const results = await service.findAll({ sector: "F-7/2" });
+  const exact = results.find((provider) => provider.id === "exact-sector")!;
+  const nearby = results.find((provider) => provider.id === "nearby-sector")!;
+
+  assert.deepEqual(exact.matching.badges, ["Nearest Sector", "Top Rated", "Available Today"]);
+  assert.deepEqual(nearby.matching.badges, ["Nearest Sector", "Available Today"]);
+}
+
+async function testProviderSummaryCountsAndFeaturedRanking() {
+  const providers = [
+    makeProvider({
+      id: "top-plumber",
+      fullName: "Top Plumber",
+      trade: "Master Plumber",
+    }),
+    makeProvider({
+      id: "second-plumber",
+      fullName: "Second Plumber",
+      trade: "Plumbing Technician",
+    }),
+    makeProvider({
+      id: "electrician",
+      fullName: "Featured Electrician",
+      trade: "Master Electrician",
+    }),
+    makeProvider({
+      id: "low-rated-plumber",
+      fullName: "Low Rated Plumber",
+      trade: "Plumbing Technician",
+      rating: 2,
+      reviewCount: 4,
+    }),
+    makeProvider({
+      id: "offline-hvac",
+      fullName: "Offline HVAC",
+      trade: "HVAC & AC Expert",
+      isAvailable: false,
+    }),
+  ];
+  const prismaMock = {
+    user: {
+      findMany: async () => providers,
+    },
+    review: {
+      groupBy: async () => [
+        { providerProfileId: "profile-top-plumber", rating: 5, _count: { _all: 4 } },
+        { providerProfileId: "profile-second-plumber", rating: 4, _count: { _all: 1 } },
+        { providerProfileId: "profile-electrician", rating: 4, _count: { _all: 2 } },
+        { providerProfileId: "profile-low-rated-plumber", rating: 2, _count: { _all: 4 } },
+      ],
+    },
+  };
+  const service = new ProvidersService(prismaMock as any);
+
+  const summary = await service.getSummary();
+  const countById = new Map(summary.categories.map((category) => [category.id, category.count]));
+
+  assert.equal(countById.get("plumber"), 3);
+  assert.equal(countById.get("electrician"), 1);
+  assert.equal(countById.get("hvac"), 0);
+  assert.deepEqual(
+    summary.featuredProviders.map((provider) => provider.id),
+    ["top-plumber", "electrician", "second-plumber"]
+  );
+  assert.equal(summary.featuredProviders.some((provider) => provider.id === "offline-hvac"), false);
+  assert.equal(summary.featuredProviders.some((provider) => provider.id === "low-rated-plumber"), false);
 }
 
 async function testWeightsAndWsmScoringComponents() {
@@ -766,8 +933,11 @@ async function testEmptyResults() {
 
 async function main() {
   await testTradeSynonymAndProfileFiltering();
+  await testKeywordSearchFiltering();
   await testReliabilityFloorAndColdStart();
   await testSectorProximityAndFallback();
+  await testSectorRankingBadges();
+  await testProviderSummaryCountsAndFeaturedRanking();
   await testWeightsAndWsmScoringComponents();
   await testEqualRatesAndNonWorkingOverlap();
   await testRankingAndTieBreaking();

@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useState } from "react";
 import {
   View,
@@ -8,9 +9,9 @@ import {
   StyleSheet,
   Image,
 } from "react-native";
-import { Camera, Video, Mic, ArrowLeft, Trash2, CheckCircle2 } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
-import { HzButton, HzCard } from "../components/HzPrimitives";
+import { Camera, Video, Mic, ArrowLeft, Trash2, Lightbulb } from "lucide-react-native";
+import { HzButton } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 
 export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }> = ({
   onNavigate,
@@ -32,7 +33,7 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
       {/* HEADER */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => onNavigate("home")}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.title}>Describe the Issue</Text>
       </View>
@@ -45,7 +46,7 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
       <View style={styles.optionsGrid}>
         <TouchableOpacity style={styles.optionCard} onPress={addPhoto}>
           <View style={styles.iconBox}>
-            <Camera size={26} color={COLORS.navy} />
+            <Camera size={26} color={BRAND.navy} />
           </View>
           <Text style={styles.optionTitle}>Take Photo</Text>
           <Text style={styles.optionDesc}>Capture water leak or broken part</Text>
@@ -53,7 +54,7 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
 
         <TouchableOpacity style={styles.optionCard} onPress={addPhoto}>
           <View style={styles.iconBox}>
-            <Video size={26} color={COLORS.navy} />
+            <Video size={26} color={BRAND.navy} />
           </View>
           <Text style={styles.optionTitle}>Record Video</Text>
           <Text style={styles.optionDesc}>10s video of AC noise or sparking</Text>
@@ -61,7 +62,7 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
 
         <TouchableOpacity style={styles.optionCard} onPress={addPhoto}>
           <View style={styles.iconBox}>
-            <Mic size={26} color={COLORS.navy} />
+            <Mic size={26} color={BRAND.navy} />
           </View>
           <Text style={styles.optionTitle}>Voice Note</Text>
           <Text style={styles.optionDesc}>Speak in Roman Urdu or English</Text>
@@ -80,7 +81,7 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
                   style={styles.removeBadge}
                   onPress={() => setUploads((prev) => prev.filter((_, idx) => idx !== i))}
                 >
-                  <Trash2 size={12} color="#FFFFFF" />
+                  <Trash2 size={12} color={BRAND.white} />
                 </TouchableOpacity>
               </View>
             ))}
@@ -96,7 +97,7 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
           multiline
           numberOfLines={3}
           placeholder="e.g. AC compressor makes buzzing sound since morning..."
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={BRAND.navy58}
           value={notes}
           onChangeText={setNotes}
         />
@@ -110,9 +111,12 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
         style={{ marginTop: 12 }}
       />
 
-      <Text style={styles.helperFooter}>
-        💡 Aap jitni ziada detail denge, humara Vision & Audio AI utna accurate estimate banayega.
-      </Text>
+      <View style={styles.helperFooter}>
+        <BrandIcon icon={Lightbulb} variant="badge" size={16} containerSize={36} />
+        <Text style={styles.helperText}>
+          Aap jitni ziada detail denge, humara Vision & Audio AI utna accurate estimate banayega.
+        </Text>
+      </View>
 
       <View style={{ height: 40 }} />
     </ScrollView>
@@ -122,7 +126,7 @@ export const HzIssueCaptureScreen: React.FC<{ onNavigate: (s: string) => void }>
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingTop: 16,
   },
@@ -135,11 +139,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   subtitle: {
     fontSize: 13,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginBottom: 20,
   },
   optionsGrid: {
@@ -147,11 +151,11 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   optionCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
@@ -160,18 +164,18 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     alignItems: "center",
     justifyContent: "center",
   },
   optionTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   optionDesc: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
   },
   previewsSection: {
@@ -180,7 +184,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginBottom: 8,
   },
   thumbRow: {
@@ -199,7 +203,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -4,
     right: -4,
-    backgroundColor: "#DC2626",
+    backgroundColor: BRAND.navy,
     width: 20,
     height: 20,
     borderRadius: 10,
@@ -210,21 +214,29 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   notesInput: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     fontSize: 13,
-    color: COLORS.navy,
+    color: BRAND.navy,
     textAlignVertical: "top",
     minHeight: 80,
   },
   helperFooter: {
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    textAlign: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: BRAND.ice,
+    borderRadius: 12,
+    padding: 10,
     marginTop: 12,
+  },
+  helperText: {
+    flex: 1,
+    fontSize: 11,
+    color: BRAND.navy75,
     lineHeight: 16,
   },
 });

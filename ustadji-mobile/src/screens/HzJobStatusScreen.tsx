@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useState } from "react";
 import {
   View,
@@ -9,9 +10,9 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { ArrowLeft, Clock, Phone, MapPin, CheckCircle2, RotateCcw, XCircle, FileText, AlertTriangle, ShieldAlert } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { ArrowLeft, Phone, AlertTriangle, ShieldAlert, Star, Calendar } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { BrandIcon } from "../components/BrandIcon";
 
 import { api, Booking } from "../services/api";
 
@@ -78,7 +79,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
       setJobPhase("DISPUTED");
       setDisputeModalVisible(false);
       setDisputeReason("");
-      Alert.alert("Dispute Filed ⚠️", "Our Support & Mediation Admin team will review your case and contact both parties.");
+      Alert.alert("Dispute Filed", "Our Support & Mediation Admin team will review your case and contact both parties.");
     } catch (e) {
       Alert.alert("Error Raising Dispute", (e as Error).message);
     } finally {
@@ -135,7 +136,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Job Status & Tracking</Text>
       </View>
@@ -148,16 +149,16 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
             <View
               style={[
                 styles.statusBadge,
-                jobPhase === "SCHEDULED" && { backgroundColor: "rgba(76, 175, 132, 0.15)" },
-                jobPhase === "IN_PROGRESS" && { backgroundColor: "rgba(22, 21, 51, 0.15)" },
-                jobPhase === "COMPLETED" && { backgroundColor: "rgba(16, 185, 129, 0.2)" },
-                jobPhase === "DISPUTED" && { backgroundColor: "rgba(255, 107, 53, 0.15)" },
+                jobPhase === "SCHEDULED" && { backgroundColor: BRAND.ice50 },
+                jobPhase === "IN_PROGRESS" && { backgroundColor: BRAND.navy14 },
+                jobPhase === "COMPLETED" && { backgroundColor: BRAND.ice50 },
+                jobPhase === "DISPUTED" && { backgroundColor: BRAND.ice50 },
               ]}
             >
               <Text
                 style={[
                   styles.statusBadgeText,
-                  jobPhase === "DISPUTED" && { color: "#FF6B35" },
+                  jobPhase === "DISPUTED" && { color: BRAND.navy },
                 ]}
               >
                 {jobPhase}
@@ -166,22 +167,25 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
           </View>
 
           <Text style={styles.jobHeading}>{issueDescription}</Text>
-          <Text style={styles.timeInfo}>📅 {appointmentDate} at {startTime} - {endTime}</Text>
+          <View style={styles.timeInfo}>
+            <BrandIcon icon={Calendar} variant="inline" size={14} />
+            <Text style={styles.timeInfoText}>{appointmentDate} at {startTime} - {endTime}</Text>
+          </View>
 
           {/* Lifecycle Bar */}
           <View style={styles.phaseRow}>
             <View style={styles.phaseItem}>
-              <View style={[styles.phaseDot, { backgroundColor: COLORS.green }]} />
+              <View style={[styles.phaseDot, { backgroundColor: BRAND.navy }]} />
               <Text style={styles.phaseLabel}>Confirmed</Text>
             </View>
-            <View style={[styles.phaseLine, { backgroundColor: jobPhase !== "SCHEDULED" ? COLORS.green : "#E8E3DB" }]} />
+            <View style={[styles.phaseLine, { backgroundColor: jobPhase !== "SCHEDULED" ? BRAND.navy : BRAND.navy14 }]} />
             <View style={styles.phaseItem}>
-              <View style={[styles.phaseDot, { backgroundColor: jobPhase !== "SCHEDULED" ? COLORS.green : "#E8E3DB" }]} />
+              <View style={[styles.phaseDot, { backgroundColor: jobPhase !== "SCHEDULED" ? BRAND.navy : BRAND.navy14 }]} />
               <Text style={styles.phaseLabel}>On Site</Text>
             </View>
-            <View style={[styles.phaseLine, { backgroundColor: jobPhase === "COMPLETED" ? COLORS.green : "#E8E3DB" }]} />
+            <View style={[styles.phaseLine, { backgroundColor: jobPhase === "COMPLETED" ? BRAND.navy : BRAND.navy14 }]} />
             <View style={styles.phaseItem}>
-              <View style={[styles.phaseDot, { backgroundColor: jobPhase === "COMPLETED" ? COLORS.green : "#E8E3DB" }]} />
+              <View style={[styles.phaseDot, { backgroundColor: jobPhase === "COMPLETED" ? BRAND.navy : BRAND.navy14 }]} />
               <Text style={styles.phaseLabel}>Finished</Text>
             </View>
           </View>
@@ -191,7 +195,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
         {jobPhase === "DISPUTED" && (
           <HzCard style={styles.disputeBannerCard}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <ShieldAlert size={26} color="#FF6B35" />
+              <ShieldAlert size={26} color={BRAND.navy} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.disputeTitle}>Dispute Opened — Under Admin Mediation</Text>
                 <Text style={styles.disputeSub}>
@@ -217,7 +221,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
               style={styles.callBtn}
               onPress={() => Alert.alert("Calling Ustad", `Dialing ${providerPhone}...`)}
             >
-              <Phone size={18} color="#FFFFFF" />
+              <Phone size={18} color={BRAND.white} />
             </TouchableOpacity>
           </View>
         </HzCard>
@@ -227,9 +231,16 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
           {jobPhase === "COMPLETED" && savedReview && (
             <HzCard style={styles.savedReviewCard}>
               <Text style={styles.cardSectionLabel}>Your saved rating</Text>
-              <Text style={styles.savedReviewStars}>
-                {"★".repeat(savedReview.rating)}{"☆".repeat(5 - savedReview.rating)}
-              </Text>
+              <View style={styles.savedReviewStars}>
+                {[1, 2, 3, 4, 5].map((rating) => (
+                  <Star
+                    key={rating}
+                    size={18}
+                    color={BRAND.navy}
+                    fill={rating <= savedReview.rating ? BRAND.navy : "transparent"}
+                  />
+                ))}
+              </View>
             </HzCard>
           )}
           {jobPhase === "COMPLETED" && !savedReview && (
@@ -247,7 +258,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
               />
 
               <HzButton
-                label="Raise Dispute / Report Issue ⚠️"
+                label="Raise Dispute / Report Issue"
                 variant="danger"
                 disabled={loading}
                 onPress={() => setDisputeModalVisible(true)}
@@ -296,7 +307,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <AlertTriangle size={22} color="#FF6B35" />
+              <AlertTriangle size={22} color={BRAND.navy} />
               <Text style={styles.modalTitle}>File Dispute / Report Issue</Text>
             </View>
             <Text style={styles.modalSubtitle}>
@@ -309,11 +320,11 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
                   key={reason}
                   style={[
                     styles.reasonChip,
-                    disputeReason === reason && { backgroundColor: "rgba(255, 107, 53, 0.15)", borderColor: "#FF6B35" },
+                    disputeReason === reason && { backgroundColor: BRAND.ice50, borderColor: BRAND.navy },
                   ]}
                   onPress={() => setDisputeReason(reason)}
                 >
-                  <Text style={[styles.reasonChipText, disputeReason === reason && { color: "#FF6B35", fontWeight: "700" }]}>
+                  <Text style={[styles.reasonChipText, disputeReason === reason && { color: BRAND.navy, fontWeight: "700" }]}>
                     {reason}
                   </Text>
                 </TouchableOpacity>
@@ -389,22 +400,22 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   header: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   content: {
     flex: 1,
@@ -415,7 +426,7 @@ const styles = StyleSheet.create({
   codeText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   statusBadge: {
     paddingHorizontal: 10,
@@ -425,18 +436,23 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   jobHeading: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#1A1A1A",
+    color: BRAND.navy,
     marginTop: 8,
   },
   timeInfo: {
-    fontSize: 12,
-    color: "#555555",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     marginTop: 4,
+  },
+  timeInfoText: {
+    fontSize: 12,
+    color: BRAND.navy75,
   },
   phaseRow: {
     flexDirection: "row",
@@ -445,7 +461,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F5F3EF",
+    borderTopColor: BRAND.ice,
   },
   phaseItem: {
     alignItems: "center",
@@ -458,7 +474,7 @@ const styles = StyleSheet.create({
   },
   phaseLabel: {
     fontSize: 10,
-    color: "#161533",
+    color: BRAND.navy,
     fontWeight: "600",
   },
   phaseLine: {
@@ -469,7 +485,7 @@ const styles = StyleSheet.create({
   cardSectionLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     textTransform: "uppercase",
   },
   savedReviewCard: {
@@ -477,60 +493,59 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   savedReviewStars: {
-    color: "#E6A900",
-    fontSize: 18,
-    letterSpacing: 2,
+    flexDirection: "row",
+    gap: 2,
     marginTop: 4,
   },
   pName: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   pTrade: {
     fontSize: 12,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     marginTop: 2,
   },
   callBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: COLORS.green,
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
   },
   disputeBannerCard: {
     padding: 14,
-    backgroundColor: "rgba(255, 107, 53, 0.08)",
+    backgroundColor: BRAND.ice35,
     borderWidth: 1,
-    borderColor: "rgba(255, 107, 53, 0.3)",
+    borderColor: BRAND.navy14,
   },
   disputeTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FF6B35",
+    color: BRAND.navy,
   },
   disputeSub: {
     fontSize: 12,
-    color: "#161533",
+    color: BRAND.navy,
     marginTop: 2,
     fontWeight: "600",
   },
   disputeNote: {
     fontSize: 11,
-    color: "#666666",
+    color: BRAND.navy75,
     marginTop: 4,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    backgroundColor: BRAND.navy75,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
   },
   modalContent: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 16,
     padding: 20,
     width: "100%",
@@ -539,36 +554,36 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   modalSubtitle: {
     fontSize: 12,
-    color: "#666666",
+    color: BRAND.navy75,
   },
   reasonChip: {
     padding: 10,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
-    backgroundColor: "#FAF8F5",
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.white,
   },
   reasonChipText: {
     fontSize: 12,
-    color: "#161533",
+    color: BRAND.navy,
   },
   textInput: {
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     borderRadius: 8,
     padding: 10,
     fontSize: 12,
-    color: "#161533",
-    backgroundColor: "#FAF8F5",
+    color: BRAND.navy,
+    backgroundColor: BRAND.white,
     textAlignVertical: "top",
     marginTop: 6,
   },
   cancelError: {
-    color: "#DC2626",
+    color: BRAND.navy,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 10,

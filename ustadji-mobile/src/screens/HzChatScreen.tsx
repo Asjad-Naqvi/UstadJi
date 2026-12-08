@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useState } from "react";
 import {
   Image, View,
@@ -14,13 +15,10 @@ import {
   ArrowUp,
   Mic,
   Camera,
-  Wrench,
   Search,
   Clock,
-  Headphones,
 } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
-import { HzButton, HzCard } from "../components/HzPrimitives";
+import { HzButton } from "../components/HzPrimitives";
 
 interface HzChatScreenProps {
   onFindProvider: () => void;
@@ -37,7 +35,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
 }) => {
   const [reasoningExpanded, setReasoningExpanded] = useState(false);
   const [selectedUse, setSelectedUse] = useState<"residential" | "commercial">("residential");
-  const [messages, setMessages] = useState<Array<{ sender: "user" | "agent"; text: string }>>([
+  const [messages, setMessages] = useState<{ sender: "user" | "agent"; text: string }[]>([
     {
       sender: "agent",
       text: "Assalam-o-Alaikum! Main UstaadG hoon. Mujhe batayein aapko kis service ki zaroorat hai, ya niche diye gaye options mein se select karein.",
@@ -78,12 +76,12 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             onPress={() => setReasoningExpanded(!reasoningExpanded)}
             activeOpacity={0.8}
           >
-            <Sparkles size={16} color={COLORS.navy} />
+            <Sparkles size={16} color={BRAND.navy} />
             <Text style={styles.reasoningTitle}>UstaadG&apos;s Reasoning — Intent Extraction</Text>
             {reasoningExpanded ? (
-              <ChevronUp size={16} color="#9B9B9B" />
+              <ChevronUp size={16} color={BRAND.navy58} />
             ) : (
-              <ChevronDown size={16} color="#9B9B9B" />
+              <ChevronDown size={16} color={BRAND.navy58} />
             )}
           </TouchableOpacity>
           <Text
@@ -102,7 +100,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             onPress={onFindProvider}
             activeOpacity={0.8}
           >
-            <Search size={20} color={COLORS.navy} />
+            <Search size={20} color={BRAND.navy} />
             <Text style={styles.quickTitle}>Find & Book Ustad</Text>
             <Text style={styles.quickSubtitle}>Browse verified technicians</Text>
           </TouchableOpacity>
@@ -112,7 +110,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             onPress={onReportIssue}
             activeOpacity={0.8}
           >
-            <Camera size={20} color={COLORS.navy} />
+            <Camera size={20} color={BRAND.navy} />
             <Text style={styles.quickTitle}>Report Issue (+ Photo/Audio)</Text>
             <Text style={styles.quickSubtitle}>Multimodal diagnosis</Text>
           </TouchableOpacity>
@@ -122,7 +120,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             onPress={onTrackBooking}
             activeOpacity={0.8}
           >
-            <Clock size={20} color={COLORS.navy} />
+            <Clock size={20} color={BRAND.navy} />
             <Text style={styles.quickTitle}>Track My Booking</Text>
             <Text style={styles.quickSubtitle}>View job & arrival status</Text>
           </TouchableOpacity>
@@ -132,7 +130,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             onPress={onNewAIBooking}
             activeOpacity={0.8}
           >
-            <Sparkles size={20} color={COLORS.navy} />
+            <Sparkles size={20} color={BRAND.navy} />
             <Text style={styles.quickTitle}>AI Booking Agent</Text>
             <Text style={styles.quickSubtitle}>Conversational booking</Text>
           </TouchableOpacity>
@@ -210,24 +208,24 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
       {/* Bottom Input Bar */}
       <View style={styles.inputBar}>
         <TouchableOpacity style={styles.actionIconBtn} onPress={onReportIssue}>
-          <Camera size={20} color={COLORS.navy} />
+          <Camera size={20} color={BRAND.navy} />
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.actionIconBtn}>
-          <Mic size={20} color={COLORS.navy} />
+          <Mic size={20} color={BRAND.navy} />
         </TouchableOpacity>
 
         <TextInput
           style={styles.inputField}
           placeholder="Type in Roman Urdu or English..."
-          placeholderTextColor="#9B9B9B"
+          placeholderTextColor={BRAND.navy58}
           value={inputText}
           onChangeText={setInputText}
           onSubmitEditing={handleSend}
         />
 
         <TouchableOpacity style={styles.sendBtn} onPress={handleSend}>
-          <ArrowUp size={18} color="#FFFFFF" />
+          <ArrowUp size={18} color={BRAND.white} />
         </TouchableOpacity>
       </View>
     </View>
@@ -237,27 +235,27 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
   },
   topBar: {
     height: 56,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E8E3DB",
+    borderBottomColor: BRAND.navy14,
     gap: 12,
   },
   brandLogo: { width: 56, height: 42 },
   brandTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
   },
   brandSubtitle: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   chatFeed: {
     flex: 1,
@@ -267,10 +265,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   reasoningBox: {
-    backgroundColor: "#F0EDE8",
+    backgroundColor: BRAND.ice,
     borderRadius: 12,
     borderLeftWidth: 3,
-    borderLeftColor: "#161533",
+    borderLeftColor: BRAND.navy,
     padding: 12,
     marginBottom: 8,
   },
@@ -283,11 +281,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: "700",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   reasoningText: {
     fontSize: 12,
-    color: "#555555",
+    color: BRAND.navy75,
     fontStyle: "italic",
     marginTop: 6,
     lineHeight: 18,
@@ -295,7 +293,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#9B9B9B",
+    color: BRAND.navy58,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -307,22 +305,22 @@ const styles = StyleSheet.create({
   },
   quickCard: {
     width: "48%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     gap: 4,
   },
   quickTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#161533",
+    color: BRAND.navy,
     marginTop: 6,
   },
   quickSubtitle: {
     fontSize: 11,
-    color: "#9B9B9B",
+    color: BRAND.navy58,
   },
   bubble: {
     maxWidth: "85%",
@@ -331,36 +329,36 @@ const styles = StyleSheet.create({
   },
   agentBubble: {
     alignSelf: "flex-start",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   userBubble: {
     alignSelf: "flex-end",
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
   },
   bubbleText: {
     fontSize: 14,
     lineHeight: 20,
   },
   agentBubbleText: {
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   userBubbleText: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   clarifyCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     marginTop: 8,
   },
   clarifyTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1A1A1A",
+    color: BRAND.navy,
     marginBottom: 10,
   },
   clarifyBtns: {
@@ -370,55 +368,55 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
   },
   clarifyBtnActive: {
-    backgroundColor: "#161533",
-    borderColor: "#161533",
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   clarifyBtnText: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   clarifyBtnTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   inputBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: "#E8E3DB",
+    borderTopColor: BRAND.navy14,
     gap: 8,
   },
   actionIconBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     alignItems: "center",
     justifyContent: "center",
   },
   inputField: {
     flex: 1,
     height: 42,
-    backgroundColor: "#FAF8F5",
+    backgroundColor: BRAND.white,
     borderRadius: 21,
     paddingHorizontal: 16,
     fontSize: 13,
-    color: "#1A1A1A",
+    color: BRAND.navy,
   },
   sendBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
     alignItems: "center",
     justifyContent: "center",
   },

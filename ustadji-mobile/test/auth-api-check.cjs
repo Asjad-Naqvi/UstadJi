@@ -88,6 +88,11 @@ async function main() {
   await api.getProvider('fixture-provider');
   assert.equal(calls[calls.length-1].url,'http://fixture.test/providers/fixture-provider');
   assert.equal(calls[calls.length-1].init.headers,undefined);
+  await api.getProviders({search:'F-10',trade:'Plumber',sector:'F-7/2'});
+  const providerSearchCall=calls[calls.length-1];
+  assert.equal(providerSearchCall.url,'http://fixture.test/providers?search=F-10&trade=Plumber&sector=F-7%2F2');
+  await api.getProviderSummary();
+  assert.equal(calls[calls.length-1].url,'http://fixture.test/providers/summary');
   await api.resetPassword({email:'fixture@example.test',phone:'+923001234567',newPassword:'fixture-new-password'});
   assert.equal(calls[calls.length-1].url,'http://fixture.test/auth/reset-password');
   assert.equal(calls[calls.length-1].init.method,'POST');

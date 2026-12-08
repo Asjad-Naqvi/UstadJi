@@ -1,3 +1,4 @@
+import { BRAND } from "../theme/brand";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -6,23 +7,23 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import {
   Calendar,
   Clock,
-  ShieldCheck,
   CheckCircle,
   AlertCircle,
-  RotateCcw,
-  User,
   ArrowLeft,
   XCircle,
   Zap,
+  CarFront,
+  Lock,
+  Star,
 } from "lucide-react-native";
 import { COLORS } from "../theme/theme";
 import { HzButton, HzCard, HzChip } from "../components/HzPrimitives";
 import { HzServiceDetails } from "../components/HzServiceDetails";
+import { BrandIcon } from "../components/BrandIcon";
 import { api } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 import type { AlternativeBookingParams } from "../services/booking-recovery";
@@ -92,7 +93,7 @@ export const HzBookingScheduleScreen: React.FC<{
       setErrorMsg(null);
       const data = await api.getBookings(customerId);
       setMyBookings(data);
-    } catch (err) {
+    } catch {
       setErrorMsg("Failed to load customer bookings from backend");
     } finally {
       setLoading(false);
@@ -103,7 +104,7 @@ export const HzBookingScheduleScreen: React.FC<{
     try {
       const data = await api.getBookings(customerId);
       setMyBookings(data);
-    } catch (err) {
+    } catch {
       // silent refresh
     }
   }
@@ -116,7 +117,7 @@ export const HzBookingScheduleScreen: React.FC<{
       if (data.length > 0 && (!selectedProvider || !data.some((p: any) => p.id === selectedProvider.id))) {
         setSelectedProvider(data[0]);
       }
-    } catch (err) {
+    } catch {
       setErrorMsg("Failed to load providers from backend");
     } finally {
       setLoading(false);
@@ -193,7 +194,7 @@ export const HzBookingScheduleScreen: React.FC<{
       {/* HEADER */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => onNavigate("home")}>
-          <ArrowLeft size={22} color={COLORS.navy} />
+          <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Customer Bookings & Scheduling</Text>
@@ -226,21 +227,21 @@ export const HzBookingScheduleScreen: React.FC<{
       {activeTab === "my_bookings" ? (
         <View style={{ gap: 14, marginBottom: 30 }}>
           {loading && myBookings.length === 0 && (
-            <ActivityIndicator size="small" color={COLORS.navy} style={{ marginVertical: 20 }} />
+            <ActivityIndicator size="small" color={BRAND.navy} style={{ marginVertical: 20 }} />
           )}
 
           {errorMsg && (
             <View style={styles.errorBox}>
-              <AlertCircle size={18} color="#DC2626" />
+              <AlertCircle size={18} color={BRAND.navy} />
               <Text style={styles.errorText}>{errorMsg}</Text>
             </View>
           )}
 
           {!loading && myBookings.length === 0 && (
             <HzCard style={{ padding: 24, alignItems: "center", gap: 10, marginVertical: 20 }}>
-              <Clock size={44} color="#9B9B9B" />
-              <Text style={{ fontSize: 16, fontWeight: "700", color: COLORS.navy }}>No Bookings Found</Text>
-              <Text style={{ fontSize: 12, color: COLORS.textSecondary, textAlign: "center" }}>
+              <Clock size={44} color={BRAND.navy58} />
+              <Text style={{ fontSize: 16, fontWeight: "700", color: BRAND.navy }}>No Bookings Found</Text>
+              <Text style={{ fontSize: 12, color: BRAND.navy75, textAlign: "center" }}>
                 You haven&apos;t placed any service reservations yet. Select an Ustad to get started!
               </Text>
               <HzButton
@@ -254,29 +255,35 @@ export const HzBookingScheduleScreen: React.FC<{
           {/* 1. WAITING FOR CONFIRMATION SECTION */}
           {pendingBookings.length > 0 && (
             <View style={{ gap: 8 }}>
-              <Text style={styles.groupHeader}>⏳ Waiting for Confirmation ({pendingBookings.length})</Text>
+              <View style={styles.groupHeaderRow}>
+                <BrandIcon icon={Clock} variant="inline" size={16} />
+                <Text style={styles.groupHeader}>Waiting for Confirmation ({pendingBookings.length})</Text>
+              </View>
               {pendingBookings.map((b) => (
                 <HzCard key={b.id} style={styles.pendingCard}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
                     <View style={styles.pendingBadge}>
                       <Text style={styles.pendingBadgeText}>WAITING CONFIRMATION</Text>
                     </View>
                   </View>
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#1A1A1A", marginTop: 4 }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: BRAND.navy, marginTop: 4 }}>
                     {b.issueDescription}
                   </Text>
-                  <Text style={{ fontSize: 12, color: "#555555", marginTop: 2 }}>
+                  <Text style={{ fontSize: 12, color: BRAND.navy75, marginTop: 2 }}>
                     Requested for: {b.provider?.fullName || "Assigned Provider"}
                   </Text>
-                  <Text style={{ fontSize: 12, color: COLORS.orange, fontWeight: "600", marginTop: 4 }}>
-                    📅 {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime} • 30m Response Timer
-                  </Text>
+                  <View style={styles.infoRow}>
+                    <BrandIcon icon={Calendar} variant="inline" size={14} />
+                    <Text style={styles.infoText}>
+                      {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime} • 30m Response Timer
+                    </Text>
+                  </View>
                   <HzButton
                     label="View 30m Countdown Timer →"
-                    style={{ marginTop: 10, height: 38, backgroundColor: COLORS.orange }}
+                    style={{ marginTop: 10, height: 38, backgroundColor: BRAND.navy }}
                     onPress={() => onSelectBooking && onSelectBooking(b, "awaiting")}
                   />
                 </HzCard>
@@ -287,41 +294,52 @@ export const HzBookingScheduleScreen: React.FC<{
           {/* 2. ACCEPTED / ON THE WAY / ACTIVE JOBS SECTION */}
           {activeBookings.length > 0 && (
             <View style={{ gap: 8 }}>
-              <Text style={styles.groupHeader}>🚗 Accepted & On The Way ({activeBookings.length})</Text>
+              <View style={styles.groupHeaderRow}>
+                <BrandIcon icon={CarFront} variant="inline" size={16} />
+                <Text style={styles.groupHeader}>Accepted &amp; On The Way ({activeBookings.length})</Text>
+              </View>
               {activeBookings.map((b) => (
-                <HzCard key={b.id} style={{ padding: 16, borderColor: COLORS.green, borderWidth: 1.5 }}>
+                <HzCard key={b.id} style={{ padding: 16, borderColor: BRAND.navy, borderWidth: 1.5 }}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
                     <View
                       style={[
                         styles.scheduledBadge,
-                        { backgroundColor: b.status === "IN_PROGRESS" ? "rgba(22, 21, 51, 0.12)" : "rgba(76, 175, 132, 0.15)" },
+                        { backgroundColor: b.status === "IN_PROGRESS" ? BRAND.navy14 : BRAND.ice50 },
                       ]}
                     >
+                      <BrandIcon
+                        icon={b.status === "IN_PROGRESS" ? Zap : CarFront}
+                        variant="inline"
+                        size={12}
+                      />
                       <Text
                         style={[
                           styles.scheduledBadgeText,
-                          { color: b.status === "IN_PROGRESS" ? COLORS.navy : COLORS.green },
+                          { color: b.status === "IN_PROGRESS" ? BRAND.navy : BRAND.navy },
                         ]}
                       >
-                        {b.status === "IN_PROGRESS" ? "🔧 IN PROGRESS (ON SITE)" : "🚗 ACCEPTED (ON THE WAY)"}
+                        {b.status === "IN_PROGRESS" ? "IN PROGRESS (ON SITE)" : "ACCEPTED (ON THE WAY)"}
                       </Text>
                     </View>
                   </View>
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#1A1A1A", marginTop: 4 }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: BRAND.navy, marginTop: 4 }}>
                     {b.issueDescription}
                   </Text>
-                  <Text style={{ fontSize: 12, color: "#555555", marginTop: 2 }}>
+                  <Text style={{ fontSize: 12, color: BRAND.navy75, marginTop: 2 }}>
                     Technician: {b.provider?.fullName || "Assigned Technician"}
                   </Text>
-                  <Text style={{ fontSize: 12, color: COLORS.green, fontWeight: "700", marginTop: 4 }}>
-                    📅 Appointment: {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime} • PKR {b.estimatedPrice}
-                  </Text>
+                  <View style={styles.infoRow}>
+                    <BrandIcon icon={Calendar} variant="inline" size={14} />
+                    <Text style={[styles.infoText, { fontWeight: "700" }]}>
+                      Appointment: {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime} • PKR {b.estimatedPrice}
+                    </Text>
+                  </View>
                   <HzButton
                     label="Track Job Status & Location →"
-                    style={{ marginTop: 10, height: 38, backgroundColor: COLORS.green }}
+                    style={{ marginTop: 10, height: 38, backgroundColor: BRAND.navy }}
                     onPress={() => onSelectBooking && onSelectBooking(b, "job-status")}
                   />
                 </HzCard>
@@ -332,11 +350,14 @@ export const HzBookingScheduleScreen: React.FC<{
           {/* 3. REJECTED / DECLINED REQUESTS SECTION */}
           {rejectedBookings.length > 0 && (
             <View style={{ gap: 8 }}>
-              <Text style={styles.groupHeader}>❌ Declined Requests ({rejectedBookings.length})</Text>
+              <View style={styles.groupHeaderRow}>
+                <BrandIcon icon={XCircle} variant="inline" size={16} />
+                <Text style={styles.groupHeader}>Declined Requests ({rejectedBookings.length})</Text>
+              </View>
               {rejectedBookings.map((b) => (
-                <HzCard key={b.id} style={{ padding: 14, backgroundColor: "rgba(220, 38, 38, 0.04)", borderColor: "rgba(220, 38, 38, 0.3)", borderWidth: 1 }}>
+                <HzCard key={b.id} style={{ padding: 14, backgroundColor: BRAND.ice35, borderColor: BRAND.navy14, borderWidth: 1 }}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
                     <View style={{ backgroundColor: "rgba(220, 38, 38, 0.15)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 }}>
@@ -354,7 +375,7 @@ export const HzBookingScheduleScreen: React.FC<{
                   {getAlternativeBookingParams(b) && (
                     <HzButton
                       label="Find Alternative Providers →"
-                      style={{ marginTop: 8, height: 36, backgroundColor: COLORS.navy }}
+                      style={{ marginTop: 8, height: 36, backgroundColor: BRAND.navy }}
                       onPress={() => {
                         const params = getAlternativeBookingParams(b);
                         if (params) onFindAlternatives?.(params);
@@ -369,42 +390,50 @@ export const HzBookingScheduleScreen: React.FC<{
           {/* 4. COMPLETED & PAST JOBS SECTION */}
           {pastBookings.length > 0 && (
             <View style={{ gap: 8 }}>
-              <Text style={styles.groupHeader}>✅ Completed & Dispute History ({pastBookings.length})</Text>
+              <View style={styles.groupHeaderRow}>
+                <BrandIcon icon={CheckCircle} variant="inline" size={16} />
+                <Text style={styles.groupHeader}>Completed &amp; Dispute History ({pastBookings.length})</Text>
+              </View>
               {pastBookings.map((b) => {
                 const customerReview = b.customerReview ?? b.review;
                 const providerReview = b.providerReview;
                 return (
                   <HzCard key={b.id} style={{ padding: 14 }}>
                     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                      <Text style={{ fontSize: 14, fontWeight: "700", color: COLORS.navy }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                         {b.bookingCode} • {b.serviceCategory}
                       </Text>
                       <View
                         style={[
                           styles.pastBadge,
-                          b.status === "COMPLETED" && { backgroundColor: "rgba(16, 185, 129, 0.15)" },
-                          b.status === "DISPUTED" && { backgroundColor: "rgba(255, 107, 53, 0.15)" },
+                          b.status === "COMPLETED" && { backgroundColor: BRAND.ice50 },
+                          b.status === "DISPUTED" && { backgroundColor: BRAND.ice50 },
                         ]}
                       >
                         <Text
                           style={[
                             styles.pastBadgeText,
-                            b.status === "COMPLETED" && { color: COLORS.green },
-                            b.status === "DISPUTED" && { color: COLORS.orange },
+                            b.status === "COMPLETED" && { color: BRAND.navy },
+                            b.status === "DISPUTED" && { color: BRAND.navy },
                           ]}
                         >
                           {b.status}
                         </Text>
                       </View>
                     </View>
-                    <Text style={{ fontSize: 12, color: "#555555", marginTop: 2 }}>
+                    <Text style={{ fontSize: 12, color: BRAND.navy75, marginTop: 2 }}>
                       Technician: {b.provider?.fullName || "Provider"} • {String(b.appointmentDate).slice(0, 10)}
                     </Text>
                     {b.status === "COMPLETED" && customerReview && (
                       <View style={styles.savedRating}>
-                        <Text style={styles.savedRatingStars}>
-                          {"★".repeat(customerReview.rating)}{"☆".repeat(5 - customerReview.rating)}
-                        </Text>
+                        {[1, 2, 3, 4, 5].map((rating) => (
+                          <Star
+                            key={rating}
+                            size={14}
+                            color={BRAND.navy}
+                            fill={rating <= customerReview.rating ? BRAND.navy : "transparent"}
+                          />
+                        ))}
                         <Text style={styles.savedRatingText}>Your saved rating</Text>
                       </View>
                     )}
@@ -418,9 +447,16 @@ export const HzBookingScheduleScreen: React.FC<{
                         <Text style={styles.providerFeedbackTitle}>
                           Provider rated you {providerReview.rating}/5
                         </Text>
-                        <Text style={styles.savedRatingStars}>
-                          {"★".repeat(providerReview.rating)}{"☆".repeat(5 - providerReview.rating)}
-                        </Text>
+                        <View style={styles.savedRating}>
+                          {[1, 2, 3, 4, 5].map((rating) => (
+                            <Star
+                              key={rating}
+                              size={14}
+                              color={BRAND.navy}
+                              fill={rating <= providerReview.rating ? BRAND.navy : "transparent"}
+                            />
+                          ))}
+                        </View>
                         {providerReview.comment ? (
                           <Text style={styles.providerFeedbackComment}>{providerReview.comment}</Text>
                         ) : null}
@@ -433,7 +469,7 @@ export const HzBookingScheduleScreen: React.FC<{
                     )}
                     <HzButton
                       label={b.status === "COMPLETED" && !customerReview ? "Rate Service" : "View Itemized Invoice & Details →"}
-                      style={{ marginTop: 8, height: 36, backgroundColor: b.status === "COMPLETED" ? COLORS.green : COLORS.navy }}
+                      style={{ marginTop: 8, height: 36, backgroundColor: b.status === "COMPLETED" ? BRAND.navy : BRAND.navy }}
                       onPress={() => onSelectBooking && onSelectBooking(b, b.status === "DISPUTED" ? "job-status" : "invoice-view")}
                     />
                   </HzCard>
@@ -448,7 +484,7 @@ export const HzBookingScheduleScreen: React.FC<{
           {bookingSuccess && (
             <HzCard style={styles.successCard}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                <CheckCircle size={24} color={COLORS.green} />
+                <CheckCircle size={24} color={BRAND.navy} />
                 <Text style={styles.successTitle}>
                   {bookingSuccess.status === "SCHEDULED"
                     ? "Booking Confirmed! (Instant)"
@@ -459,7 +495,7 @@ export const HzBookingScheduleScreen: React.FC<{
                 Booking Code: <Text style={{ fontWeight: "700" }}>{bookingSuccess.bookingCode}</Text>
               </Text>
               <Text style={styles.successText}>
-                Status: <Text style={{ fontWeight: "700", color: bookingSuccess.status === "SCHEDULED" ? COLORS.green : COLORS.orange }}>
+                Status: <Text style={{ fontWeight: "700", color: bookingSuccess.status === "SCHEDULED" ? BRAND.navy : BRAND.navy }}>
                   {bookingSuccess.status}
                 </Text>
               </Text>
@@ -467,9 +503,12 @@ export const HzBookingScheduleScreen: React.FC<{
                 Appointment: {selectedDate} at {bookingSuccess.startTime} - {bookingSuccess.endTime}
               </Text>
               {bookingSuccess.acceptanceDeadline && (
-                <Text style={styles.deadlineWarning}>
-                  ⏳ Provider 30-minute response timer started. Will automatically expire if unanswered.
-                </Text>
+                <View style={styles.deadlineWarning}>
+                  <BrandIcon icon={Clock} variant="inline" size={14} />
+                  <Text style={styles.deadlineWarningText}>
+                    Provider 30-minute response timer started. Will automatically expire if unanswered.
+                  </Text>
+                </View>
               )}
 
               <HzButton
@@ -483,7 +522,7 @@ export const HzBookingScheduleScreen: React.FC<{
           {/* ERROR MESSAGE */}
           {errorMsg && (
             <View style={styles.errorBox}>
-              <AlertCircle size={18} color="#DC2626" />
+              <AlertCircle size={18} color={BRAND.navy} />
               <Text style={styles.errorText}>{errorMsg}</Text>
             </View>
           )}
@@ -502,23 +541,23 @@ export const HzBookingScheduleScreen: React.FC<{
                   onPress={() => setSelectedProvider(p)}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={[styles.pName, isSelected && { color: "#FFFFFF" }]}>{p.fullName}</Text>
+                    <Text style={[styles.pName, isSelected && { color: BRAND.white }]}>{p.fullName}</Text>
                     {isAuto ? (
                       <View style={styles.autoBadge}>
-                        <Zap size={10} color="#FFFFFF" />
+                        <Zap size={10} color={BRAND.white} />
                         <Text style={styles.autoBadgeText}>Instant</Text>
                       </View>
                     ) : (
                       <View style={styles.manualBadge}>
-                        <Clock size={10} color="#FFFFFF" />
+                        <Clock size={10} color={BRAND.white} />
                         <Text style={styles.manualBadgeText}>30m Window</Text>
                       </View>
                     )}
                   </View>
-                  <Text style={[styles.pTrade, isSelected && { color: "#E5E7EB" }]}>
+                  <Text style={[styles.pTrade, isSelected && { color: BRAND.navy14 }]}>
                     {p.providerProfile?.trade} • PKR {p.providerProfile?.hourlyRate}/hr
                   </Text>
-                  <Text style={[styles.pBuffer, isSelected && { color: "#D1D5DB" }]}>
+                  <Text style={[styles.pBuffer, isSelected && { color: BRAND.navy58 }]}>
                     Required buffer gap: {p.providerProfile?.bufferMinutes || 30} mins
                   </Text>
                 </TouchableOpacity>
@@ -535,8 +574,8 @@ export const HzBookingScheduleScreen: React.FC<{
                 style={[styles.dateChip, selectedDate === opt.val && styles.dateChipSelected]}
                 onPress={() => setSelectedDate(opt.val)}
               >
-                <Calendar size={14} color={selectedDate === opt.val ? "#FFFFFF" : COLORS.navy} />
-                <Text style={[styles.dateText, selectedDate === opt.val && { color: "#FFFFFF" }]}>
+                <Calendar size={14} color={selectedDate === opt.val ? BRAND.white : BRAND.navy} />
+                <Text style={[styles.dateText, selectedDate === opt.val && { color: BRAND.white }]}>
                   {opt.label} ({opt.val.slice(5)})
                 </Text>
               </TouchableOpacity>
@@ -546,7 +585,7 @@ export const HzBookingScheduleScreen: React.FC<{
           {/* 3. TIME SLOTS */}
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
             <Text style={styles.sectionTitle}>3. Real-Time Time Slots</Text>
-            {loading && <ActivityIndicator size="small" color={COLORS.navy} />}
+            {loading && <ActivityIndicator size="small" color={BRAND.navy} />}
           </View>
 
           <Text style={styles.slotSubtitle}>
@@ -572,25 +611,26 @@ export const HzBookingScheduleScreen: React.FC<{
                     size={14}
                     color={
                       isSelected
-                        ? "#FFFFFF"
+                        ? BRAND.white
                         : !slot.isAvailable
-                        ? COLORS.textMuted
-                        : COLORS.navy
+                        ? BRAND.navy58
+                        : BRAND.navy
                     }
                   />
                   <Text
                     style={[
                       styles.slotTime,
-                      isSelected && { color: "#FFFFFF" },
-                      !slot.isAvailable && { color: COLORS.textMuted },
+                      isSelected && { color: BRAND.white },
+                      !slot.isAvailable && { color: BRAND.navy58 },
                     ]}
                   >
                     {slot.startTime} - {slot.endTime}
                   </Text>
                   {!slot.isAvailable && (
-                    <Text style={styles.slotStatusLabel}>
-                      {slot.isLocked ? "🔒 Locked" : "Booked"}
-                    </Text>
+                    <View style={styles.slotStatusRow}>
+                      {slot.isLocked ? <BrandIcon icon={Lock} variant="inline" size={12} /> : null}
+                      <Text style={styles.slotStatusLabel}>{slot.isLocked ? "Locked" : "Booked"}</Text>
+                    </View>
                   )}
                 </TouchableOpacity>
               );
@@ -630,7 +670,7 @@ export const HzBookingScheduleScreen: React.FC<{
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
     paddingTop: 16,
   },
@@ -642,12 +682,12 @@ const styles = StyleSheet.create({
   },
   tabGroup: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     padding: 4,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     gap: 6,
   },
   tabBtn: {
@@ -657,40 +697,57 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   tabBtnActive: {
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
   },
   tabBtnText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#161533",
+    color: BRAND.navy,
   },
   tabBtnTextActive: {
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   subtitle: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
   },
   groupHeader: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginTop: 4,
+  },
+  groupHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  infoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 4,
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 12,
+    color: BRAND.navy,
+    fontWeight: "600",
   },
   pendingCard: {
     padding: 16,
-    backgroundColor: "rgba(255, 107, 53, 0.04)",
+    backgroundColor: BRAND.ice35,
     borderWidth: 1,
-    borderColor: "rgba(255, 107, 53, 0.3)",
+    borderColor: BRAND.navy14,
   },
   pendingBadge: {
-    backgroundColor: "rgba(255, 107, 53, 0.15)",
+    backgroundColor: BRAND.ice50,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -698,10 +755,13 @@ const styles = StyleSheet.create({
   pendingBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.orange,
+    color: BRAND.navy,
   },
   scheduledBadge: {
-    backgroundColor: "rgba(22, 21, 51, 0.12)",
+    backgroundColor: BRAND.navy14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -709,10 +769,10 @@ const styles = StyleSheet.create({
   scheduledBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   pastBadge: {
-    backgroundColor: "#F3F4F6",
+    backgroundColor: BRAND.ice,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -720,31 +780,37 @@ const styles = StyleSheet.create({
   pastBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#666666",
+    color: BRAND.navy75,
   },
   successCard: {
-    backgroundColor: "rgba(76, 175, 132, 0.1)",
-    borderColor: COLORS.green,
+    backgroundColor: BRAND.ice35,
+    borderColor: BRAND.navy,
     marginBottom: 16,
   },
   successTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   successText: {
     fontSize: 13,
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginTop: 3,
   },
   deadlineWarning: {
-    fontSize: 11,
-    color: COLORS.orange,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
     marginTop: 8,
+  },
+  deadlineWarningText: {
+    flex: 1,
+    fontSize: 11,
+    color: BRAND.navy,
     fontWeight: "600",
   },
   errorBox: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: BRAND.ice50,
     borderRadius: 12,
     padding: 12,
     flexDirection: "row",
@@ -754,7 +820,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: "#DC2626",
+    color: BRAND.navy,
     flex: 1,
   },
   savedRating: {
@@ -763,35 +829,30 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 8,
   },
-  savedRatingStars: {
-    color: "#E6A900",
-    fontSize: 15,
-    letterSpacing: 1,
-  },
   savedRatingText: {
-    color: "#666666",
+    color: BRAND.navy75,
     fontSize: 11,
   },
   providerFeedback: {
     borderTopWidth: 1,
-    borderTopColor: "#EEEAE3",
+    borderTopColor: BRAND.navy14,
     marginTop: 8,
     paddingTop: 8,
   },
   providerFeedbackTitle: {
-    color: COLORS.navy,
+    color: BRAND.navy,
     fontSize: 12,
     fontWeight: "700",
   },
   providerFeedbackComment: {
-    color: "#555555",
+    color: BRAND.navy75,
     fontSize: 12,
     marginTop: 4,
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
     marginBottom: 8,
     marginTop: 6,
   },
@@ -800,36 +861,36 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   providerCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   providerCardSelected: {
-    backgroundColor: COLORS.navy,
-    borderColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   pName: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   pTrade: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginTop: 2,
   },
   pBuffer: {
     fontSize: 11,
-    color: COLORS.textMuted,
+    color: BRAND.navy58,
     marginTop: 2,
   },
   autoBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: COLORS.green,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -837,13 +898,13 @@ const styles = StyleSheet.create({
   autoBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   manualBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: COLORS.orange,
+    backgroundColor: BRAND.navy,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -851,7 +912,7 @@ const styles = StyleSheet.create({
   manualBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: BRAND.white,
   },
   dateRow: {
     flexDirection: "row",
@@ -862,25 +923,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
   },
   dateChipSelected: {
-    backgroundColor: COLORS.navy,
-    borderColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   dateText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   slotSubtitle: {
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: BRAND.navy75,
     marginBottom: 10,
   },
   slotsGrid: {
@@ -892,30 +953,35 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: "#E8E3DB",
+    borderColor: BRAND.navy14,
     minWidth: "48%",
   },
   slotSelected: {
-    backgroundColor: COLORS.navy,
-    borderColor: COLORS.navy,
+    backgroundColor: BRAND.navy,
+    borderColor: BRAND.navy,
   },
   slotDisabled: {
-    backgroundColor: "#F3F4F6",
-    borderColor: "#E5E7EB",
+    backgroundColor: BRAND.ice,
+    borderColor: BRAND.navy14,
   },
   slotTime: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.navy,
+    color: BRAND.navy,
   },
   slotStatusLabel: {
     fontSize: 10,
-    color: COLORS.orange,
+    color: BRAND.navy,
     marginLeft: "auto",
+  },
+  slotStatusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
   },
 });

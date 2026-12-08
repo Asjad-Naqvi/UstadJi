@@ -1,7 +1,8 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { MessageCircle, Search, Clock, Heart, User, LayoutDashboard, Inbox, Shield } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
+import { BRAND } from "../theme/brand";
+import { BrandIcon } from "./BrandIcon";
 
 export type ConsumerTabId = "chat" | "explore" | "bookings" | "favourites" | "profile";
 export type ProviderTabId = "dashboard" | "inbox" | "profile";
@@ -42,7 +43,7 @@ export const HzBottomNav: React.FC<HzBottomNavProps> = ({
     <View style={styles.container}>
       {tabs.map(({ id, label, Icon }) => {
         const isActive = id === activeTab;
-        const color = isActive ? "#161533" : "#9B9B9B";
+        const color = isActive ? BRAND.navy : BRAND.navy58;
 
         return (
           <TouchableOpacity
@@ -51,7 +52,7 @@ export const HzBottomNav: React.FC<HzBottomNavProps> = ({
             activeOpacity={0.7}
             style={styles.tabButton}
           >
-            <Icon size={22} color={color} />
+            <BrandIcon icon={Icon} variant="inline" size={22} color={color} />
             <Text
               style={[
                 styles.label,
@@ -71,14 +72,14 @@ export const HzBottomNav: React.FC<HzBottomNavProps> = ({
 const styles = StyleSheet.create({
   container: {
     height: 64,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: BRAND.white,
     borderTopWidth: 1,
-    borderTopColor: "#EFEFEF",
+    borderTopColor: BRAND.navy14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
     elevation: 8,
-    shadowColor: "#000",
+    shadowColor: BRAND.navy,
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
@@ -98,7 +99,7 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#161533",
+    backgroundColor: BRAND.navy,
     marginTop: 1,
   },
 });
