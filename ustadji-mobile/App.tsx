@@ -46,14 +46,16 @@ import { HzProviderDashboardScreen } from "./src/screens/HzProviderDashboardScre
 import { HzProviderServiceHistoryScreen } from "./src/screens/HzProviderServiceHistoryScreen";
 import { HzProviderInboxScreen } from "./src/screens/HzProviderInboxScreen";
 import { HzProviderActiveJobScreen } from "./src/screens/HzProviderActiveJobScreen";
+import { HzProviderSchedulePreferencesScreen } from "./src/screens/HzProviderSchedulePreferencesScreen";
 import { HzAdminDashboardScreen } from "./src/screens/HzAdminDashboardScreen";
 import { HzCard, HzButton } from "./src/components/HzPrimitives";
-import { LogOut, Heart, User, Shield } from "lucide-react-native";
+import { LogOut, User, Clock } from "lucide-react-native";
 import type {
   AvailabilitySlot,
   Booking,
   BookingAlternativeProvider,
   Provider,
+  Review,
 } from "./src/services/api";
 import { normalizePakistanPhone } from "./src/services/phone";
 
@@ -355,6 +357,84 @@ export default function App() {
   const [providerProfileReturnScreen, setProviderProfileReturnScreen] = useState<
     "main" | "provider-results"
   >("provider-results");
+  const [bookingsRefreshKey, setBookingsRefreshKey] = useState(0);
+  const [providerRefreshKey, setProviderRefreshKey] = useState(0);
+
+  const handleBookingUpdated = useCallback((updatedBooking: Booking) => {
+    setCurrentBooking((previous) =>
+      previous?.id === updatedBooking.id ? updatedBooking : previous
+    );
+    setBookingsRefreshKey((value) => value + 1);
+  }, []);
+
+  const handleReviewSubmitted = useCallback(
+    ({
+      booking,
+      review,
+      provider,
+    }: {
+      booking: Booking;
+      review: Review;
+      provider?: Provider;
+    }) => {
+      const mergedBooking: Booking =
+        review.direction === "CUSTOMER_TO_PROVIDER"
+          ? {
+              ...booking,
+              review: booking.review ?? review,
+              customerReview: booking.customerReview ?? review,
+            }
+          : {
+              ...booking,
+              providerReview: booking.providerReview ?? review,
+            };
+
+      setCurrentBooking((previous) =>
+        previous?.id === mergedBooking.id ? mergedBooking : previous
+      );
+      if (provider) {
+        setSelectedProvider((previous: any) =>
+          previous?.id === provider.id
+            ? {
+                ...previous,
+                ...provider,
+                rating:
+                  provider.reviewSummary?.averageRating ??
+                  provider.providerProfile?.rating ??
+                  previous.rating,
+                reviews:
+                  provider.reviewSummary?.reviewCount ??
+                  provider.providerProfile?.reviewCount ??
+                  previous.reviews,
+              }
+            : previous
+        );
+        setOwnProviderProfile((previous) =>
+          previous?.id === provider.id ? provider : previous
+        );
+      }
+      setBookingsRefreshKey((value) => value + 1);
+      setProviderRefreshKey((value) => value + 1);
+    },
+    []
+  );
+
+  const handleProviderPreferencesSaved = useCallback((updatedProvider: Provider) => {
+    setOwnProviderProfile(updatedProvider);
+    setOwnProviderProfileLoadError(null);
+    setCurrentUser((user: any) =>
+      user?.id === updatedProvider.id
+        ? {
+            ...user,
+            fullName: updatedProvider.fullName,
+            phone: updatedProvider.phone,
+            providerProfile: updatedProvider.providerProfile,
+          }
+        : user
+    );
+    setOwnProviderProfileSuccess("Working hours and buffer updated.");
+    setProviderRefreshKey((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     const providerSearchFlowScreens = [
@@ -677,6 +757,7 @@ export default function App() {
             selectedTrade={selectedTrade}
             navigationParams={providerResultsParams}
             searchQuery={searchQuery}
+            refreshKey={providerRefreshKey}
             onSearchChange={setSearchQuery}
             onBack={() => setCurrentScreen("main")}
             onViewProfile={(p) => {
@@ -710,6 +791,7 @@ export default function App() {
           <HzProviderProfileScreen
             key={selectedProvider?.id}
             provider={selectedProvider}
+            refreshKey={providerRefreshKey}
             onBack={() => setCurrentScreen(providerProfileReturnScreen)}
             onBook={() => openDateTimePicker(selectedProvider, "provider-profile")}
             onReadReviews={() => {
@@ -735,6 +817,20 @@ export default function App() {
             key={currentUser?.id}
             providerId={currentUser?.id}
             onBack={() => setCurrentScreen("main")}
+            onReviewSubmitted={(booking, review) =>
+              handleReviewSubmitted({ booking, review })
+            }
+          />
+        );
+
+      case "provider-preferences":
+        return (
+          <HzProviderSchedulePreferencesScreen
+            key={currentUser?.id}
+            providerId={currentUser?.id}
+            initialProvider={visibleOwnProviderProfile}
+            onBack={() => setCurrentScreen("main")}
+            onSaved={handleProviderPreferencesSaved}
           />
         );
 
@@ -826,6 +922,7 @@ export default function App() {
           <HzJobStatusScreen
             booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
+            onBookingUpdated={handleBookingUpdated}
             onReschedule={() =>
               currentBooking &&
               openDateTimePicker(null, "job-status", currentBooking)
@@ -849,6 +946,8 @@ export default function App() {
             booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("job-status")}
             onDone={() => setCurrentScreen("main")}
+            onBookingUpdated={handleBookingUpdated}
+            onReviewSubmitted={handleReviewSubmitted}
           />
         );
 
@@ -858,6 +957,10 @@ export default function App() {
             booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
             onFinishJob={() => setCurrentScreen("main")}
+            onBookingUpdated={handleBookingUpdated}
+            onReviewSubmitted={(booking, review) =>
+              handleReviewSubmitted({ booking, review })
+            }
           />
         );
 
@@ -900,6 +1003,7 @@ export default function App() {
                   <HzBookingScheduleScreen
                     currentUser={currentUser}
                     selectedTrade={selectedTrade}
+                    refreshKey={bookingsRefreshKey}
                     onFindAlternatives={(params) => {
                       setProviderResultsParams(params);
                       setCurrentScreen("provider-results");
@@ -1029,6 +1133,7 @@ export default function App() {
                   <HzProviderDashboardScreen
                     key={currentUser?.id}
                     currentUser={currentUser}
+                    refreshKey={providerRefreshKey}
                     onBack={goBack}
                     onViewJob={(b) => {
                       if (b) setCurrentBooking(b);
@@ -1120,7 +1225,13 @@ export default function App() {
                           </View>
 
                           <View style={styles.providerHours}>
-                            <Text style={styles.providerHoursHeading}>Active working hours</Text>
+                            <Text style={styles.providerHoursHeading}>Working hours &amp; buffer</Text>
+                            <View style={styles.providerHoursRow}>
+                              <Text style={styles.providerHoursDay}>Buffer between jobs</Text>
+                              <Text style={styles.providerHoursWindows}>
+                                {ownProviderProfileData.bufferMinutes ?? 30} minutes
+                              </Text>
+                            </View>
                             {WEEKDAY_LABELS.map((day, dayOfWeek) => {
                               const windows =
                                 ownProviderProfileData.workingHours?.filter(
@@ -1152,13 +1263,27 @@ export default function App() {
                             <ActivityIndicator size="small" color={COLORS.navy} />
                           ) : null}
                           {!ownProviderProfileEditing ? (
-                            <TouchableOpacity
-                              style={styles.editProfileButton}
-                              onPress={beginOwnProviderProfileEdit}
-                            >
-                              <BrandIcon icon={User} variant="inline" size={16} color={BRAND.white} />
-                              <Text style={styles.editProfileButtonText}>Edit Provider Profile</Text>
-                            </TouchableOpacity>
+                            <>
+                              <TouchableOpacity
+                                style={styles.editProfileButton}
+                                onPress={beginOwnProviderProfileEdit}
+                              >
+                                <BrandIcon icon={User} variant="inline" size={16} color={BRAND.white} />
+                                <Text style={styles.editProfileButtonText}>Edit Provider Profile</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.editPreferencesButton}
+                                onPress={() => setCurrentScreen("provider-preferences")}
+                              >
+                                <BrandIcon icon={Clock} variant="inline" size={16} color={BRAND.navy} />
+                                <Text style={styles.editPreferencesButtonText}>
+                                  Edit Working Hours &amp; Preferences
+                                </Text>
+                              </TouchableOpacity>
+                              <Text style={styles.profileDetail}>
+                                Update weekly working hours and buffer minutes between jobs.
+                              </Text>
+                            </>
                           ) : (
                             <View style={styles.profileForm}>
                               {PROVIDER_PROFILE_FIELDS.map((field) => (
@@ -1495,6 +1620,24 @@ const styles = StyleSheet.create({
   },
   editProfileButtonText: {
     color: BRAND.white,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  editPreferencesButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: BRAND.white,
+    borderWidth: 1.5,
+    borderColor: BRAND.navy,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    marginTop: 10,
+  },
+  editPreferencesButtonText: {
+    color: BRAND.navy,
     fontSize: 13,
     fontWeight: "600",
   },

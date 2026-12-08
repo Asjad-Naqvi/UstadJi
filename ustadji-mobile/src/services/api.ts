@@ -473,17 +473,18 @@ export const api = {
         isWorkingDay: boolean;
       }[];
     }
-  ) {
-    const res = await fetch(`${API_BASE_URL}/providers/${id}/preferences`, {
+  ): Promise<Provider> {
+    const res = await fetch(`${API_BASE_URL}/providers/${encodeURIComponent(id)}/preferences`, {
       method: "PATCH",
       headers: authenticatedHeaders(),
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, bookingPreference: "MANUAL_APPROVAL" }),
     });
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.message || "Failed to update preferences");
+      const message = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+      throw new Error(message || "Failed to update preferences");
     }
-    return res.json();
+    return res.json() as Promise<Provider>;
   },
 
   // Module 5: Booking & Scheduling

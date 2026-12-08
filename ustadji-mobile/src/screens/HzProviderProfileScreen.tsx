@@ -32,6 +32,7 @@ function formatReviewDate(value?: string | null): string {
 
 interface HzProviderProfileScreenProps {
   provider?: Provider;
+  refreshKey?: number;
   onBack: () => void;
   onBook: () => void;
   onReadReviews: () => void;
@@ -39,6 +40,7 @@ interface HzProviderProfileScreenProps {
 
 export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = ({
   provider,
+  refreshKey = 0,
   onBack,
   onBook,
   onReadReviews,
@@ -87,7 +89,7 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
       active = false;
       profileRequestId.current += 1;
     };
-  }, [providerId]);
+  }, [providerId, refreshKey]);
 
   const p = profile?.id === providerId ? profile : provider ?? null;
   const providerProfile = p?.providerProfile;

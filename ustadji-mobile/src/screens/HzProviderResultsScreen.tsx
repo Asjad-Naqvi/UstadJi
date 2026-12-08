@@ -32,6 +32,7 @@ interface HzProviderResultsScreenProps {
   selectedTrade?: string | null;
   navigationParams?: { bookingId: string; excludeProviderId: string };
   searchQuery?: string;
+  refreshKey?: number;
   onSearchChange?: (query: string) => void;
   onBack: () => void;
   onViewProfile: (provider: any) => void;
@@ -79,6 +80,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   selectedTrade,
   navigationParams,
   searchQuery = "",
+  refreshKey = 0,
   onSearchChange,
   onBack,
   onViewProfile,
@@ -178,7 +180,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, bookingId, selectedTrade, currentUser, effectiveSector, searchQuery, retryKey]);
+  }, [activeFilter, bookingId, selectedTrade, currentUser, effectiveSector, searchQuery, retryKey, refreshKey]);
 
   React.useEffect(() => {
     if (!bookingId) return;

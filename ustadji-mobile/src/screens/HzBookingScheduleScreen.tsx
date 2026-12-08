@@ -43,9 +43,10 @@ export const HzBookingScheduleScreen: React.FC<{
   onNavigate: (s: string) => void;
   currentUser?: any;
   selectedTrade?: string | null;
+  refreshKey?: number;
   onSelectBooking?: (booking: any, screenName: string) => void;
   onFindAlternatives?: (params: AlternativeBookingParams) => void;
-}> = ({ onNavigate, currentUser, selectedTrade, onSelectBooking, onFindAlternatives }) => {
+}> = ({ onNavigate, currentUser, selectedTrade, refreshKey = 0, onSelectBooking, onFindAlternatives }) => {
   const [activeTab, setActiveTab] = useState<"my_bookings" | "book_slot">("my_bookings");
   const [myBookings, setMyBookings] = useState<any[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
@@ -78,7 +79,7 @@ export const HzBookingScheduleScreen: React.FC<{
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [activeTab, customerId, selectedTrade]);
+  }, [activeTab, customerId, selectedTrade, refreshKey]);
 
   // Load slots when provider or date changes
   useEffect(() => {
@@ -426,6 +427,9 @@ export const HzBookingScheduleScreen: React.FC<{
                     </Text>
                     {b.status === "COMPLETED" && customerReview && (
                       <View style={styles.savedRating}>
+                        <View style={styles.reviewedBadge}>
+                          <Text style={styles.reviewedBadgeText}>Reviewed</Text>
+                        </View>
                         {[1, 2, 3, 4, 5].map((rating) => (
                           <Star
                             key={rating}
@@ -826,8 +830,20 @@ const styles = StyleSheet.create({
   savedRating: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    flexWrap: "wrap",
+    gap: 6,
     marginTop: 8,
+  },
+  reviewedBadge: {
+    backgroundColor: BRAND.ice,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  reviewedBadgeText: {
+    color: BRAND.navy,
+    fontSize: 10,
+    fontWeight: "700",
   },
   savedRatingText: {
     color: BRAND.navy75,

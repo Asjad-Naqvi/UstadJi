@@ -21,6 +21,7 @@ interface HzJobStatusScreenProps {
   onReschedule: () => void;
   onViewInvoice: (booking?: Booking) => void;
   onCancel: (booking: Booking) => void;
+  onBookingUpdated?: (booking: Booking) => void;
   booking?: Booking;
 }
 
@@ -29,18 +30,28 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   onReschedule,
   onViewInvoice,
   onCancel,
+  onBookingUpdated,
   booking,
 }) => {
   const [jobPhase, setJobPhase] = useState<string>(
     booking?.status || "SCHEDULED"
   );
   const [currentBookingData, setCurrentBookingData] = useState<Booking | undefined>(booking);
+  const [prevBookingProp, setPrevBookingProp] = useState<Booking | undefined>(booking);
   const [loading, setLoading] = useState(false);
   const [disputeModalVisible, setDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancellationSubmitted, setCancellationSubmitted] = useState(false);
+
+  if (booking !== prevBookingProp) {
+    setPrevBookingProp(booking);
+    setCurrentBookingData(booking);
+    if (booking?.status) {
+      setJobPhase(booking.status);
+    }
+  }
 
   React.useEffect(() => {
     if (booking?.id) {
@@ -57,6 +68,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
       if (data.status) {
         setJobPhase(data.status);
       }
+      onBookingUpdated?.(data);
     } catch (e) {
       console.warn("Could not refresh booking:", e);
     }

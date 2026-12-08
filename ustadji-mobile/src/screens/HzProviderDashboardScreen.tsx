@@ -21,6 +21,7 @@ interface HzProviderDashboardScreenProps {
   onViewServiceHistory: () => void;
   onBack?: () => void;
   currentUser?: any;
+  refreshKey?: number;
 }
 
 export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps> = ({
@@ -29,6 +30,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   onViewServiceHistory,
   onBack,
   currentUser,
+  refreshKey = 0,
 }) => {
   const [isAvailable, setIsAvailable] = useState(
     currentUser?.providerProfile?.isAvailable ?? true
@@ -58,7 +60,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
       void fetchDashboardDataSilently();
     }, 4000);
     return () => clearInterval(interval);
-  }, [providerId, retryKey]);
+  }, [providerId, retryKey, refreshKey]);
 
   const handleAvailabilityToggle = async () => {
     if (!providerId) {
@@ -110,7 +112,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
     return () => {
       active = false;
     };
-  }, [providerId]);
+  }, [providerId, refreshKey]);
 
   async function fetchDashboardData() {
     if (!providerId) {
@@ -121,11 +123,18 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
     try {
       setLoading(true);
       setDashboardError(null);
-      const pending = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
+      const [pending, inProgress, scheduled, provider] = await Promise.all([
+        api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE"),
+        api.getBookings(undefined, providerId, "IN_PROGRESS"),
+        api.getBookings(undefined, providerId, "SCHEDULED"),
+        api.getProvider(providerId).catch(() => null),
+      ]);
       setPendingRequests(pending);
+      if (provider) {
+        setReviewSummary(provider.reviewSummary);
+        setIsAvailable(provider.providerProfile?.isAvailable ?? true);
+      }
 
-      const inProgress = await api.getBookings(undefined, providerId, "IN_PROGRESS");
-      const scheduled = await api.getBookings(undefined, providerId, "SCHEDULED");
       if (inProgress.length > 0) {
         setActiveJob(inProgress[0]);
       } else if (scheduled.length > 0) {
@@ -145,11 +154,18 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   async function fetchDashboardDataSilently() {
     if (!providerId) return;
     try {
-      const pending = await api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE");
+      const [pending, inProgress, scheduled, provider] = await Promise.all([
+        api.getBookings(undefined, providerId, "PENDING_ACCEPTANCE"),
+        api.getBookings(undefined, providerId, "IN_PROGRESS"),
+        api.getBookings(undefined, providerId, "SCHEDULED"),
+        api.getProvider(providerId).catch(() => null),
+      ]);
       setPendingRequests(pending);
+      if (provider) {
+        setReviewSummary(provider.reviewSummary);
+        setIsAvailable(provider.providerProfile?.isAvailable ?? true);
+      }
 
-      const inProgress = await api.getBookings(undefined, providerId, "IN_PROGRESS");
-      const scheduled = await api.getBookings(undefined, providerId, "SCHEDULED");
       if (inProgress.length > 0) {
         setActiveJob(inProgress[0]);
       } else if (scheduled.length > 0) {

@@ -11,12 +11,18 @@ import {
 } from "react-native";
 import { ArrowLeft, CheckCircle2, Star } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
-import { api, Booking, Review } from "../services/api";
+import { api, Booking, Provider, Review } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 
 interface HzCustomerInvoiceViewScreenProps {
   onBack: () => void;
   onDone: () => void;
+  onBookingUpdated?: (booking: Booking) => void;
+  onReviewSubmitted?: (payload: {
+    booking: Booking;
+    review: Review;
+    provider?: Provider;
+  }) => void;
   booking?: Booking;
 }
 
@@ -32,16 +38,24 @@ const REVIEW_TAGS = [
 export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenProps> = ({
   onBack,
   onDone,
+  onBookingUpdated,
+  onReviewSubmitted,
   booking,
 }) => {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [bookingData, setBookingData] = useState<Booking | undefined>(booking);
+  const [prevBookingProp, setPrevBookingProp] = useState<Booking | undefined>(booking);
   const [submitting, setSubmitting] = useState(false);
   const [loadingBooking, setLoadingBooking] = useState(Boolean(booking?.id));
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  if (booking !== prevBookingProp) {
+    setPrevBookingProp(booking);
+    setBookingData(booking);
+  }
 
   useEffect(() => {
     let active = true;
@@ -52,6 +66,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
       .then((freshBooking) => {
         if (active) {
           setBookingData(freshBooking);
+          onBookingUpdated?.(freshBooking);
           setLoadError(null);
         }
       })
@@ -67,7 +82,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
     return () => {
       active = false;
     };
-  }, [booking?.id]);
+  }, [booking?.id, onBookingUpdated]);
 
   const providerName = bookingData?.provider?.fullName || "Assigned Provider";
   const serviceCategory = bookingData?.serviceCategory || "Service";
@@ -98,9 +113,35 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
         ...(comment.trim() ? { comment: comment.trim() } : {}),
         tags,
       });
-      setBookingData((current) =>
-        current ? { ...current, review, customerReview: review } : current
-      );
+      const optimisticBooking: Booking = {
+        ...bookingData,
+        review,
+        customerReview: review,
+      };
+      setBookingData(optimisticBooking);
+
+      const [bookingResult, providerResult] = await Promise.allSettled([
+        api.getBooking(bookingData.id),
+        bookingData.providerId ? api.getProvider(bookingData.providerId) : Promise.resolve(undefined),
+      ]);
+      const syncedBooking =
+        bookingResult.status === "fulfilled"
+          ? {
+              ...bookingResult.value,
+              review: bookingResult.value.review ?? review,
+              customerReview: bookingResult.value.customerReview ?? review,
+            }
+          : optimisticBooking;
+      const refreshedProvider =
+        providerResult.status === "fulfilled" ? providerResult.value : undefined;
+
+      setBookingData(syncedBooking);
+      onBookingUpdated?.(syncedBooking);
+      onReviewSubmitted?.({
+        booking: syncedBooking,
+        review,
+        provider: refreshedProvider,
+      });
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : "Could not submit your review");
     } finally {
