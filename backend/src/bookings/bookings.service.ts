@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   OnModuleInit,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
@@ -17,6 +18,7 @@ import {
   UpdateBookingStatusDto,
 } from "./dto/booking.dto";
 import { getCalendarDayOfWeek } from "../providers/providers.service";
+import type { CreateBookingMessageDto } from "./dto/booking.dto";
 
 export interface TimeSlot {
   startTime: string; // "09:00"
@@ -27,6 +29,9 @@ export interface TimeSlot {
 }
 
 const DEFAULT_ISSUE_DESCRIPTION = "Scheduled home service request";
+const RESCHEDULE_CUTOFF_MS = 10 * 60 * 1000;
+
+type BookingParticipantRole = "CUSTOMER" | "PROVIDER";
 
 @Injectable()
 export class BookingsService implements OnModuleInit {
@@ -228,107 +233,368 @@ export class BookingsService implements OnModuleInit {
     return this.bookingMatchingService.getAlternativeProviders(bookingId, customerId);
   }
 
-  /**
-   * Reschedules an existing booking to a new valid date/time
-   */
-  async rescheduleBooking(bookingId: string, dto: RescheduleBookingDto) {
-    const booking = await this.prisma.booking.findUnique({
-      where: { id: bookingId },
-    });
-
-    if (!booking) throw new NotFoundException("Booking not found");
-
-    if (
-      booking.status === "COMPLETED" ||
-      booking.status === "CANCELLED" ||
-      booking.status === "EXPIRED" ||
-      booking.status === "REJECTED" ||
-      booking.status === "MATCHING" ||
-      booking.status === "NO_PROVIDERS_AVAILABLE" ||
-      !booking.providerId
-    ) {
-      throw new BadRequestException(`Cannot reschedule a ${booking.status} booking`);
+  private appointmentTimestamp(date: Date, time: string): number {
+    const dateKey = date.toISOString().slice(0, 10);
+    const timestamp = Date.parse(`${dateKey}T${time}:00+05:00`);
+    if (!Number.isFinite(timestamp)) {
+      throw new BadRequestException("Booking date or time is invalid.");
     }
+    return timestamp;
+  }
 
-    // Check availability of proposed replacement slot
-    const slots = await this.getAvailableSlots(booking.providerId, dto.newDate);
-    const targetSlot = slots.find((s) => s.startTime === dto.newStartTime && s.endTime === dto.newEndTime);
+  private assertOutsideRescheduleCutoff(date: Date, time: string): void {
+    if (this.appointmentTimestamp(date, time) - Date.now() <= RESCHEDULE_CUTOFF_MS) {
+      throw new BadRequestException(
+        "Rescheduling is unavailable within 10 minutes of the appointment start."
+      );
+    }
+  }
 
+  private assertParticipant(
+    booking: { customerId: string; providerId: string | null },
+    actorId: string,
+    actorRole: string
+  ): asserts actorRole is BookingParticipantRole {
+    const isCustomer = actorRole === "CUSTOMER" && booking.customerId === actorId;
+    const isProvider = actorRole === "PROVIDER" && booking.providerId === actorId;
+    if (!isCustomer && !isProvider) {
+      throw new ForbiddenException("Only the customer or assigned provider can change this proposal.");
+    }
+  }
+
+  private assertReschedulable(booking: { status: string; providerId: string | null }): void {
+    if (!booking.providerId || !["PENDING_ACCEPTANCE", "SCHEDULED"].includes(booking.status)) {
+      throw new BadRequestException(`Cannot reschedule a ${booking.status} booking.`);
+    }
+  }
+
+  private async assertProposedSlotAvailable(
+    providerId: string,
+    date: string,
+    startTime: string,
+    endTime: string
+  ): Promise<void> {
+    const slots = await this.getAvailableSlots(providerId, date);
+    const targetSlot = slots.find(
+      (slot) => slot.startTime === startTime && slot.endTime === endTime
+    );
     if (!targetSlot || !targetSlot.isAvailable || targetSlot.isLocked) {
       throw new ConflictException(
         "Proposed replacement slot is not available. Please choose another time."
       );
     }
+  }
 
-    // Acquire lock on replacement slot
-    const { success, lockKey } = await this.slotLockService.acquireSlotLock(
+  private async notifyRescheduleParties(
+    booking: { id: string; customerId: string; providerId: string | null },
+    title: string,
+    body: string
+  ): Promise<void> {
+    if (!booking.providerId) throw new BadRequestException("Booking has no assigned provider.");
+    await Promise.all(
+      [booking.customerId, booking.providerId].map((recipientId) =>
+        this.notificationService.sendNotification({
+          recipientId,
+          bookingId: booking.id,
+          title,
+          body,
+          type: "RESCHEDULED",
+        })
+      )
+    );
+  }
+
+  private async loadRescheduleBooking(bookingId: string) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+    });
+    if (!booking) throw new NotFoundException("Booking not found");
+    return booking;
+  }
+
+  private async saveProposal(
+    booking: any,
+    actorId: string,
+    actorRole: string,
+    dto: RescheduleBookingDto,
+    isCounter: boolean
+  ) {
+    this.assertParticipant(booking, actorId, actorRole);
+    this.assertReschedulable(booking);
+    this.assertOutsideRescheduleCutoff(booking.appointmentDate, booking.startTime);
+
+    if (isCounter) {
+      if (
+        booking.rescheduleStatus !== "PENDING" ||
+        booking.rescheduleProposedBy === actorRole
+      ) {
+        throw new ConflictException("There is no reschedule proposal you can counter.");
+      }
+    } else if (booking.rescheduleStatus === "PENDING") {
+      throw new ConflictException("A reschedule proposal is already awaiting a response.");
+    }
+
+    this.assertOutsideRescheduleCutoff(new Date(dto.newDate), dto.newStartTime);
+    await this.assertProposedSlotAvailable(
       booking.providerId,
       dto.newDate,
       dto.newStartTime,
-      300
+      dto.newEndTime
     );
 
+    const result = await this.prisma.$transaction(async (transaction) => {
+      const where = isCounter
+        ? {
+            id: booking.id,
+            status: booking.status,
+            appointmentDate: booking.appointmentDate,
+            startTime: booking.startTime,
+            rescheduleStatus: "PENDING" as const,
+            rescheduleProposedBy: booking.rescheduleProposedBy,
+          }
+        : {
+            id: booking.id,
+            status: booking.status,
+            appointmentDate: booking.appointmentDate,
+            startTime: booking.startTime,
+            rescheduleStatus: booking.rescheduleStatus,
+          };
+      const updated = await transaction.booking.updateMany({
+        where,
+        data: {
+          proposedDate: new Date(dto.newDate),
+          proposedStartTime: dto.newStartTime,
+          proposedEndTime: dto.newEndTime,
+          rescheduleProposedBy: actorRole,
+          rescheduleStatus: "PENDING",
+          rescheduleReason: dto.reason?.trim() || null,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException("Booking changed while saving the reschedule proposal.");
+      }
+      await transaction.bookingStatusHistory.create({
+        data: {
+          bookingId: booking.id,
+          fromStatus: booking.status,
+          toStatus: booking.status,
+          changedBy: actorRole,
+          note: `${isCounter ? "Counter-proposed" : "Proposed"} appointment ${dto.newDate} at ${dto.newStartTime}.`,
+        },
+      });
+      return updated;
+    });
+
+    const recipientId =
+      actorRole === "CUSTOMER" ? booking.providerId : booking.customerId;
+    await this.notificationService.sendNotification({
+      recipientId,
+      bookingId: booking.id,
+      title: isCounter ? "New Reschedule Suggestion" : "Reschedule Approval Needed",
+      body: `A new appointment time was proposed: ${dto.newDate} at ${dto.newStartTime}.`,
+      type: "RESCHEDULED",
+    });
+    return result;
+  }
+
+  async proposeReschedule(
+    bookingId: string,
+    actorId: string,
+    actorRole: string,
+    dto: RescheduleBookingDto
+  ) {
+    const booking = await this.loadRescheduleBooking(bookingId);
+    await this.saveProposal(booking, actorId, actorRole, dto, false);
+    return this.findOne(bookingId);
+  }
+
+  async counterRescheduleProposal(
+    bookingId: string,
+    actorId: string,
+    actorRole: string,
+    dto: RescheduleBookingDto
+  ) {
+    const booking = await this.loadRescheduleBooking(bookingId);
+    await this.saveProposal(booking, actorId, actorRole, dto, true);
+    return this.findOne(bookingId);
+  }
+
+  async acceptRescheduleProposal(bookingId: string, actorId: string, actorRole: string) {
+    const booking = await this.loadRescheduleBooking(bookingId);
+    this.assertParticipant(booking, actorId, actorRole);
+    this.assertReschedulable(booking);
+    if (
+      booking.rescheduleStatus !== "PENDING" ||
+      booking.rescheduleProposedBy === actorRole ||
+      !booking.proposedDate ||
+      !booking.proposedStartTime ||
+      !booking.proposedEndTime ||
+      !booking.providerId
+    ) {
+      throw new ConflictException("There is no reschedule proposal awaiting your response.");
+    }
+
+    this.assertOutsideRescheduleCutoff(booking.appointmentDate, booking.startTime);
+    this.assertOutsideRescheduleCutoff(booking.proposedDate, booking.proposedStartTime);
+    const proposedDate = booking.proposedDate.toISOString().slice(0, 10);
+    await this.assertProposedSlotAvailable(
+      booking.providerId,
+      proposedDate,
+      booking.proposedStartTime,
+      booking.proposedEndTime
+    );
+
+    const { success, lockKey } = await this.slotLockService.acquireSlotLock(
+      booking.providerId,
+      proposedDate,
+      booking.proposedStartTime,
+      300
+    );
     if (!success) {
-      throw new ConflictException("New time slot is currently locked by another request.");
+      throw new ConflictException("The proposed slot was just reserved. Suggest another time.");
     }
 
-    // Release previous slot lock
-    if (booking.lockKey) {
-      await this.slotLockService.releaseSlotLock(booking.lockKey);
-    }
-
-    const newAppointmentDate = new Date(dto.newDate);
-
-    // Update appointment details
-    const updated = await this.prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        appointmentDate: newAppointmentDate,
-        startTime: dto.newStartTime,
-        endTime: dto.newEndTime,
-        issueDescription: booking.issueDescription?.trim() || DEFAULT_ISSUE_DESCRIPTION,
-        lockKey,
-        rescheduleReason: dto.reason,
-        statusHistory: {
-          create: {
+    let updated = false;
+    try {
+      const accepted = await this.prisma.$transaction(async (transaction) => {
+        const result = await transaction.booking.updateMany({
+          where: {
+            id: booking.id,
+            status: booking.status,
+            rescheduleStatus: "PENDING",
+            rescheduleProposedBy: booking.rescheduleProposedBy,
+            appointmentDate: booking.appointmentDate,
+            startTime: booking.startTime,
+          },
+          data: {
+            appointmentDate: booking.proposedDate,
+            startTime: booking.proposedStartTime,
+            endTime: booking.proposedEndTime,
+            lockKey,
+            proposedDate: null,
+            proposedStartTime: null,
+            proposedEndTime: null,
+            rescheduleProposedBy: null,
+            rescheduleStatus: "ACCEPTED",
+          },
+        });
+        if (result.count !== 1) {
+          throw new ConflictException("Booking changed before this proposal could be accepted.");
+        }
+        await transaction.bookingStatusHistory.create({
+          data: {
+            bookingId: booking.id,
             fromStatus: booking.status,
             toStatus: booking.status,
-            changedBy: dto.requestedBy || "CUSTOMER",
-            note: `Rescheduled from ${booking.startTime} to ${dto.newStartTime} on ${dto.newDate}. Reason: ${dto.reason || "None"}`,
+            changedBy: actorRole,
+            note: `Accepted proposed appointment ${proposedDate} at ${booking.proposedStartTime}.`,
           },
-        },
-      },
-      include: {
-        statusHistory: true,
-      },
-    });
+        });
+        return result;
+      });
+      updated = true;
 
-    // Notify both parties
-    await this.notificationService.sendNotification({
-      recipientId: booking.customerId,
-      bookingId: booking.id,
-      title: "Booking Rescheduled",
-      body: `Aapka booking reschedule ho gaya hai: ${dto.newDate} at ${dto.newStartTime}`,
-      type: "RESCHEDULED",
-    });
-
-    await this.notificationService.sendNotification({
-      recipientId: booking.providerId,
-      bookingId: booking.id,
-      title: "Booking Rescheduled",
-      body: `Appointment rescheduled: ${dto.newDate} at ${dto.newStartTime}`,
-      type: "RESCHEDULED",
-    });
-
-    if (booking.status === "SCHEDULED") {
-      this.queueService.scheduleAppointmentReminder(
-        booking.id,
-        newAppointmentDate,
-        dto.newStartTime
+      if (booking.lockKey) {
+        await this.slotLockService.releaseSlotLock(booking.lockKey);
+      }
+      if (booking.status === "SCHEDULED") {
+        this.queueService.scheduleAppointmentReminder(
+          booking.id,
+          booking.proposedDate,
+          booking.proposedStartTime
+        );
+      }
+      await this.notifyRescheduleParties(
+        booking,
+        "Reschedule Accepted",
+        `The appointment is now scheduled for ${proposedDate} at ${booking.proposedStartTime}.`
       );
+      return this.findOne(bookingId);
+    } finally {
+      if (!updated) await this.slotLockService.releaseSlotLock(lockKey);
+    }
+  }
+
+  async declineRescheduleProposal(bookingId: string, actorId: string, actorRole: string) {
+    const booking = await this.loadRescheduleBooking(bookingId);
+    this.assertParticipant(booking, actorId, actorRole);
+    if (
+      booking.rescheduleStatus !== "PENDING" ||
+      booking.rescheduleProposedBy === actorRole
+    ) {
+      throw new ConflictException("There is no reschedule proposal awaiting your response.");
     }
 
-    return updated;
+    await this.prisma.$transaction(async (transaction) => {
+      const result = await transaction.booking.updateMany({
+        where: {
+          id: booking.id,
+          rescheduleStatus: "PENDING",
+          rescheduleProposedBy: booking.rescheduleProposedBy,
+        },
+        data: {
+          proposedDate: null,
+          proposedStartTime: null,
+          proposedEndTime: null,
+          rescheduleProposedBy: null,
+          rescheduleStatus: "DECLINED",
+        },
+      });
+      if (result.count !== 1) {
+        throw new ConflictException("Booking changed before this proposal could be declined.");
+      }
+      await transaction.bookingStatusHistory.create({
+        data: {
+          bookingId: booking.id,
+          fromStatus: booking.status,
+          toStatus: booking.status,
+          changedBy: actorRole,
+          note: "Reschedule proposal declined; original appointment retained.",
+        },
+      });
+    });
+
+    await this.notifyRescheduleParties(
+      booking,
+      "Reschedule Declined",
+      "The reschedule suggestion was declined. The original appointment remains unchanged."
+    );
+    return this.findOne(bookingId);
+  }
+
+  private async getBookingChatParticipant(bookingId: string, actorId: string) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { id: true, customerId: true, providerId: true },
+    });
+    if (!booking) throw new NotFoundException("Booking not found.");
+    if (booking.customerId !== actorId && booking.providerId !== actorId) {
+      throw new ForbiddenException("Only booking participants can access this chat.");
+    }
+    return booking;
+  }
+
+  async getBookingMessages(bookingId: string, actorId: string) {
+    await this.getBookingChatParticipant(bookingId, actorId);
+    return this.prisma.bookingMessage.findMany({
+      where: { bookingId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      include: { sender: { select: { id: true, fullName: true, role: true } } },
+    });
+  }
+
+  async createBookingMessage(
+    bookingId: string,
+    actorId: string,
+    dto: CreateBookingMessageDto
+  ) {
+    await this.getBookingChatParticipant(bookingId, actorId);
+    const body = dto.body.trim();
+    if (!body) throw new BadRequestException("Message cannot be empty.");
+    return this.prisma.bookingMessage.create({
+      data: { bookingId, senderId: actorId, body },
+      include: { sender: { select: { id: true, fullName: true, role: true } } },
+    });
   }
 
   /**

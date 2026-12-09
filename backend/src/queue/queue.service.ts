@@ -43,9 +43,13 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
    * Schedules automated push notification appointment reminder
    */
   scheduleAppointmentReminder(bookingId: string, appointmentDate: Date, startTime: string) {
-    const [hours, minutes] = startTime.split(":").map(Number);
-    const jobTime = new Date(appointmentDate);
-    jobTime.setHours(hours - 2, minutes, 0, 0); // 2 hours before
+    const appointmentDateKey = appointmentDate.toISOString().slice(0, 10);
+    const appointmentTime = Date.parse(`${appointmentDateKey}T${startTime}:00+05:00`);
+    if (!Number.isFinite(appointmentTime)) {
+      this.logger.error(`Cannot schedule reminder for invalid appointment ${bookingId}.`);
+      return;
+    }
+    const jobTime = new Date(appointmentTime - 2 * 60 * 60 * 1000);
 
     const timerKey = `reminder:${bookingId}`;
     const version = ++this.reminderVersion;

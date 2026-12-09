@@ -4,3 +4,13 @@ export function formatLocalDate(date: Date): string {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
+
+export function isMoreThanTenMinutesBeforeAppointment(
+  date: string,
+  time: string,
+  now: Date = new Date()
+): boolean {
+  const appointmentDate = date.slice(0, 10);
+  const start = new Date(`${appointmentDate}T${time}:00+05:00`);
+  return Number.isFinite(start.getTime()) && start.getTime() - now.getTime() > 10 * 60 * 1000;
+}

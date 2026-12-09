@@ -7,7 +7,7 @@ import {
   IsOptional,
   IsString,
   Matches,
-  ValidateIf,
+  MaxLength,
 } from "class-validator";
 
 export class CreateBookingDto {
@@ -32,9 +32,9 @@ export class CreateBookingDto {
   @IsString()
   serviceCategory: string;
 
-  @ValidateIf((dto: CreateBookingDto) => !dto.diagnosisInspection || dto.issueDescription !== undefined)
+  @IsOptional()
   @IsString()
-  @Matches(/\S/, { message: "issueDescription must contain non-whitespace text" })
+  @MaxLength(2000)
   issueDescription?: string;
 
   @IsNotEmpty()
@@ -79,9 +79,14 @@ export class RescheduleBookingDto {
   @IsString()
   reason?: string;
 
-  @IsOptional()
+}
+
+export class CreateBookingMessageDto {
+  @IsNotEmpty()
   @IsString()
-  requestedBy?: "CUSTOMER" | "PROVIDER" | "ADMIN";
+  @Matches(/\S/, { message: "Message cannot be empty." })
+  @MaxLength(2000)
+  body: string;
 }
 
 export class UpdateBookingStatusDto {

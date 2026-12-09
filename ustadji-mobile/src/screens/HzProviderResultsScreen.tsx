@@ -268,7 +268,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
           <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.headerTitle}>
             {isAlternativeFlow ? "Alternative Ustads" : "Matched Ustads"}
           </Text>
@@ -433,7 +433,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             <HzCard key={p.id} style={styles.pCard}>
               <View style={styles.pTop}>
                 <ProviderAvatar name={p.name} avatarUrl={p.avatarUrl} size={48} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                     <Text style={styles.pName}>
                       {p.name || (isAlternativeFlow ? "Name not provided" : "Service Provider")}
@@ -769,11 +769,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
     color: BRAND.navy,
+    flexShrink: 1,
+    minWidth: 0,
   },
   pTrade: {
     fontSize: 12,
     color: BRAND.navy58,
     marginTop: 2,
+    flexShrink: 1,
   },
   badgesRow: {
     flexDirection: "row",

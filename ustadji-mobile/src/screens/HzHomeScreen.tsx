@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   categoryCard: {
-    width: "31%",
+    width: "30%",
     backgroundColor: BRAND.white,
     borderRadius: 16,
     padding: 12,
@@ -525,6 +525,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: BRAND.navy,
+    flexShrink: 1,
+    textAlign: "center",
   },
   categoryCount: {
     fontSize: 10,
@@ -574,11 +576,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: BRAND.navy,
+    flexShrink: 1,
+    minWidth: 0,
   },
   ustadTrade: {
     fontSize: 12,
     color: BRAND.navy75,
     marginTop: 2,
+    flexShrink: 1,
   },
   ratingRow: {
     flexDirection: "row",
