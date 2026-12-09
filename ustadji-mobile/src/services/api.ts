@@ -549,11 +549,22 @@ export const api = {
   },
 
   // Module 5: Booking & Scheduling
-  async getAvailability(providerId: string, date: string): Promise<AvailabilitySlot[]> {
+  async getAvailability(
+    providerId: string,
+    date: string,
+    excludeBookingId?: string
+  ): Promise<AvailabilitySlot[]> {
     const params = new URLSearchParams({ date });
+    if (excludeBookingId) params.set("excludeBookingId", excludeBookingId);
     const res = await fetch(
       `${API_BASE_URL}/bookings/availability/${encodeURIComponent(providerId)}?${params.toString()}`,
-      { headers: authenticatedHeaders() }
+      {
+        cache: "no-store",
+        headers: {
+          ...authenticatedHeaders(),
+          "Cache-Control": "no-cache, no-store",
+        },
+      }
     );
     if (!res.ok) throw new Error("Failed to fetch available time slots");
     return res.json() as Promise<AvailabilitySlot[]>;

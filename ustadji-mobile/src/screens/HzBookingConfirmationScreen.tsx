@@ -153,7 +153,9 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
             ? "Booking Confirmation"
             : mode === "reschedule-counter"
               ? "Suggest Another Time"
-              : "Propose Reschedule"}
+              : existingBooking?.status === "PENDING_ACCEPTANCE"
+                ? "Update Booking Time"
+                : "Propose Reschedule"}
         </Text>
       </View>
 
@@ -255,11 +257,15 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           <HzButton
             label={
               loading
-                ? isReschedule ? "Sending Proposal…" : "Reserving Slot & Requesting…"
+                ? isReschedule
+                  ? "Updating Booking Time…"
+                  : "Reserving Slot & Requesting…"
                 : mode === "reschedule-counter"
                   ? "Suggest Another Time"
                   : isReschedule
-                    ? "Propose Reschedule"
+                    ? existingBooking?.status === "PENDING_ACCEPTANCE"
+                      ? "Update Requested Time"
+                      : "Propose Reschedule"
                     : "Confirm & Request Booking"
             }
             disabled={loading || !selectedSlot}

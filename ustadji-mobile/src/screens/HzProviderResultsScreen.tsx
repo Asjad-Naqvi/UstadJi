@@ -152,9 +152,9 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                 : null,
             bayesianRating: p.matching?.breakdown?.rating ?? 0,
             reviews: p.reviewSummary?.reviewCount ?? p.providerProfile?.reviewCount ?? 0,
-            rate: p.providerProfile?.hourlyRate || 800,
+            rate: p.providerProfile?.hourlyRate,
             sector: p.providerProfile?.sectorsCovered || "Islamabad",
-            experience: `${p.providerProfile?.experienceYears || 8} yrs exp`,
+            experienceYears: p.providerProfile?.experienceYears,
             preference: p.providerProfile?.bookingPreference || "MANUAL_APPROVAL",
             matchPercent: p.matching?.matchPercent,
             matchScore: p.matching?.matchScore ?? 0,
@@ -249,7 +249,11 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           b.reviews - a.reviews
       );
     } else if (sortBy === "lowest-rate") {
-      list.sort((a, b) => (a.rate - b.rate) || (b.matchScore - a.matchScore));
+      list.sort(
+        (a, b) =>
+          ((a.rate ?? Number.POSITIVE_INFINITY) - (b.rate ?? Number.POSITIVE_INFINITY)) ||
+          (b.matchScore - a.matchScore)
+      );
     } else if (sortBy === "most-reviews") {
       list.sort((a, b) => (b.reviews - a.reviews) || (b.matchScore - a.matchScore));
     }
@@ -447,7 +451,11 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                             ? `${p.experienceYears} yrs exp`
                             : "Experience not provided"
                         }`
-                      : `${p.trade} • ${p.experience}`}
+                      : `${p.trade} • ${
+                          typeof p.experienceYears === "number"
+                            ? `${p.experienceYears} yrs exp`
+                            : "Experience not provided"
+                        }`}
                   </Text>
                   {Array.isArray(p.badges) && p.badges.length > 0 && (
                     <View style={styles.badgesRow}>
@@ -500,9 +508,9 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                       <Text style={styles.pRate}>PKR {p.rate}</Text>
                       <Text style={styles.pRateUnit}>/ hour</Text>
                     </>
-                  ) : isAlternativeFlow ? (
+                  ) : (
                     <Text style={styles.pRateUnit}>Price not provided</Text>
-                  ) : null}
+                  )}
                   {!isAlternativeFlow && (
                     <TouchableOpacity
                       onPress={() => onToggleFavorite?.(p.id)}

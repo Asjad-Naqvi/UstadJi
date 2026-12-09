@@ -64,12 +64,10 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
     setSelectedRole(role);
     setErrorMsg(null);
     if (role === "consumer") {
-      const p = CONSUMER_PROFILES[selectedConsumerIndex];
-      setPhone(p.phone);
+      setPhone(CONSUMER_PROFILES[selectedConsumerIndex].phone);
       setPassword("password123");
     } else if (role === "provider") {
-      const p = PROVIDER_PROFILES[selectedProviderIndex];
-      setPhone(p.phone);
+      setPhone(PROVIDER_PROFILES[selectedProviderIndex].phone);
       setPassword("password123");
     } else {
       setPhone("admin@ustadji.pk");
@@ -79,15 +77,13 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
   const handleSelectConsumer = (index: number) => {
     setSelectedConsumerIndex(index);
-    const p = CONSUMER_PROFILES[index];
-    setPhone(p.phone);
+    setPhone(CONSUMER_PROFILES[index].phone);
     setPassword("password123");
   };
 
   const handleSelectProvider = (index: number) => {
     setSelectedProviderIndex(index);
-    const p = PROVIDER_PROFILES[index];
-    setPhone(p.phone);
+    setPhone(PROVIDER_PROFILES[index].phone);
     setPassword("password123");
   };
 
@@ -110,27 +106,25 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
       return;
     }
 
-    // Determine email to use
-    let email = "";
     const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const strippedPhone = identifier.replace(/[\s\-()]/g, "");
-
+    let loginEmail = "";
     if (identifier.includes("@")) {
       if (!emailRe.test(identifier)) {
         setErrorMsg("Please enter a valid email address.");
         return;
       }
-      email = identifier.toLowerCase();
+      loginEmail = identifier.toLowerCase();
     } else if (/^\+923[0-9]{9}$/.test(normalizePakistanPhone(strippedPhone))) {
       const normalizedPhone = normalizePakistanPhone(strippedPhone);
-      const cMatch = CONSUMER_PROFILES.find(
+      const consumer = CONSUMER_PROFILES.find(
         (profile) => normalizePakistanPhone(profile.phone) === normalizedPhone
       );
-      const pMatch = PROVIDER_PROFILES.find(
+      const provider = PROVIDER_PROFILES.find(
         (profile) => normalizePakistanPhone(profile.phone) === normalizedPhone
       );
-      if (cMatch) email = cMatch.email;
-      else if (pMatch) email = pMatch.email;
+      if (consumer) loginEmail = consumer.email;
+      else if (provider) loginEmail = provider.email;
       else {
         setErrorMsg("No account was found for that phone number. Enter your registered email address instead.");
         return;
@@ -142,7 +136,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
     try {
       setLoading(true);
-      const res = await api.login(email, password);
+      const res = await api.login(loginEmail, password);
       const role = res.user?.role === "ADMIN" ? "admin" : res.user?.role === "PROVIDER" ? "provider" : "consumer";
       onLoginSuccess(role, res.user);
     } catch (err: any) {
@@ -284,7 +278,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
       <View style={styles.fields}>
         <View style={styles.field}>
-          <Text style={styles.inputLabel}>Email or demo phone number</Text>
+          <Text style={styles.inputLabel}>Email or phone number</Text>
           <View style={styles.fieldBox}>
             <BrandIcon icon={Phone} variant="inline" size={20} color={BRAND.navy58} />
             <TextInput
@@ -372,33 +366,43 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
             contentContainerStyle={styles.demoChips}
           >
             {selectedRole === "consumer" &&
-              CONSUMER_PROFILES.map((c, i) => (
+              CONSUMER_PROFILES.map((profile, index) => (
                 <TouchableOpacity
-                  key={c.email}
-                  onPress={() => handleSelectConsumer(i)}
+                  key={profile.email}
+                  onPress={() => handleSelectConsumer(index)}
                   style={[
                     styles.demoChip,
-                    selectedConsumerIndex === i && styles.demoChipActive,
+                    selectedConsumerIndex === index && styles.demoChipActive,
                   ]}
                 >
-                  <Text style={[styles.demoChipText, selectedConsumerIndex === i && styles.demoChipTextActive]}>
-                    {c.name} ({c.sector})
+                  <Text
+                    style={[
+                      styles.demoChipText,
+                      selectedConsumerIndex === index && styles.demoChipTextActive,
+                    ]}
+                  >
+                    {profile.name} ({profile.sector})
                   </Text>
                 </TouchableOpacity>
               ))}
 
             {selectedRole === "provider" &&
-              PROVIDER_PROFILES.map((p, i) => (
+              PROVIDER_PROFILES.map((profile, index) => (
                 <TouchableOpacity
-                  key={p.email}
-                  onPress={() => handleSelectProvider(i)}
+                  key={profile.email}
+                  onPress={() => handleSelectProvider(index)}
                   style={[
                     styles.demoChip,
-                    selectedProviderIndex === i && styles.demoChipActive,
+                    selectedProviderIndex === index && styles.demoChipActive,
                   ]}
                 >
-                  <Text style={[styles.demoChipText, selectedProviderIndex === i && styles.demoChipTextActive]}>
-                    {p.name.split(" ")[1]} • {p.trade.split(" ")[0]}
+                  <Text
+                    style={[
+                      styles.demoChipText,
+                      selectedProviderIndex === index && styles.demoChipTextActive,
+                    ]}
+                  >
+                    {profile.name.split(" ")[1]} • {profile.trade.split(" ")[0]}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -411,6 +415,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
           </ScrollView>
         )}
       </View>
+
     </ScrollView>
     <Modal
       visible={resetVisible}
@@ -435,7 +440,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
                   editable={!resetLoading && !codeSent}
                   value={resetEmail}
                   onChangeText={setResetEmail}
-                  placeholder="you@example.com"
+                  placeholder="name@domain.com"
                   placeholderTextColor={BRAND.navy58}
                   keyboardType="email-address"
                   autoCapitalize="none"

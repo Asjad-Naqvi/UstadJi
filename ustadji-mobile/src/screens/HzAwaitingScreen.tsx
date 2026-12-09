@@ -62,7 +62,8 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
     useState<CustomerActionOutcomeState | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancellationSubmitted, setCancellationSubmitted] = useState(false);
-  const callbacksRef = useRef({ onAccepted, onTerminal });
+  const callbacksRef = useRef({ onAccepted, onTerminal, onBookingUpdated });
+  const lastSeenBookingRef = useRef(booking);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollInFlightRef = useRef(false);
   const currentDeadlineState =
@@ -79,8 +80,12 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
     countdownClock && countdownClock.bookingId === booking?.id ? countdownClock.now : null;
 
   useEffect(() => {
-    callbacksRef.current = { onAccepted, onTerminal };
-  }, [onAccepted, onTerminal]);
+    callbacksRef.current = { onAccepted, onTerminal, onBookingUpdated };
+  }, [onAccepted, onTerminal, onBookingUpdated]);
+
+  useEffect(() => {
+    lastSeenBookingRef.current = booking;
+  }, [booking]);
 
   const bookingCode = booking?.bookingCode || "";
   const providerName = booking?.provider?.fullName || "Service Provider";
@@ -96,6 +101,21 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
         try {
           const fresh = await api.getBooking(currentBookingId);
           if (!active) return;
+          const previous = lastSeenBookingRef.current;
+          if (
+            fresh.status !== previous?.status ||
+            String(fresh.appointmentDate) !== String(previous?.appointmentDate) ||
+            fresh.startTime !== previous?.startTime ||
+            fresh.endTime !== previous?.endTime ||
+            fresh.rescheduleStatus !== previous?.rescheduleStatus ||
+            String(fresh.proposedDate) !== String(previous?.proposedDate) ||
+            fresh.proposedStartTime !== previous?.proposedStartTime ||
+            fresh.proposedEndTime !== previous?.proposedEndTime ||
+            fresh.rescheduleProposedBy !== previous?.rescheduleProposedBy
+          ) {
+            lastSeenBookingRef.current = fresh;
+            callbacksRef.current.onBookingUpdated(fresh);
+          }
           if (fresh.status === "PENDING_ACCEPTANCE") {
             const refreshedDeadline = parseOfferDeadline(fresh.acceptanceDeadline);
             if (refreshedDeadline !== null) {
@@ -293,7 +313,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
               onPress={() => onReschedule(booking)}
             />
           ) : null}
-          {booking ? (
+          {booking && booking.rescheduleStatus !== "PENDING" ? (
             <TouchableOpacity
               style={styles.chatButton}
               onPress={() => onChat(booking)}

@@ -8,6 +8,7 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { isTestOrDemoAccount } from "../common/account-filter";
 import { SlotLockService } from "../redis/slot-lock.service";
 import { NotificationService } from "../notifications/notification.service";
 import { QueueService } from "../queue/queue.service";
@@ -92,7 +93,12 @@ export class BookingsService implements OnModuleInit {
    * Synchronizes provider availability in real time based on configured
    * working hours, existing bookings, required buffer gaps, and temporary locks.
    */
-  async getAvailableSlots(providerId: string, dateStr: string): Promise<TimeSlot[]> {
+  async getAvailableSlots(
+    providerId: string,
+    dateStr: string,
+    excludeBookingId?: string,
+    ignoredLockKey?: string
+  ): Promise<TimeSlot[]> {
     const dayOfWeek = getCalendarDayOfWeek(dateStr); // 0 = Sunday, 1 = Monday, etc.
 
     // 1. Fetch provider profile & working hours
@@ -105,12 +111,32 @@ export class BookingsService implements OnModuleInit {
       },
     });
 
-    if (!providerUser || !providerUser.providerProfile) {
+    if (
+      !providerUser ||
+      !providerUser.providerProfile ||
+      isTestOrDemoAccount(providerUser)
+    ) {
       throw new NotFoundException("Provider profile not found");
     }
 
     const profile = providerUser.providerProfile;
     if (profile.isAvailable === false) return [];
+
+    let excludedBookingLockKey: string | null = null;
+    if (excludeBookingId) {
+      const excludedBooking = await this.prisma.booking.findUnique({
+        where: { id: excludeBookingId },
+        select: { providerId: true, status: true, lockKey: true },
+      });
+      if (
+        !excludedBooking ||
+        excludedBooking.providerId !== providerId ||
+        !["PENDING_ACCEPTANCE", "SCHEDULED"].includes(excludedBooking.status)
+      ) {
+        throw new BadRequestException("The booking cannot be excluded from availability.");
+      }
+      excludedBookingLockKey = excludedBooking.lockKey;
+    }
 
     const workingWindows = profile.workingHours
       .filter((window) => window.dayOfWeek === dayOfWeek && window.isWorkingDay)
@@ -130,6 +156,7 @@ export class BookingsService implements OnModuleInit {
     const existingBookings = await this.prisma.booking.findMany({
       where: {
         providerId,
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
         appointmentDate: {
           gte: startOfDay,
           lte: endOfDay,
@@ -159,11 +186,16 @@ export class BookingsService implements OnModuleInit {
         const slotStartTime = `${String(slotStartH).padStart(2, "0")}:${String(slotStartM).padStart(2, "0")}`;
         const slotEndTime = `${String(slotEndH).padStart(2, "0")}:${String(slotEndM).padStart(2, "0")}`;
 
-        const isLocked = await this.slotLockService.isSlotLocked(
+        const slotLockKey = this.slotLockService.getLockKey(
           providerId,
           dateStr,
           slotStartTime
         );
+        const isOwnLock =
+          slotLockKey === excludedBookingLockKey || slotLockKey === ignoredLockKey;
+        const isLocked = isOwnLock
+          ? false
+          : await this.slotLockService.isSlotLocked(providerId, dateStr, slotStartTime);
 
         let conflictReason: string | undefined;
 
@@ -272,9 +304,16 @@ export class BookingsService implements OnModuleInit {
     providerId: string,
     date: string,
     startTime: string,
-    endTime: string
+    endTime: string,
+    excludeBookingId?: string,
+    ignoredLockKey?: string
   ): Promise<void> {
-    const slots = await this.getAvailableSlots(providerId, date);
+    const slots = await this.getAvailableSlots(
+      providerId,
+      date,
+      excludeBookingId,
+      ignoredLockKey
+    );
     const targetSlot = slots.find(
       (slot) => slot.startTime === startTime && slot.endTime === endTime
     );
@@ -323,6 +362,16 @@ export class BookingsService implements OnModuleInit {
     this.assertReschedulable(booking);
     this.assertOutsideRescheduleCutoff(booking.appointmentDate, booking.startTime);
 
+    if (booking.status === "PENDING_ACCEPTANCE") {
+      if (isCounter || actorRole !== "CUSTOMER") {
+        throw new BadRequestException(
+          "Only the customer can update a booking time before provider acceptance."
+        );
+      }
+      await this.updatePendingBookingTime(booking, actorId, dto);
+      return;
+    }
+
     if (isCounter) {
       if (
         booking.rescheduleStatus !== "PENDING" ||
@@ -339,7 +388,8 @@ export class BookingsService implements OnModuleInit {
       booking.providerId,
       dto.newDate,
       dto.newStartTime,
-      dto.newEndTime
+      dto.newEndTime,
+      booking.id
     );
 
     const result = await this.prisma.$transaction(async (transaction) => {
@@ -397,6 +447,104 @@ export class BookingsService implements OnModuleInit {
     return result;
   }
 
+  private async updatePendingBookingTime(
+    booking: any,
+    customerId: string,
+    dto: RescheduleBookingDto
+  ): Promise<void> {
+    if (!booking.providerId) {
+      throw new BadRequestException("Booking has no assigned provider.");
+    }
+    this.assertOutsideRescheduleCutoff(new Date(dto.newDate), dto.newStartTime);
+
+    const replacementLockKey = this.slotLockService.getLockKey(
+      booking.providerId,
+      dto.newDate,
+      dto.newStartTime
+    );
+    let acquiredLockKey: string | null = null;
+    if (booking.lockKey !== replacementLockKey) {
+      const lock = await this.slotLockService.acquireSlotLock(
+        booking.providerId,
+        dto.newDate,
+        dto.newStartTime,
+        300
+      );
+      if (!lock.success) {
+        throw new ConflictException("The replacement slot was just reserved. Choose another time.");
+      }
+      acquiredLockKey = lock.lockKey;
+    }
+
+    let updated = false;
+    try {
+      await this.assertProposedSlotAvailable(
+        booking.providerId,
+        dto.newDate,
+        dto.newStartTime,
+        dto.newEndTime,
+        booking.id,
+        acquiredLockKey ?? replacementLockKey
+      );
+
+      await this.prisma.$transaction(async (transaction) => {
+        const result = await transaction.booking.updateMany({
+          where: {
+            id: booking.id,
+            customerId,
+            providerId: booking.providerId,
+            status: "PENDING_ACCEPTANCE",
+            appointmentDate: booking.appointmentDate,
+            startTime: booking.startTime,
+            endTime: booking.endTime,
+            rescheduleStatus: booking.rescheduleStatus,
+            rescheduleProposedBy: booking.rescheduleProposedBy,
+          },
+          data: {
+            appointmentDate: new Date(dto.newDate),
+            startTime: dto.newStartTime,
+            endTime: dto.newEndTime,
+            lockKey: null,
+            proposedDate: null,
+            proposedStartTime: null,
+            proposedEndTime: null,
+            rescheduleProposedBy: null,
+            rescheduleStatus: null,
+            rescheduleReason: null,
+          },
+        });
+        if (result.count !== 1) {
+          throw new ConflictException("Booking changed while updating its requested time.");
+        }
+        await transaction.bookingStatusHistory.create({
+          data: {
+            bookingId: booking.id,
+            fromStatus: booking.status,
+            toStatus: booking.status,
+            changedBy: "CUSTOMER",
+            note: `Customer updated requested appointment to ${dto.newDate} at ${dto.newStartTime} before provider acceptance.`,
+          },
+        });
+      });
+      updated = true;
+    } finally {
+      if (acquiredLockKey) {
+        await this.slotLockService.releaseSlotLock(acquiredLockKey);
+      }
+      if (updated && booking.lockKey && booking.lockKey !== acquiredLockKey) {
+        await this.slotLockService.releaseSlotLock(booking.lockKey);
+      }
+    }
+
+    await this.notificationService.sendNotification({
+      recipientId: booking.providerId,
+      bookingId: booking.id,
+      title: "Booking Time Updated",
+      body: `The customer updated the requested appointment to ${dto.newDate}, ${dto.newStartTime}–${dto.newEndTime}. Please review the updated time before accepting.`,
+      type: "RESCHEDULED",
+    });
+  }
+
   async proposeReschedule(
     bookingId: string,
     actorId: string,
@@ -441,7 +589,8 @@ export class BookingsService implements OnModuleInit {
       booking.providerId,
       proposedDate,
       booking.proposedStartTime,
-      booking.proposedEndTime
+      booking.proposedEndTime,
+      booking.id
     );
 
     const { success, lockKey } = await this.slotLockService.acquireSlotLock(
@@ -470,7 +619,7 @@ export class BookingsService implements OnModuleInit {
             appointmentDate: booking.proposedDate,
             startTime: booking.proposedStartTime,
             endTime: booking.proposedEndTime,
-            lockKey,
+            lockKey: null,
             proposedDate: null,
             proposedStartTime: null,
             proposedEndTime: null,
@@ -494,10 +643,12 @@ export class BookingsService implements OnModuleInit {
       });
       updated = true;
 
+      await this.slotLockService.releaseSlotLock(lockKey);
       if (booking.lockKey) {
         await this.slotLockService.releaseSlotLock(booking.lockKey);
       }
       if (booking.status === "SCHEDULED") {
+        this.queueService.cancelAppointmentReminder(booking.id);
         this.queueService.scheduleAppointmentReminder(
           booking.id,
           booking.proposedDate,

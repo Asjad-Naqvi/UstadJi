@@ -17,6 +17,7 @@ import { ProvidersService, isWithinWorkingHours } from "../providers/providers.s
 import { SlotLockService } from "../redis/slot-lock.service";
 import { NotificationService } from "../notifications/notification.service";
 import { QueueService } from "../queue/queue.service";
+import { isTestOrDemoAccount } from "../common/account-filter";
 
 const OFFER_TTL_MS = 30 * 60 * 1000;
 const MATCHING_LEASE_MS = 2 * 60 * 1000;
@@ -1045,7 +1046,14 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       where: { id: providerId },
       include: { providerProfile: { include: { workingHours: true } } },
     });
-    if (!provider || provider.role !== "PROVIDER" || !provider.providerProfile) return undefined;
+    if (
+      !provider ||
+      provider.role !== "PROVIDER" ||
+      !provider.providerProfile ||
+      isTestOrDemoAccount(provider)
+    ) {
+      return undefined;
+    }
     return {
       id: provider.id,
       providerProfile: {

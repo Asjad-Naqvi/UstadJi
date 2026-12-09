@@ -16,15 +16,15 @@ import { jwtSecret } from '../src/auth/jwt-secret';
 
 process.env.JWT_SECRET=randomUUID();
 const jwt=new JwtService({secret:process.env.JWT_SECRET});
-const actors:Record<string,any>={c:{id:'c',role:'CUSTOMER'},p:{id:'p',role:'PROVIDER'},a:{id:'a',role:'ADMIN'},c2:{id:'c2',role:'CUSTOMER'},p2:{id:'p2',role:'PROVIDER'}};
+const actors:Record<string,any>={c:{id:'c',role:'CUSTOMER'},p:{id:'p',role:'PROVIDER'},a:{id:'a',role:'ADMIN'},c2:{id:'c2',role:'CUSTOMER'},p2:{id:'p2',role:'PROVIDER'},test:{id:'test',role:'CUSTOMER',fullName:'Test Customer'}};
 const password=hashSync('fixture-password',4);
-for(const actor of Object.values(actors)){actor.email=actor.id+'@example.test';actor.password=password;}
+for(const actor of Object.values(actors)){actor.email=actor.id+'@example.invalid';actor.password=password;}
 actors.c.phone='+923001234567';
 actors.c.customerProfile={userId:'c',address:'Old Street',sector:'F-7',city:'Islamabad'};
 actors.c2.phone='+923001234568';
 actors.c2.customerProfile={userId:'c2',address:null,sector:'G-11',city:'Islamabad'};
 actors.p.providerProfile={userId:'p'};
-actors.demo={id:'demo',role:'CUSTOMER',email:'zain@ustadji.pk',phone:'+923005551234',password,customerProfile:{userId:'demo',address:null,sector:'F-7/2',city:'Islamabad'}};
+actors.demo={id:'demo',role:'CUSTOMER',fullName:'Zain Khan',email:'zain@example.com',phone:'+923005551234',password,customerProfile:{userId:'demo',address:null,sector:'F-7/2',city:'Islamabad'}};
 const records=[{id:'b1',customerId:'c',providerId:'p',status:'SCHEDULED',matchingState:'ACTIVE'},{id:'b2',customerId:'c2',providerId:'p2',status:'SCHEDULED',matchingState:'ACTIVE'}];
 const writes:any[]=[];
 const bookings={
@@ -104,6 +104,8 @@ async function main(){
     assert.equal(writes.length,0);
     const login=await request('POST','/auth/login',undefined,{email:actors.c.email,password:'fixture-password'});
     assert.equal(login.status,201);assert.ok(login.data.accessToken);
+    assert.equal((await request('POST','/auth/login',undefined,{email:actors.demo.email,password:'fixture-password'})).status,201);
+    assert.equal((await request('POST','/auth/login',undefined,{email:actors.test.email,password:'fixture-password'})).status,401);
     assert.equal((await request('GET','/bookings',undefined,undefined,login.data.accessToken)).status,200);
     assert.equal((await request('POST','/auth/login',undefined,{email:actors.c.email,password:'wrong-password'})).status,401);
     const email=actors.c.email;
@@ -139,8 +141,8 @@ async function main(){
         return {count:1};
       },
     };
-    const unknown=await issue('unknown@example.test');
-    assert.deepEqual((await issue(actors.demo.email)).data,unknown.data);
+    const unknown=await issue('unknown@example.invalid');
+    assert.deepEqual((await issue(actors.test.email)).data,unknown.data);
     assert.equal(messages.length,0);
     assert.deepEqual((await issue()).data,unknown.data);
     await issue();

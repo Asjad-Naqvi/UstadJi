@@ -12,8 +12,9 @@ import { ArrowLeft, Bell, Clock } from "lucide-react-native";
 import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
+import { BookingRescheduleProposal } from "../components/BookingRescheduleProposal";
 
-import { api, ProviderReviewSummary } from "../services/api";
+import { api, Booking, ProviderReviewSummary } from "../services/api";
 
 interface HzProviderDashboardScreenProps {
   onViewJob: (booking?: any) => void;
@@ -22,6 +23,12 @@ interface HzProviderDashboardScreenProps {
   onBack?: () => void;
   currentUser?: any;
   refreshKey?: number;
+  onBookingUpdated?: (booking: Booking) => void;
+  onReschedule: (
+    booking: Booking,
+    mode?: "reschedule" | "reschedule-counter"
+  ) => void;
+  onChat: (booking: Booking) => void;
 }
 
 export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps> = ({
@@ -31,6 +38,9 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   onBack,
   currentUser,
   refreshKey = 0,
+  onBookingUpdated,
+  onReschedule,
+  onChat,
 }) => {
   const [isAvailable, setIsAvailable] = useState(
     currentUser?.providerProfile?.isAvailable ?? true
@@ -44,7 +54,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
   const [retryKey, setRetryKey] = useState(0);
 
   const providerId = currentUser?.id || "";
-  const providerName = currentUser?.fullName || "Ustad Tariq Mehmood";
+  const providerName = currentUser?.fullName || "Service Provider";
   const effectiveLoading = Boolean(providerId) && loading;
   const effectiveDashboardError = providerId
     ? dashboardError
@@ -315,7 +325,7 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
             Customer: {latestPending.customer?.fullName || "Consumer"} • {latestPending.issueDescription}
           </Text>
           <Text style={styles.alertPrice}>
-            Estimated PKR {latestPending.estimatedPrice} • {String(latestPending.appointmentDate).slice(0, 10)} at {latestPending.startTime}
+            Estimated PKR {latestPending.estimatedPrice} • {String(latestPending.appointmentDate).slice(0, 10)} • {latestPending.startTime} - {latestPending.endTime}
           </Text>
 
           <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
@@ -356,6 +366,19 @@ export const HzProviderDashboardScreen: React.FC<HzProviderDashboardScreenProps>
           <Text style={{ fontSize: 12, color: BRAND.navy58, marginTop: 2 }}>
             Customer: {activeJob.customer?.fullName || "Consumer"} • {activeJob.serviceCategory}
           </Text>
+          <Text style={{ fontSize: 12, color: BRAND.navy, marginTop: 6, fontWeight: "600" }}>
+            Appointment: {String(activeJob.appointmentDate).slice(0, 10)} • {activeJob.startTime} - {activeJob.endTime}
+          </Text>
+          <BookingRescheduleProposal
+            booking={activeJob}
+            role="PROVIDER"
+            onUpdated={(updated) => {
+              setActiveJob(updated);
+              onBookingUpdated?.(updated);
+            }}
+            onSuggestAnotherTime={() => onReschedule(activeJob, "reschedule-counter")}
+            onChat={() => onChat(activeJob)}
+          />
           <HzButton
             label="Manage Job & Update Status →"
             style={{ marginTop: 12, height: 42 }}

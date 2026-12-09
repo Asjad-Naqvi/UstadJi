@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  AppState,
   View,
   Text,
   ScrollView,
@@ -76,6 +77,43 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
     [customerProfile?.sector, customerProfile?.city].filter(Boolean).join(", ") ||
     "Islamabad";
   const cancellationReason = activeBooking?.cancellationReason;
+
+  useEffect(() => {
+    const bookingId = booking?.id;
+    if (!bookingId) return;
+
+    let active = true;
+    const refresh = async () => {
+      try {
+        const updated = await api.getBooking(bookingId);
+        if (!active) return;
+        setBookingData(updated);
+        if (
+          updated.status === "SCHEDULED" ||
+          updated.status === "IN_PROGRESS" ||
+          updated.status === "COMPLETED" ||
+          updated.status === "DISPUTED"
+        ) {
+          setJobState(updated.status);
+        }
+        setInvoiceGenerated(updated.status === "COMPLETED");
+      } catch (error) {
+        console.warn("Could not refresh provider booking:", error);
+      }
+    };
+
+    void refresh();
+    const interval = setInterval(() => void refresh(), 4000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refresh();
+    });
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [booking?.id]);
 
   const syncBooking = (updated: Booking) => {
     setBookingData(updated);
@@ -205,6 +243,12 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           <Text style={styles.customerText}>
             Customer: {customerName || "Name not provided"} • {customerPhone || "Phone not provided"}
           </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
+            <BrandIcon icon={Clock} variant="inline" size={14} />
+            <Text style={styles.addressText}>
+              Appointment: {String(activeBooking.appointmentDate).slice(0, 10)} • {activeBooking.startTime} - {activeBooking.endTime}
+            </Text>
+          </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <BrandIcon icon={MapPin} variant="inline" size={14} />
             <Text style={styles.addressText}>{customerAddress}</Text>
@@ -272,7 +316,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
             />
           ) : null}
 
-          {activeBooking ? (
+          {activeBooking && activeBooking.rescheduleStatus !== "PENDING" ? (
             <TouchableOpacity
               style={styles.chatButton}
               onPress={() => onChat(activeBooking)}

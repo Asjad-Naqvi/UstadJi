@@ -44,11 +44,11 @@ export const BookingRescheduleProposal: React.FC<BookingRescheduleProposalProps>
       booking.proposedStartTime || ""
     );
 
-  const respond = async (response: "accept" | "decline") => {
+  const acceptProposal = async () => {
     try {
       setLoading(true);
       setError(null);
-      const updated = await api.respondToReschedule(booking.id, response);
+      const updated = await api.respondToReschedule(booking.id, "accept");
       onUpdated(updated);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update the proposal.");
@@ -67,7 +67,7 @@ export const BookingRescheduleProposal: React.FC<BookingRescheduleProposalProps>
       </Text>
       {!canChangeAppointment || !canAcceptProposedTime ? (
         <Text style={styles.cutoffNote}>
-          The 10-minute cutoff has passed for this change. Keep the original appointment or use chat.
+          The 10-minute cutoff has passed. Contact the other party in chat.
         </Text>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -76,22 +76,17 @@ export const BookingRescheduleProposal: React.FC<BookingRescheduleProposalProps>
           <HzButton
             label={loading ? "Updating…" : "Accept"}
             style={styles.action}
+            textStyle={styles.actionText}
             disabled={loading || !canAcceptProposedTime || !canChangeAppointment}
-            onPress={() => void respond("accept")}
+            onPress={() => void acceptProposal()}
           />
           <HzButton
             label="Suggest Another Time"
             variant="secondary"
             style={styles.action}
+            textStyle={styles.actionText}
             disabled={loading || !canChangeAppointment}
             onPress={onSuggestAnotherTime}
-          />
-          <HzButton
-            label={loading ? "Updating…" : "Keep Original"}
-            variant="secondary"
-            style={styles.action}
-            disabled={loading}
-            onPress={() => void respond("decline")}
           />
         </View>
       ) : null}
@@ -111,28 +106,37 @@ export const BookingRescheduleProposal: React.FC<BookingRescheduleProposalProps>
 
 const styles = StyleSheet.create({
   card: {
-    gap: 8,
+    gap: 6,
     borderWidth: 1,
-    borderColor: BRAND.navy14,
-    backgroundColor: BRAND.ice,
-  },
-  title: { color: BRAND.navy, fontSize: 14, fontWeight: "700" },
-  details: { color: BRAND.navy, fontSize: 13 },
-  error: { color: BRAND.navy, fontSize: 12 },
-  cutoffNote: { color: BRAND.navy75, fontSize: 12 },
-  actions: { gap: 8 },
-  action: { minHeight: 40 },
-  chat: {
-    alignSelf: "flex-end",
-    minHeight: 36,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BRAND.navy14,
+    borderColor: BRAND.ice,
+    borderRadius: 14,
+    padding: 10,
     backgroundColor: BRAND.white,
   },
-  chatText: { color: BRAND.navy, fontSize: 12, fontWeight: "700" },
+  title: { color: BRAND.navy, fontSize: 13, fontWeight: "700" },
+  details: { color: BRAND.navy, fontSize: 12, fontWeight: "500" },
+  error: { color: BRAND.navy, fontSize: 11 },
+  cutoffNote: { color: BRAND.navy75, fontSize: 11 },
+  actions: { flexDirection: "row", gap: 8 },
+  action: {
+    flex: 1,
+    height: 38,
+    minHeight: 38,
+    borderRadius: 12,
+    paddingHorizontal: 6,
+  },
+  actionText: { fontSize: 11, fontWeight: "600" },
+  chat: {
+    alignSelf: "flex-end",
+    minHeight: 30,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: BRAND.ice,
+    backgroundColor: BRAND.white,
+  },
+  chatText: { color: BRAND.navy, fontSize: 11, fontWeight: "700" },
 });

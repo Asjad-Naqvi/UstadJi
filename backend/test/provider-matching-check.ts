@@ -117,6 +117,9 @@ async function testTradeSynonymAndProfileFiltering() {
     makeProvider({ id: "electrician", fullName: "Ustad Bilal", trade: "Electrical Wiring Technician" }),
     makeProvider({ id: "no-profile", fullName: "Incomplete User", hasProfile: false }),
     makeProvider({ id: "unverified", fullName: "Unverified Plumber", trade: "Plumber", isVerified: false }),
+    makeProvider({ id: "test-provider", fullName: "UstaadG Test Provider", trade: "AC Expert" }),
+    makeProvider({ id: "demo-provider", fullName: "Ustad Demo", email: "demo@example.com", trade: "Carpenter" }),
+    makeProvider({ id: "rashid", fullName: "Ustad Rashid Ali", email: "rashid@example.com", trade: "Carpenter" }),
   ]);
 
   const acMatches = await service.findAll({ trade: "ac" });
@@ -151,6 +154,11 @@ async function testTradeSynonymAndProfileFiltering() {
 
   const shortQueryMatches = await service.findAll({ trade: "a" });
   assert.equal(shortQueryMatches.length, 0);
+
+  const discoverableProviders = await service.findAll({});
+  assert.equal(discoverableProviders.some((provider) => provider.id === "test-provider"), false);
+  assert.equal(discoverableProviders.some((provider) => provider.id === "demo-provider"), true);
+  assert.equal(discoverableProviders.some((provider) => provider.id === "rashid"), true);
 
   for (const item of plumbingMatches) {
     assert.equal("password" in item, false);
@@ -660,7 +668,11 @@ async function testBufferSemanticsAndAvailabilityConsistency() {
     };
     const bookingsService = new BookingsService(
       prismaMock as any,
-      { isSlotLocked: async () => false } as any,
+      {
+        getLockKey: (providerId: string, date: string, time: string) =>
+          `lock:slot:${providerId}:${date}:${time}`,
+        isSlotLocked: async () => false,
+      } as any,
       {} as any,
       {} as any,
       {} as any
@@ -808,7 +820,11 @@ async function testAvailabilityAndMultipleDailyShifts() {
       },
       booking: { findMany: async () => [] },
     } as any,
-    { isSlotLocked: async () => false } as any,
+    {
+      getLockKey: (providerId: string, date: string, time: string) =>
+        `lock:slot:${providerId}:${date}:${time}`,
+      isSlotLocked: async () => false,
+    } as any,
     {} as any,
     {} as any,
     {} as any
@@ -829,7 +845,11 @@ async function testAvailabilityAndMultipleDailyShifts() {
       },
       booking: { findMany: async () => [] },
     } as any,
-    { isSlotLocked: async () => false } as any,
+    {
+      getLockKey: (providerId: string, date: string, time: string) =>
+        `lock:slot:${providerId}:${date}:${time}`,
+      isSlotLocked: async () => false,
+    } as any,
     {} as any,
     {} as any,
     {} as any
@@ -843,7 +863,7 @@ async function testWorkingHoursPreferencePersistence() {
   let deleteCount = 0;
   const providerUser = {
     id: "provider-account",
-    email: "provider@example.test",
+    email: "provider@example.invalid",
     password: "secret",
     fullName: "Provider Account",
     role: "PROVIDER",
