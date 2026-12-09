@@ -19,12 +19,15 @@ import {
   CarFront,
   Lock,
   Star,
+  MessageCircle,
 } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { HzServiceDetails } from "../components/HzServiceDetails";
 import { BrandIcon } from "../components/BrandIcon";
 import { ProviderAvatar } from "../components/ProviderAvatar";
-import { api } from "../services/api";
+import { api, Booking } from "../services/api";
+import { BookingRescheduleProposal } from "../components/BookingRescheduleProposal";
+import { isMoreThanTenMinutesBeforeAppointment } from "../services/local-date";
 import { formatReviewTag } from "../services/review-tags";
 import type { AlternativeBookingParams } from "../services/booking-recovery";
 import {
@@ -46,7 +49,18 @@ export const HzBookingScheduleScreen: React.FC<{
   refreshKey?: number;
   onSelectBooking?: (booking: any, screenName: string) => void;
   onFindAlternatives?: (params: AlternativeBookingParams) => void;
-}> = ({ onNavigate, currentUser, selectedTrade, refreshKey = 0, onSelectBooking, onFindAlternatives }) => {
+  onReschedule?: (booking: Booking, mode?: "reschedule" | "reschedule-counter") => void;
+  onChat?: (booking: Booking) => void;
+}> = ({
+  onNavigate,
+  currentUser,
+  selectedTrade,
+  refreshKey = 0,
+  onSelectBooking,
+  onFindAlternatives,
+  onReschedule,
+  onChat,
+}) => {
   const [activeTab, setActiveTab] = useState<"my_bookings" | "book_slot">("my_bookings");
   const [myBookings, setMyBookings] = useState<any[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
@@ -56,13 +70,12 @@ export const HzBookingScheduleScreen: React.FC<{
   );
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
-  const [diagnosisInspection, setDiagnosisInspection] = useState(false);
   const [issueDescription, setIssueDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const customerId = currentUser?.id || "4d7638cf-0963-44c6-8937-1933101b9969";
+  const customerId = currentUser?.id;
 
   // Load customer bookings or providers with real-time polling
   useEffect(() => {
@@ -140,10 +153,8 @@ export const HzBookingScheduleScreen: React.FC<{
   }
 
   const handleCreateBooking = async () => {
-    if (!selectedProvider || !selectedSlot) return;
-    const description = issueDescription.trim();
-    if (!diagnosisInspection && !description) {
-      setErrorMsg("Select Diagnosis / Inspection or describe the service you need.");
+    if (!selectedProvider || !selectedSlot || !customerId) {
+      setErrorMsg("Sign in and select a provider and available time before booking.");
       return;
     }
 
@@ -154,13 +165,13 @@ export const HzBookingScheduleScreen: React.FC<{
       const res = await api.createBooking({
         customerId,
         providerId: selectedProvider.id,
-        diagnosisInspection,
+        diagnosisInspection: false,
         serviceCategory: selectedProvider.providerProfile?.trade || "Home Service",
-        issueDescription: description || undefined,
+        issueDescription: issueDescription.trim() || "General service request",
         appointmentDate: selectedDate,
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
-        estimatedPrice: selectedProvider.providerProfile?.hourlyRate || 800,
+        estimatedPrice: selectedProvider.providerProfile?.hourlyRate,
       });
 
       setBookingSuccess(res);
@@ -179,11 +190,24 @@ export const HzBookingScheduleScreen: React.FC<{
     }
   };
 
-  const [dateOptions] = useState(() => [
-    { label: "Tomorrow", val: new Date(Date.now() + 86400000).toISOString().split("T")[0] },
-    { label: "In 2 Days", val: new Date(Date.now() + 172800000).toISOString().split("T")[0] },
-    { label: "In 3 Days", val: new Date(Date.now() + 259200000).toISOString().split("T")[0] },
-  ]);
+  const [dateOptions] = useState(() => {
+    const labels = ["Tomorrow", "In 2 Days", "In 3 Days"];
+    return labels.map((label, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() + index + 1);
+      const value = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+      ].join("-");
+      return {
+        label,
+        val: value,
+        month: date.toLocaleString("en-US", { month: "short" }),
+        day: date.getDate(),
+      };
+    });
+  });
 
   const pendingBookings = myBookings.filter((b) => b.status === "PENDING_ACCEPTANCE");
   const activeBookings = myBookings.filter((b) => b.status === "SCHEDULED" || b.status === "IN_PROGRESS");
@@ -262,8 +286,8 @@ export const HzBookingScheduleScreen: React.FC<{
               </View>
               {pendingBookings.map((b) => (
                 <HzCard key={b.id} style={styles.pendingCard}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                    <Text style={{ flex: 1, minWidth: 0, flexShrink: 1, fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
                     <View style={styles.pendingBadge}>
@@ -281,6 +305,40 @@ export const HzBookingScheduleScreen: React.FC<{
                     <Text style={styles.infoText}>
                       {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime} • 30m Response Timer
                     </Text>
+                  </View>
+                  <BookingRescheduleProposal
+                    booking={b}
+                    role="CUSTOMER"
+                    onUpdated={(updated) => {
+                      setMyBookings((current) =>
+                        current.map((item) => item.id === updated.id ? updated : item)
+                      );
+                    }}
+                    onSuggestAnotherTime={() => onReschedule?.(b, "reschedule-counter")}
+                    onChat={() => onChat?.(b)}
+                  />
+                  <View style={styles.bookingActionRow}>
+                    {b.rescheduleStatus !== "PENDING" &&
+                    isMoreThanTenMinutesBeforeAppointment(
+                      String(b.appointmentDate),
+                      b.startTime
+                    ) ? (
+                      <HzButton
+                        label="Propose Reschedule"
+                        variant="secondary"
+                        style={styles.bookingAction}
+                        onPress={() => onReschedule?.(b)}
+                      />
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.chatAction}
+                      onPress={() => onChat?.(b)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chat about this booking"
+                    >
+                      <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                      <Text style={styles.chatActionText}>Chat</Text>
+                    </TouchableOpacity>
                   </View>
                   <HzButton
                     label="View 30m Countdown Timer →"
@@ -301,8 +359,8 @@ export const HzBookingScheduleScreen: React.FC<{
               </View>
               {activeBookings.map((b) => (
                 <HzCard key={b.id} style={{ padding: 16, borderColor: BRAND.navy, borderWidth: 1.5 }}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                    <Text style={{ flex: 1, minWidth: 0, flexShrink: 1, fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
                     <View
@@ -338,6 +396,41 @@ export const HzBookingScheduleScreen: React.FC<{
                       Appointment: {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime} • PKR {b.estimatedPrice}
                     </Text>
                   </View>
+                  <BookingRescheduleProposal
+                    booking={b}
+                    role="CUSTOMER"
+                    onUpdated={(updated) => {
+                      setMyBookings((current) =>
+                        current.map((item) => item.id === updated.id ? updated : item)
+                      );
+                    }}
+                    onSuggestAnotherTime={() => onReschedule?.(b, "reschedule-counter")}
+                    onChat={() => onChat?.(b)}
+                  />
+                  <View style={styles.bookingActionRow}>
+                    {b.status === "SCHEDULED" &&
+                    b.rescheduleStatus !== "PENDING" &&
+                    isMoreThanTenMinutesBeforeAppointment(
+                      String(b.appointmentDate),
+                      b.startTime
+                    ) ? (
+                      <HzButton
+                        label="Propose Reschedule"
+                        variant="secondary"
+                        style={styles.bookingAction}
+                        onPress={() => onReschedule?.(b)}
+                      />
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.chatAction}
+                      onPress={() => onChat?.(b)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chat about this booking"
+                    >
+                      <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                      <Text style={styles.chatActionText}>Chat</Text>
+                    </TouchableOpacity>
+                  </View>
                   <HzButton
                     label="Track Job Status & Location →"
                     style={{ marginTop: 10, height: 38, backgroundColor: BRAND.navy }}
@@ -357,7 +450,7 @@ export const HzBookingScheduleScreen: React.FC<{
               </View>
               {rejectedBookings.map((b) => (
                 <HzCard key={b.id} style={{ padding: 14, backgroundColor: BRAND.ice35, borderColor: BRAND.navy14, borderWidth: 1 }}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                     <Text style={{ fontSize: 14, fontWeight: "700", color: BRAND.navy }}>
                       {b.bookingCode} • {b.serviceCategory}
                     </Text>
@@ -553,10 +646,10 @@ export const HzBookingScheduleScreen: React.FC<{
                       <Text style={[styles.pName, isSelected && { color: BRAND.white }]}>{p.fullName}</Text>
                     </View>
                   </View>
-                  <Text style={[styles.pTrade, isSelected && { color: BRAND.navy14 }]}>
+                  <Text style={[styles.pTrade, isSelected && { color: BRAND.white }]}>
                     {p.providerProfile?.trade} • PKR {p.providerProfile?.hourlyRate}/hr
                   </Text>
-                  <Text style={[styles.pBuffer, isSelected && { color: BRAND.navy58 }]}>
+                  <Text style={[styles.pBuffer, isSelected && { color: BRAND.ice }]}>
                     Required buffer gap: {p.providerProfile?.bufferMinutes || 30} mins
                   </Text>
                 </TouchableOpacity>
@@ -575,7 +668,15 @@ export const HzBookingScheduleScreen: React.FC<{
               >
                 <Calendar size={14} color={selectedDate === opt.val ? BRAND.white : BRAND.navy} />
                 <Text style={[styles.dateText, selectedDate === opt.val && { color: BRAND.white }]}>
-                  {opt.label} ({opt.val.slice(5)})
+                  {opt.label} ({opt.day})
+                </Text>
+                <Text
+                  style={[
+                    styles.dateMonth,
+                    selectedDate === opt.val && { color: BRAND.ice },
+                  ]}
+                >
+                  {opt.month}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -638,8 +739,6 @@ export const HzBookingScheduleScreen: React.FC<{
 
           <Text style={styles.sectionTitle}>4. Service Details</Text>
           <HzServiceDetails
-            diagnosisInspection={diagnosisInspection}
-            onDiagnosisInspectionChange={setDiagnosisInspection}
             description={issueDescription}
             onDescriptionChange={setIssueDescription}
           />
@@ -904,6 +1003,8 @@ const styles = StyleSheet.create({
   },
   dateChip: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    minWidth: 96,
     alignItems: "center",
     gap: 6,
     backgroundColor: BRAND.white,
@@ -921,6 +1022,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: BRAND.navy,
+    flexShrink: 1,
+  },
+  dateMonth: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: BRAND.navy58,
+    flexBasis: "100%",
+    textAlign: "center",
+  },
+  bookingActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  bookingAction: {
+    minHeight: 38,
+    flexGrow: 1,
+  },
+  chatAction: {
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.white,
+  },
+  chatActionText: {
+    color: BRAND.navy,
+    fontWeight: "700",
+    fontSize: 12,
   },
   slotSubtitle: {
     fontSize: 11,

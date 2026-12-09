@@ -7,8 +7,9 @@
   "engines": { "node": "22.x" },
   "license": "UNLICENSED",
   "scripts": {
-    "test": "npm run test:security && npm run test:reviews && npm run test:favorites && npm run test:provider-matching && npm run test:provider-profile && npm run test:agent:understanding && npm run test:agent",
+    "test": "npm run test:security && npm run test:booking-lifecycle && npm run test:reviews && npm run test:favorites && npm run test:provider-matching && npm run test:provider-profile && npm run test:agent:understanding && npm run test:agent",
     "test:security": "ts-node --project tsconfig.json test/booking-security-check.ts",
+    "test:booking-lifecycle": "ts-node --project tsconfig.json test/booking-lifecycle-check.ts",
     "test:reviews": "ts-node --project tsconfig.json test/reviews-security-check.ts",
     "test:favorites": "ts-node --project tsconfig.json test/favorites-check.ts",
     "test:provider-matching": "ts-node --project tsconfig.json test/provider-matching-check.ts",

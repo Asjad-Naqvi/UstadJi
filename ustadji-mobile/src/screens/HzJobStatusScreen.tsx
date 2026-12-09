@@ -10,19 +10,25 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { ArrowLeft, Phone, AlertTriangle, ShieldAlert, Star, Calendar } from "lucide-react-native";
+import { ArrowLeft, Phone, AlertTriangle, ShieldAlert, Star, Calendar, MessageCircle } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 import { ProviderAvatar } from "../components/ProviderAvatar";
+import { BookingRescheduleProposal } from "../components/BookingRescheduleProposal";
+import { isMoreThanTenMinutesBeforeAppointment } from "../services/local-date";
 
 import { api, Booking } from "../services/api";
 
 interface HzJobStatusScreenProps {
   onBack: () => void;
-  onReschedule: () => void;
+  onReschedule: (
+    booking: Booking,
+    mode?: "reschedule" | "reschedule-counter"
+  ) => void;
   onViewInvoice: (booking?: Booking) => void;
   onCancel: (booking: Booking) => void;
   onBookingUpdated?: (booking: Booking) => void;
+  onChat: (booking: Booking) => void;
   booking?: Booking;
 }
 
@@ -32,6 +38,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   onViewInvoice,
   onCancel,
   onBookingUpdated,
+  onChat,
   booking,
 }) => {
   const [jobPhase, setJobPhase] = useState<string>(
@@ -133,6 +140,12 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
     }
   };
 
+  const syncBooking = (updated: Booking) => {
+    setCurrentBookingData(updated);
+    setJobPhase(updated.status);
+    onBookingUpdated?.(updated);
+  };
+
   const bookingCode = currentBookingData?.bookingCode || booking?.bookingCode || "Booking";
   const serviceCategory = currentBookingData?.serviceCategory || booking?.serviceCategory || "Service";
   const issueDescription = currentBookingData?.issueDescription || booking?.issueDescription || "Service Request";
@@ -203,6 +216,18 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
             </View>
           </View>
         </HzCard>
+
+        {currentBookingData ? (
+          <BookingRescheduleProposal
+            booking={currentBookingData}
+            role="CUSTOMER"
+            onUpdated={syncBooking}
+            onSuggestAnotherTime={() =>
+              onReschedule(currentBookingData, "reschedule-counter")
+            }
+            onChat={() => onChat(currentBookingData)}
+          />
+        ) : null}
 
         {/* Dispute Banner if DISPUTED */}
         {jobPhase === "DISPUTED" && (
@@ -297,14 +322,34 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
             onPress={() => onViewInvoice(currentBookingData || booking)}
           />
 
+          {currentBookingData ? (
+            <TouchableOpacity
+              style={styles.chatButton}
+              onPress={() => onChat(currentBookingData)}
+              accessibilityRole="button"
+              accessibilityLabel="Chat about this booking"
+            >
+              <BrandIcon icon={MessageCircle} variant="inline" size={16} />
+              <Text style={styles.chatButtonText}>Chat with provider</Text>
+            </TouchableOpacity>
+          ) : null}
+
           {jobPhase !== "DISPUTED" && jobPhase !== "COMPLETED" && (
             <View style={{ flexDirection: "row", gap: 10 }}>
-              <HzButton
-                label="Reschedule Slot"
-                variant="secondary"
-                style={{ flex: 1 }}
-                onPress={onReschedule}
-              />
+              {jobPhase === "SCHEDULED" &&
+              currentBookingData?.rescheduleStatus !== "PENDING" &&
+              currentBookingData &&
+              isMoreThanTenMinutesBeforeAppointment(
+                String(currentBookingData.appointmentDate),
+                currentBookingData.startTime
+              ) ? (
+                <HzButton
+                  label="Propose Reschedule"
+                  variant="secondary"
+                  style={{ flex: 1 }}
+                  onPress={() => onReschedule(currentBookingData)}
+                />
+              ) : null}
               <HzButton
                 label="Cancel Job"
                 variant="danger"
@@ -613,4 +658,16 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     marginTop: 10,
   },
+  chatButton: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.ice,
+  },
+  chatButtonText: { color: BRAND.navy, fontSize: 13, fontWeight: "700" },
 });

@@ -41,7 +41,12 @@ const bookings={
   createBooking:async(dto:any)=>{writes.push({action:'create',...dto});return dto;},
   acceptBooking:async(id:string,providerId:string)=>{writes.push({action:'accept',id,providerId});return {id};},
   rejectBooking:async(id:string,providerId:string,reason?:string)=>{writes.push({action:'reject',id,providerId,reason});return {id};},
-  rescheduleBooking:async(id:string,dto:any)=>{writes.push({action:'reschedule',id,...dto});return dto;},
+  proposeReschedule:async(id:string,actorId:string,actorRole:string,dto:any)=>{writes.push({action:'proposal',id,actorId,actorRole,...dto});return {id,...dto};},
+  counterRescheduleProposal:async(id:string,actorId:string,actorRole:string,dto:any)=>{writes.push({action:'counter',id,actorId,actorRole,...dto});return {id,...dto};},
+  acceptRescheduleProposal:async(id:string,actorId:string,actorRole:string)=>{writes.push({action:'proposal-accept',id,actorId,actorRole});return {id};},
+  declineRescheduleProposal:async(id:string,actorId:string,actorRole:string)=>{writes.push({action:'proposal-decline',id,actorId,actorRole});return {id};},
+  getBookingMessages:async(id:string,actorId:string)=>{writes.push({action:'messages',id,actorId});return [];},
+  createBookingMessage:async(id:string,actorId:string,dto:any)=>{writes.push({action:'message',id,actorId,...dto});return {id:'message-1',bookingId:id,senderId:actorId,body:dto.body};},
   updateStatus:async(id:string,dto:any)=>{writes.push({action:'status',id,...dto});return dto;},
 };
 let signups=0;
@@ -93,9 +98,9 @@ async function main(){
     return {status:response.status,data:await response.json() as any};
   }
   const create={providerId:'p',serviceCategory:'Plumbing',issueDescription:'Fixture leak',appointmentDate:'2030-01-01',startTime:'10:00',endTime:'11:00'};
-  const reschedule={newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'11:00',requestedBy:'ADMIN'};
+  const reschedule={newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'11:00'};
   try{
-    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/b1/alternatives'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['PATCH','/bookings/b1/status'],['PATCH','/auth/profile']])assert.equal((await request(method,path)).status,401);
+    for(const [method,path] of [['GET','/bookings'],['GET','/bookings/b1'],['GET','/bookings/b1/alternatives'],['GET','/bookings/b1/messages'],['POST','/bookings/b1/messages'],['GET','/bookings/availability/p'],['POST','/bookings'],['PATCH','/bookings/b1/accept'],['PATCH','/bookings/b1/reject'],['POST','/bookings/b1/reschedule'],['POST','/bookings/b1/reschedule/counter'],['POST','/bookings/b1/reschedule/accept'],['POST','/bookings/b1/reschedule/decline'],['PATCH','/bookings/b1/status'],['PATCH','/auth/profile']])assert.equal((await request(method,path)).status,401);
     assert.equal(writes.length,0);
     const login=await request('POST','/auth/login',undefined,{email:actors.c.email,password:'fixture-password'});
     assert.equal(login.status,201);assert.ok(login.data.accessToken);
@@ -203,14 +208,24 @@ async function main(){
     for(const [method,path,actor,body] of [
       ['PATCH','/bookings/b1/accept','c',{providerId:'p'}],['PATCH','/bookings/b1/accept','p2',{providerId:'p'}],
       ['PATCH','/bookings/b1/reject','p2',{providerId:'p'}],['PATCH','/bookings/b1/accept','p',{providerId:'p2'}],
-      ['POST','/bookings/b1/reschedule','c2',reschedule],['PATCH','/bookings/b1/status','c2',{status:'CANCELLED'}],
+      ['POST','/bookings/b1/messages','c2',{body:'hi'}],['GET','/bookings/b1/messages','p2'],
+      ['POST','/bookings/b1/reschedule','c2',reschedule],['POST','/bookings/b1/reschedule','a',reschedule],
+      ['POST','/bookings/b1/reschedule/counter','p2',reschedule],['PATCH','/bookings/b1/status','c2',{status:'CANCELLED'}],
       ['PATCH','/bookings/b1/status','c',{status:'COMPLETED',changedBy:'ADMIN'}],['PATCH','/bookings/b1/status','p2',{status:'IN_PROGRESS'}],
     ] as const)assert.equal((await request(method,path,actor,body)).status,403);
     assert.equal(writes.length,count);
     assert.equal((await request('PATCH','/bookings/b1/status','c',{status:'SCHEDULED'})).status,400);
     assert.equal((await request('PATCH','/bookings/b1/accept','p',{})).status,200);assert.equal(writes.at(-1).providerId,'p');
     assert.equal((await request('PATCH','/bookings/b1/reject','p',{reason:'fixture'})).status,200);
-    assert.equal((await request('POST','/bookings/b1/reschedule','c',reschedule)).status,201);assert.equal(writes.at(-1).requestedBy,'CUSTOMER');
+    assert.equal((await request('POST','/bookings/b1/reschedule','c',reschedule)).status,201);assert.equal(writes.at(-1).actorRole,'CUSTOMER');
+    assert.equal((await request('POST','/bookings/b1/reschedule/counter','p',reschedule)).status,201);
+    assert.equal(writes.at(-1).actorRole,'PROVIDER');
+    assert.equal((await request('POST','/bookings/b1/reschedule/accept','c')).status,201);
+    assert.equal((await request('POST','/bookings/b1/reschedule/decline','p')).status,201);
+    assert.equal((await request('GET','/bookings/b1/messages','c')).status,200);
+    assert.equal((await request('POST','/bookings/b1/messages','p',{body:'  Hello  '})).status,201);
+    assert.equal(writes.at(-1).body,'  Hello  ');
+    assert.equal((await request('POST','/bookings/b1/messages','p',{body:'  '})).status,400);
     assert.equal((await request('PATCH','/bookings/b1/status','c',{status:'CANCELLED',changedBy:'ADMIN'})).status,200);assert.equal(writes.at(-1).changedBy,'CUSTOMER');
     assert.equal((await request('PATCH','/bookings/b1/status','p',{status:'IN_PROGRESS',changedBy:'CUSTOMER'})).status,200);assert.equal(writes.at(-1).changedBy,'PROVIDER');
     assert.equal((await request('PATCH','/bookings/b2/status','a',{status:'COMPLETED'})).status,200);assert.equal(writes.at(-1).changedBy,'ADMIN');
@@ -222,11 +237,15 @@ async function main(){
     assert.equal((await request('POST','/auth/signup',undefined,{...signup,role:'ADMIN'})).status,400);assert.equal(signups,0);
     assert.equal((await request('POST','/auth/signup',undefined,{...signup,role:'CUSTOMER'})).status,201);
     const auth=new AuthService({} as any,{} as any);await assert.rejects(()=>auth.signup({...signup,role:'ADMIN'} as any),/Public signup/);
-    // Validate the real reschedule service rejects a forged slot end before locking/writing.
+    // Validate the reschedule proposal service rejects a forged slot end before writing.
     let acquired=0;
-    const scheduler=new BookingsService({booking:{findUnique:async()=>records[0]}} as any,{acquireSlotLock:async()=>{acquired++;}} as any,{} as any,{} as any,{} as any);
+    const scheduler=new BookingsService({booking:{findUnique:async()=>({
+      id:'b1',customerId:'c',providerId:'p',status:'SCHEDULED',
+      appointmentDate:new Date('2030-01-01T00:00:00.000Z'),startTime:'10:00',
+      rescheduleStatus:null,rescheduleProposedBy:null,
+    })}} as any,{acquireSlotLock:async()=>{acquired++;}} as any,{} as any,{} as any,{} as any);
     scheduler.getAvailableSlots=async()=>[{startTime:'10:00',endTime:'11:00',isAvailable:true,isLocked:false}];
-    await assert.rejects(()=>scheduler.rescheduleBooking('b1',{newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'23:00'}),/not available/);assert.equal(acquired,0);
+    await assert.rejects(()=>scheduler.proposeReschedule('b1','c','CUSTOMER',{newDate:'2030-01-02',newStartTime:'10:00',newEndTime:'23:00'}),/not available/);assert.equal(acquired,0);
     let repairQueries=0;
     let bookingReads=0;
     const repairService=new BookingsService({
@@ -255,9 +274,6 @@ async function main(){
       scheduleAppointmentReminder:()=>undefined,
       cancelAppointmentReminder:()=>undefined,
     } as any,{} as any);
-    lifecycleService.getAvailableSlots=async()=>[{startTime:'12:00',endTime:'13:00',isAvailable:true,isLocked:false}];
-    await lifecycleService.rescheduleBooking('repair-booking',{newDate:'2030-01-03',newStartTime:'12:00',newEndTime:'13:00'} as any);
-    assert.equal(lifecycleWrite.issueDescription,'Scheduled home service request');
     await lifecycleService.updateStatus('repair-booking',{status:'IN_PROGRESS',changedBy:'PROVIDER'} as any);
     assert.equal(lifecycleWrite.issueDescription,'Scheduled home service request');
     const configured=process.env.JWT_SECRET;delete process.env.JWT_SECRET;assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET='ustadji-super-secret-jwt-key-2026';assert.throws(jwtSecret,/private JWT_SECRET/);process.env.JWT_SECRET=configured;

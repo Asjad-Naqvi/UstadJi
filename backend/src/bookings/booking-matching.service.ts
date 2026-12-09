@@ -225,12 +225,8 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException("Customer identity is required");
     }
     const diagnosisInspection = dto.diagnosisInspection === true;
-    const issueDescription = dto.issueDescription?.trim() || null;
-    if (!diagnosisInspection && !issueDescription) {
-      throw new BadRequestException(
-        "Select Diagnosis / Inspection or describe the service you need."
-      );
-    }
+    const issueDescription =
+      dto.issueDescription?.trim() || DEFAULT_ISSUE_DESCRIPTION;
     if (dto.originalBookingId && !dto.providerId) {
       throw new BadRequestException("A provider must be selected for an alternative booking.");
     }
@@ -298,7 +294,7 @@ export class BookingMatchingService implements OnModuleInit, OnModuleDestroy {
         customerId: dto.customerId,
         providerId: null,
         serviceCategory: dto.serviceCategory,
-        issueDescription: issueDescription ?? (diagnosisInspection ? null : DEFAULT_ISSUE_DESCRIPTION),
+        issueDescription,
         diagnosisInspection,
         appointmentDate,
         startTime: dto.startTime,

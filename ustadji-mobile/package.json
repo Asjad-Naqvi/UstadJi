@@ -24,7 +24,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "test": "node test/auth-api-check.cjs && node test/phone-normalization-check.cjs && node test/reviews-api-check.cjs && node test/hosted-config-check.cjs && node test/booking-recovery-check.cjs",
+    "test": "node test/auth-api-check.cjs && node test/phone-normalization-check.cjs && node test/reviews-api-check.cjs && node test/hosted-config-check.cjs && node test/booking-recovery-check.cjs && node test/booking-reschedule-check.cjs",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

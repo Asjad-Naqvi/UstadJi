@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Request, ForbiddenException } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
-import { CreateBookingDto, RescheduleBookingDto, UpdateBookingStatusDto } from './dto/booking.dto';
+import { CreateBookingDto, CreateBookingMessageDto, RescheduleBookingDto, UpdateBookingStatusDto } from './dto/booking.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 type Actor = {id:string;role:string};
@@ -55,6 +55,20 @@ export class BookingsController {
     return this.bookingsService.getAlternativeProviders(id,req.user.id);
   }
 
+  @Get(':id/messages')
+  async getBookingMessages(@Request() req:any,@Param('id') id:string) {
+    this.role(req.user,['CUSTOMER','PROVIDER']);
+    await this.owned(req.user,id);
+    return this.bookingsService.getBookingMessages(id,req.user.id);
+  }
+
+  @Post(':id/messages')
+  async createBookingMessage(@Request() req:any,@Param('id') id:string,@Body() dto:CreateBookingMessageDto) {
+    this.role(req.user,['CUSTOMER','PROVIDER']);
+    await this.owned(req.user,id);
+    return this.bookingsService.createBookingMessage(id,req.user.id,dto);
+  }
+
   @Get(':id')
   async getBooking(@Request() req:any,@Param('id') id:string) { return this.owned(req.user,id); }
 
@@ -74,8 +88,30 @@ export class BookingsController {
 
   @Post(':id/reschedule')
   async rescheduleBooking(@Request() req:any,@Param('id') id:string,@Body() dto:RescheduleBookingDto) {
+    this.role(req.user,['CUSTOMER','PROVIDER']);
     await this.owned(req.user,id);
-    return this.bookingsService.rescheduleBooking(id,{...dto,requestedBy:req.user.role});
+    return this.bookingsService.proposeReschedule(id,req.user.id,req.user.role,dto);
+  }
+
+  @Post(':id/reschedule/counter')
+  async counterReschedule(@Request() req:any,@Param('id') id:string,@Body() dto:RescheduleBookingDto) {
+    this.role(req.user,['CUSTOMER','PROVIDER']);
+    await this.owned(req.user,id);
+    return this.bookingsService.counterRescheduleProposal(id,req.user.id,req.user.role,dto);
+  }
+
+  @Post(':id/reschedule/accept')
+  async acceptReschedule(@Request() req:any,@Param('id') id:string) {
+    this.role(req.user,['CUSTOMER','PROVIDER']);
+    await this.owned(req.user,id);
+    return this.bookingsService.acceptRescheduleProposal(id,req.user.id,req.user.role);
+  }
+
+  @Post(':id/reschedule/decline')
+  async declineReschedule(@Request() req:any,@Param('id') id:string) {
+    this.role(req.user,['CUSTOMER','PROVIDER']);
+    await this.owned(req.user,id);
+    return this.bookingsService.declineRescheduleProposal(id,req.user.id,req.user.role);
   }
 
   @Patch(':id/status')

@@ -25,7 +25,7 @@ interface HzBookingConfirmationScreenProps {
     sector?: string | null;
     city?: string | null;
   } | null;
-  mode?: "booking" | "reschedule";
+  mode?: "booking" | "reschedule" | "reschedule-counter";
   existingBooking?: Booking;
   alternativeBookingContext?: {
     bookingId: string;
@@ -48,8 +48,8 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
   const [loading, setLoading] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [issueDescription, setIssueDescription] = React.useState("");
-  const [diagnosisInspection, setDiagnosisInspection] = React.useState(false);
   const isAlternativeBooking = Boolean(alternativeBookingContext?.bookingId);
+  const isReschedule = mode !== "booking";
 
   const providerName =
     selectedProvider?.name ||
@@ -87,19 +87,22 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
         throw new Error("Select an available date and time before continuing.");
       }
 
-      if (mode === "reschedule") {
+      if (isReschedule) {
         if (!existingBooking?.id) {
           throw new Error("The booking to reschedule is unavailable.");
         }
-        await api.rescheduleBooking(existingBooking.id, {
+        const proposal = {
           newDate: selectedDate,
           newStartTime: selectedSlot.startTime,
           newEndTime: selectedSlot.endTime,
-          reason: "Customer requested reschedule",
-          requestedBy: "CUSTOMER",
-        });
-        const refreshedBooking = await api.getBooking(existingBooking.id);
-        onConfirm(refreshedBooking);
+          reason: mode === "reschedule-counter"
+            ? "Alternate time suggested"
+            : "Reschedule requested",
+        };
+        const updatedBooking = mode === "reschedule-counter"
+          ? await api.counterReschedule(existingBooking.id, proposal)
+          : await api.rescheduleBooking(existingBooking.id, proposal);
+        onConfirm(updatedBooking);
         return;
       }
 
@@ -115,17 +118,15 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
         throw new Error("The selected provider's service information is unavailable.");
       }
       const description = issueDescription.trim();
-      if (!diagnosisInspection && !description) {
-        throw new Error("Select Diagnosis / Inspection or describe the service you need.");
-      }
+      const bookingDescription = description || "General service request";
 
       const res = await api.createBooking({
         customerId,
         providerId,
         originalBookingId: alternativeBookingContext?.bookingId,
-        diagnosisInspection,
+        diagnosisInspection: false,
         serviceCategory: isAlternativeBooking ? serviceCategory! : serviceCategory || "Plumbing",
-        issueDescription: description || undefined,
+        issueDescription: bookingDescription,
         appointmentDate: selectedDate || formatLocalDate(new Date()),
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
@@ -148,7 +149,11 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
-          {mode === "reschedule" ? "Confirm Reschedule" : "Booking Confirmation"}
+          {mode === "booking"
+            ? "Booking Confirmation"
+            : mode === "reschedule-counter"
+              ? "Suggest Another Time"
+              : "Propose Reschedule"}
         </Text>
       </View>
 
@@ -185,8 +190,6 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
                 </>
               )}
               <HzServiceDetails
-                diagnosisInspection={diagnosisInspection}
-                onDiagnosisInspectionChange={setDiagnosisInspection}
                 description={issueDescription}
                 onDescriptionChange={setIssueDescription}
               />
@@ -252,8 +255,12 @@ export const HzBookingConfirmationScreen: React.FC<HzBookingConfirmationScreenPr
           <HzButton
             label={
               loading
-                ? mode === "reschedule" ? "Rescheduling…" : "Reserving Slot & Requesting…"
-                : mode === "reschedule" ? "Confirm Reschedule" : "Confirm & Request Booking"
+                ? isReschedule ? "Sending Proposal…" : "Reserving Slot & Requesting…"
+                : mode === "reschedule-counter"
+                  ? "Suggest Another Time"
+                  : isReschedule
+                    ? "Propose Reschedule"
+                    : "Confirm & Request Booking"
             }
             disabled={loading || !selectedSlot}
             onPress={handleConfirm}
@@ -285,6 +292,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: BRAND.navy,
+    flexShrink: 1,
+    minWidth: 0,
   },
   content: {
     flex: 1,
@@ -307,6 +316,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: BRAND.navy,
+    flexShrink: 1,
   },
   tradeText: {
     fontSize: 12,
@@ -323,6 +333,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: BRAND.navy,
     fontWeight: "500",
+    flexShrink: 1,
+    minWidth: 0,
   },
   detailSubText: {
     fontSize: 12,
@@ -351,6 +363,7 @@ const styles = StyleSheet.create({
   },
   priceRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     paddingVertical: 6,
     borderBottomWidth: 1,
@@ -359,11 +372,14 @@ const styles = StyleSheet.create({
   priceItem: {
     fontSize: 13,
     color: BRAND.navy75,
+    flexShrink: 1,
+    minWidth: 0,
   },
   priceItemVal: {
     fontSize: 13,
     fontWeight: "600",
     color: BRAND.navy,
+    flexShrink: 1,
   },
   totalRow: {
     flexDirection: "row",

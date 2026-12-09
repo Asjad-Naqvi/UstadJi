@@ -117,6 +117,11 @@ export interface Booking {
   matchingState?: string;
   acceptanceDeadline?: string | null;
   cancellationReason?: string | null;
+  proposedDate?: string | null;
+  proposedStartTime?: string | null;
+  proposedEndTime?: string | null;
+  rescheduleProposedBy?: "CUSTOMER" | "PROVIDER" | null;
+  rescheduleStatus?: "PENDING" | "ACCEPTED" | "DECLINED" | null;
   customer?: {
     id: string;
     fullName: string;
@@ -136,6 +141,15 @@ export interface Booking {
   customerReview: Review | null;
   providerReview: Review | null;
   review: Review | null;
+}
+
+export interface BookingMessage {
+  id: string;
+  bookingId: string;
+  senderId: string;
+  body: string;
+  createdAt: string;
+  sender: { id: string; fullName: string; role: "CUSTOMER" | "PROVIDER" };
 }
 
 export interface BookingAlternativeProvider {
@@ -588,6 +602,34 @@ export const api = {
     return res.json() as Promise<Booking>;
   },
 
+  async getBookingMessages(bookingId: string): Promise<BookingMessage[]> {
+    const res = await fetch(
+      `${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/messages`,
+      { headers: authenticatedHeaders() }
+    );
+    const result = await res.json();
+    if (!res.ok) {
+      throw new Error(result.message || "Could not load booking messages.");
+    }
+    return result as BookingMessage[];
+  },
+
+  async sendBookingMessage(bookingId: string, body: string): Promise<BookingMessage> {
+    const res = await fetch(
+      `${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/messages`,
+      {
+        method: "POST",
+        headers: authenticatedHeaders(),
+        body: JSON.stringify({ body }),
+      }
+    );
+    const result = await res.json();
+    if (!res.ok) {
+      throw new Error(result.message || "Could not send booking message.");
+    }
+    return result as BookingMessage;
+  },
+
   async getBookingAlternatives(bookingId: string): Promise<BookingAlternativesResponse> {
     const res = await fetch(
       `${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/alternatives`,
@@ -636,19 +678,55 @@ export const api = {
       newStartTime: string;
       newEndTime: string;
       reason?: string;
-      requestedBy?: "CUSTOMER" | "PROVIDER";
     }
   ) {
-    const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/reschedule`, {
+    const res = await fetch(
+      `${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/reschedule`,
+      {
       method: "POST",
       headers: authenticatedHeaders(),
       body: JSON.stringify(data),
-    });
+      }
+    );
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.message || "Failed to reschedule booking");
+      throw new Error(err.message || "Could not send the reschedule proposal.");
     }
-    return res.json();
+    return res.json() as Promise<Booking>;
+  },
+
+  async counterReschedule(
+    bookingId: string,
+    data: { newDate: string; newStartTime: string; newEndTime: string; reason?: string }
+  ): Promise<Booking> {
+    const res = await fetch(
+      `${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/reschedule/counter`,
+      {
+        method: "POST",
+        headers: authenticatedHeaders(),
+        body: JSON.stringify(data),
+      }
+    );
+    const result = await res.json();
+    if (!res.ok) {
+      throw new Error(result.message || "Could not send the alternate time suggestion.");
+    }
+    return result as Booking;
+  },
+
+  async respondToReschedule(
+    bookingId: string,
+    response: "accept" | "decline"
+  ): Promise<Booking> {
+    const res = await fetch(
+      `${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/reschedule/${response}`,
+      { method: "POST", headers: authenticatedHeaders() }
+    );
+    const result = await res.json();
+    if (!res.ok) {
+      throw new Error(result.message || "Could not update the reschedule proposal.");
+    }
+    return result as Booking;
   },
 
   async updateBookingStatus(

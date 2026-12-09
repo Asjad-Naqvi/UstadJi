@@ -1,423 +1,236 @@
-import { BRAND } from "../theme/brand";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Image, View,
-  Text,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
+  StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
+  View,
 } from "react-native";
-import {
-  Sparkles,
-  ChevronDown,
-  ChevronUp,
-  ArrowUp,
-  Mic,
-  Camera,
-  Search,
-  Clock,
-} from "lucide-react-native";
-import { HzButton } from "../components/HzPrimitives";
+import { ArrowLeft, Send } from "lucide-react-native";
+import { BRAND } from "../theme/brand";
+import { BrandIcon } from "../components/BrandIcon";
+import { BookingMessage, api } from "../services/api";
 
 interface HzChatScreenProps {
-  onFindProvider: () => void;
-  onReportIssue: () => void;
-  onTrackBooking: () => void;
-  onNewAIBooking: () => void;
+  bookingId: string;
+  bookingCode?: string;
+  currentUserId: string;
+  onBack: () => void;
 }
 
 export const HzChatScreen: React.FC<HzChatScreenProps> = ({
-  onFindProvider,
-  onReportIssue,
-  onTrackBooking,
-  onNewAIBooking,
+  bookingId,
+  bookingCode,
+  currentUserId,
+  onBack,
 }) => {
-  const [reasoningExpanded, setReasoningExpanded] = useState(false);
-  const [selectedUse, setSelectedUse] = useState<"residential" | "commercial">("residential");
-  const [messages, setMessages] = useState<{ sender: "user" | "agent"; text: string }[]>([
-    {
-      sender: "agent",
-      text: "Assalam-o-Alaikum! Main Ustaad G hoon. Mujhe batayein aapko kis service ki zaroorat hai, ya niche diye gaye options mein se select karein.",
-    },
-  ]);
-  const [inputText, setInputText] = useState("");
+  const [messages, setMessages] = useState<BookingMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const loadInFlight = useRef(false);
+  const mounted = useRef(true);
 
-  const handleSend = () => {
-    if (!inputText.trim()) return;
-    const userText = inputText;
-    setInputText("");
-    setMessages((prev) => [
-      ...prev,
-      { sender: "user", text: userText },
-      {
-        sender: "agent",
-        text: `Theek hai! Main samajh gaya: "${userText}". Aapke area F-7 ke verified Ustads ko check kiya ja raha hai.`,
-      },
-    ]);
+  const loadMessages = useCallback(async () => {
+    if (loadInFlight.current) return;
+    loadInFlight.current = true;
+    try {
+      const loaded = await api.getBookingMessages(bookingId);
+      if (mounted.current) {
+        setMessages(loaded);
+        setError(null);
+      }
+    } catch (cause) {
+      if (mounted.current) {
+        setError(cause instanceof Error ? cause.message : "Could not load booking messages.");
+      }
+    } finally {
+      loadInFlight.current = false;
+      if (mounted.current) setLoading(false);
+    }
+  }, [bookingId]);
+
+  useEffect(() => {
+    mounted.current = true;
+    const initialLoad = setTimeout(() => void loadMessages(), 0);
+    const interval = setInterval(() => void loadMessages(), 5000);
+    return () => {
+      mounted.current = false;
+      clearTimeout(initialLoad);
+      clearInterval(interval);
+    };
+  }, [loadMessages]);
+
+  const send = async () => {
+    const body = draft.trim();
+    if (!body || sending) return;
+    try {
+      setSending(true);
+      setError(null);
+      const created = await api.sendBookingMessage(bookingId, body);
+      if (!mounted.current) return;
+      setMessages((current) =>
+        current.some((message) => message.id === created.id)
+          ? current
+          : [...current, created]
+      );
+      setDraft("");
+    } catch (cause) {
+      if (mounted.current) {
+        setError(cause instanceof Error ? cause.message : "Could not send this message.");
+      }
+    } finally {
+      if (mounted.current) setSending(false);
+    }
   };
 
   return (
-    <View style={styles.container}>
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="Ustaad G" />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.brandTitle}>Ustaad G</Text>
-          <Text style={styles.brandSubtitle}>AI Home Services Assistant</Text>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
+    >
+      <View style={styles.header}>
+        <TouchableOpacity onPress={onBack} style={styles.backButton} accessibilityRole="button">
+          <ArrowLeft size={20} color={BRAND.navy} />
+        </TouchableOpacity>
+        <View style={styles.headerText}>
+          <Text style={styles.title}>Booking Chat</Text>
+          <Text style={styles.subtitle}>{bookingCode || "Coordinate this service"}</Text>
         </View>
       </View>
-
-      <ScrollView style={styles.chatFeed} contentContainerStyle={styles.feedContent}>
-        {/* Thinking Block (Ustaad G Reasoning) */}
-        <View style={styles.reasoningBox}>
-          <TouchableOpacity
-            style={styles.reasoningHeader}
-            onPress={() => setReasoningExpanded(!reasoningExpanded)}
-            activeOpacity={0.8}
-          >
-            <Sparkles size={16} color={BRAND.navy} />
-            <Text style={styles.reasoningTitle}>Ustaad G&apos;s Reasoning — Intent Extraction</Text>
-            {reasoningExpanded ? (
-              <ChevronUp size={16} color={BRAND.navy58} />
-            ) : (
-              <ChevronDown size={16} color={BRAND.navy58} />
-            )}
-          </TouchableOpacity>
-          <Text
-            numberOfLines={reasoningExpanded ? undefined : 2}
-            style={styles.reasoningText}
-          >
-            Parsing consumer request... Detected category: Plumbing / AC Service. Location: Islamabad Sector F-7. Checking provider availability and buffer windows.
-          </Text>
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={BRAND.navy} />
+          <Text style={styles.muted}>Loading messages…</Text>
         </View>
-
-        {/* Suggestion Cards Stack */}
-        <Text style={styles.sectionLabel}>Quick Actions</Text>
-        <View style={styles.quickGrid}>
-          <TouchableOpacity
-            style={styles.quickCard}
-            onPress={onFindProvider}
-            activeOpacity={0.8}
-          >
-            <Search size={20} color={BRAND.navy} />
-            <Text style={styles.quickTitle}>Find & Book Ustad</Text>
-            <Text style={styles.quickSubtitle}>Browse verified technicians</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickCard}
-            onPress={onReportIssue}
-            activeOpacity={0.8}
-          >
-            <Camera size={20} color={BRAND.navy} />
-            <Text style={styles.quickTitle}>Report Issue (+ Photo/Audio)</Text>
-            <Text style={styles.quickSubtitle}>Multimodal diagnosis</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickCard}
-            onPress={onTrackBooking}
-            activeOpacity={0.8}
-          >
-            <Clock size={20} color={BRAND.navy} />
-            <Text style={styles.quickTitle}>Track My Booking</Text>
-            <Text style={styles.quickSubtitle}>View job & arrival status</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickCard}
-            onPress={onNewAIBooking}
-            activeOpacity={0.8}
-          >
-            <Sparkles size={20} color={BRAND.navy} />
-            <Text style={styles.quickTitle}>AI Booking Agent</Text>
-            <Text style={styles.quickSubtitle}>Conversational booking</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Messages */}
-        {messages.map((m, idx) => (
-          <View
-            key={idx}
-            style={[
-              styles.bubble,
-              m.sender === "user" ? styles.userBubble : styles.agentBubble,
-            ]}
-          >
-            <Text
-              style={[
-                styles.bubbleText,
-                m.sender === "user" ? styles.userBubbleText : styles.agentBubbleText,
-              ]}
-            >
-              {m.text}
-            </Text>
-          </View>
-        ))}
-
-        {/* Clarification Card */}
-        <View style={styles.clarifyCard}>
-          <Text style={styles.clarifyTitle}>Is this for residential or commercial use?</Text>
-          <View style={styles.clarifyBtns}>
-            <TouchableOpacity
-              style={[
-                styles.clarifyBtn,
-                selectedUse === "residential" && styles.clarifyBtnActive,
-              ]}
-              onPress={() => setSelectedUse("residential")}
-            >
-              <Text
-                style={[
-                  styles.clarifyBtnText,
-                  selectedUse === "residential" && styles.clarifyBtnTextActive,
-                ]}
+      ) : (
+        <ScrollView
+          style={styles.feed}
+          contentContainerStyle={styles.messageList}
+          keyboardShouldPersistTaps="handled"
+        >
+          {messages.length === 0 ? (
+            <Text style={styles.empty}>No messages yet. Send a message to coordinate this booking.</Text>
+          ) : null}
+          {messages.map((message) => {
+            const ownMessage = message.senderId === currentUserId;
+            return (
+              <View
+                key={message.id}
+                style={[styles.message, ownMessage ? styles.ownMessage : styles.otherMessage]}
               >
-                Ghar (Residential)
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.clarifyBtn,
-                selectedUse === "commercial" && styles.clarifyBtnActive,
-              ]}
-              onPress={() => setSelectedUse("commercial")}
-            >
-              <Text
-                style={[
-                  styles.clarifyBtnText,
-                  selectedUse === "commercial" && styles.clarifyBtnTextActive,
-                ]}
-              >
-                Office / Commercial
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <HzButton
-            label="View Matched Providers →"
-            onPress={onFindProvider}
-            style={{ marginTop: 12, height: 44 }}
-          />
-        </View>
-
-        <View style={{ height: 20 }} />
-      </ScrollView>
-
-      {/* Bottom Input Bar */}
-      <View style={styles.inputBar}>
-        <TouchableOpacity style={styles.actionIconBtn} onPress={onReportIssue}>
-          <Camera size={20} color={BRAND.navy} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.actionIconBtn}>
-          <Mic size={20} color={BRAND.navy} />
-        </TouchableOpacity>
-
+                {!ownMessage ? (
+                  <Text style={styles.sender}>{message.sender.fullName}</Text>
+                ) : null}
+                <Text style={[styles.messageText, ownMessage && styles.ownMessageText]}>
+                  {message.body}
+                </Text>
+                <Text style={[styles.timestamp, ownMessage && styles.ownTimestamp]}>
+                  {new Date(message.createdAt).toLocaleString()}
+                </Text>
+              </View>
+            );
+          })}
+        </ScrollView>
+      )}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.composer}>
         <TextInput
-          style={styles.inputField}
-          placeholder="Type in Roman Urdu or English..."
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Write a message…"
           placeholderTextColor={BRAND.navy58}
-          value={inputText}
-          onChangeText={setInputText}
-          onSubmitEditing={handleSend}
+          multiline
+          maxLength={2000}
+          style={styles.input}
+          accessibilityLabel="Booking message"
         />
-
-        <TouchableOpacity style={styles.sendBtn} onPress={handleSend}>
-          <ArrowUp size={18} color={BRAND.white} />
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+          disabled={!draft.trim() || sending}
+          onPress={() => void send()}
+          style={[styles.sendButton, (!draft.trim() || sending) && styles.sendDisabled]}
+        >
+          {sending ? (
+            <ActivityIndicator color={BRAND.white} size="small" />
+          ) : (
+            <BrandIcon icon={Send} variant="inline" size={18} color={BRAND.white} />
+          )}
         </TouchableOpacity>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BRAND.white,
-  },
-  topBar: {
-    height: 56,
+  container: { flex: 1, backgroundColor: BRAND.white },
+  header: {
+    minHeight: 60,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: BRAND.white,
     paddingHorizontal: 16,
+    gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: BRAND.navy14,
-    gap: 12,
   },
-  brandLogo: { width: 56, height: 42 },
-  brandTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: BRAND.navy,
-  },
-  brandSubtitle: {
-    fontSize: 11,
-    color: BRAND.navy58,
-  },
-  chatFeed: {
-    flex: 1,
-  },
-  feedContent: {
-    padding: 16,
-    gap: 12,
-  },
-  reasoningBox: {
-    backgroundColor: BRAND.ice,
-    borderRadius: 12,
-    borderLeftWidth: 3,
-    borderLeftColor: BRAND.navy,
-    padding: 12,
-    marginBottom: 8,
-  },
-  reasoningHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  reasoningTitle: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: "700",
-    color: BRAND.navy,
-  },
-  reasoningText: {
-    fontSize: 12,
-    color: BRAND.navy75,
-    fontStyle: "italic",
-    marginTop: 6,
-    lineHeight: 18,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: BRAND.navy58,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  quickGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    marginBottom: 10,
-  },
-  quickCard: {
-    width: "48%",
-    backgroundColor: BRAND.white,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: BRAND.navy14,
-    gap: 4,
-  },
-  quickTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: BRAND.navy,
-    marginTop: 6,
-  },
-  quickSubtitle: {
-    fontSize: 11,
-    color: BRAND.navy58,
-  },
-  bubble: {
-    maxWidth: "85%",
-    borderRadius: 16,
-    padding: 14,
-  },
-  agentBubble: {
+  backButton: { padding: 6 },
+  headerText: { flex: 1, minWidth: 0 },
+  title: { color: BRAND.navy, fontSize: 16, fontWeight: "700" },
+  subtitle: { color: BRAND.navy58, fontSize: 12 },
+  feed: { flex: 1 },
+  messageList: { padding: 16, gap: 10, flexGrow: 1, justifyContent: "flex-end" },
+  message: { maxWidth: "86%", borderRadius: 14, padding: 12, gap: 3 },
+  ownMessage: { alignSelf: "flex-end", backgroundColor: BRAND.navy },
+  otherMessage: {
     alignSelf: "flex-start",
-    backgroundColor: BRAND.white,
+    backgroundColor: BRAND.ice,
     borderWidth: 1,
     borderColor: BRAND.navy14,
   },
-  userBubble: {
-    alignSelf: "flex-end",
-    backgroundColor: BRAND.navy,
-  },
-  bubbleText: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  agentBubbleText: {
-    color: BRAND.navy,
-  },
-  userBubbleText: {
-    color: BRAND.white,
-  },
-  clarifyCard: {
-    backgroundColor: BRAND.white,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: BRAND.navy14,
-    marginTop: 8,
-  },
-  clarifyTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: BRAND.navy,
-    marginBottom: 10,
-  },
-  clarifyBtns: {
-    gap: 8,
-  },
-  clarifyBtn: {
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: BRAND.navy14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: BRAND.white,
-  },
-  clarifyBtnActive: {
-    backgroundColor: BRAND.navy,
-    borderColor: BRAND.navy,
-  },
-  clarifyBtnText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: BRAND.navy,
-  },
-  clarifyBtnTextActive: {
-    color: BRAND.white,
-  },
-  inputBar: {
+  sender: { color: BRAND.navy, fontSize: 11, fontWeight: "700" },
+  messageText: { color: BRAND.navy, fontSize: 14, lineHeight: 20 },
+  ownMessageText: { color: BRAND.white },
+  timestamp: { color: BRAND.navy58, fontSize: 10, alignSelf: "flex-end" },
+  ownTimestamp: { color: BRAND.ice },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
+  muted: { color: BRAND.navy58, fontSize: 13 },
+  empty: { color: BRAND.navy58, fontSize: 13, textAlign: "center", marginVertical: 24 },
+  error: { color: BRAND.navy, paddingHorizontal: 16, paddingBottom: 8, fontSize: 12 },
+  composer: {
     flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: BRAND.white,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    alignItems: "flex-end",
+    gap: 10,
+    padding: 12,
     borderTopWidth: 1,
     borderTopColor: BRAND.navy14,
-    gap: 8,
   },
-  actionIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: BRAND.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  inputField: {
+  input: {
     flex: 1,
-    height: 42,
-    backgroundColor: BRAND.white,
-    borderRadius: 21,
-    paddingHorizontal: 16,
-    fontSize: 13,
+    minWidth: 0,
+    maxHeight: 120,
+    minHeight: 42,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     color: BRAND.navy,
+    backgroundColor: BRAND.white,
   },
-  sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: BRAND.navy,
+  sendButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: BRAND.navy,
   },
+  sendDisabled: { opacity: 0.55 },
 });

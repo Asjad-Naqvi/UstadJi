@@ -1,10 +1,13 @@
 import { BRAND } from "../theme/brand";
 import React, { useState, useEffect, useRef } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Modal } from "react-native";
-import { ArrowLeft, Clock } from "lucide-react-native";
+import { ArrowLeft, Clock, MessageCircle } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
 import { ProviderAvatar } from "../components/ProviderAvatar";
+import { BrandIcon } from "../components/BrandIcon";
 import { api, Booking } from "../services/api";
+import { BookingRescheduleProposal } from "../components/BookingRescheduleProposal";
+import { isMoreThanTenMinutesBeforeAppointment } from "../services/local-date";
 import {
   getRemainingResponseSeconds,
   keepEarliestOfferDeadline,
@@ -18,6 +21,9 @@ interface HzAwaitingScreenProps {
   onAccepted: () => void;
   onFindAlternatives: (params: { bookingId: string; excludeProviderId: string }) => void;
   onGoHome: () => void;
+  onReschedule: (booking: Booking, mode?: "reschedule" | "reschedule-counter") => void;
+  onChat: (booking: Booking) => void;
+  onBookingUpdated: (booking: Booking) => void;
   booking?: Booking;
 }
 
@@ -39,6 +45,9 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
   onAccepted,
   onFindAlternatives,
   onGoHome,
+  onReschedule,
+  onChat,
+  onBookingUpdated,
   booking,
 }) => {
   const [offerDeadlineState, setOfferDeadlineState] = useState<OfferDeadlineState>(() => ({
@@ -260,7 +269,41 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           </Text>
         </View>
 
+        {booking ? (
+          <BookingRescheduleProposal
+            booking={booking}
+            role="CUSTOMER"
+                      onUpdated={onBookingUpdated}
+            onSuggestAnotherTime={() => onReschedule(booking, "reschedule-counter")}
+            onChat={() => onChat(booking)}
+          />
+        ) : null}
+
         <View style={styles.btnStack}>
+          {booking &&
+          booking.rescheduleStatus !== "PENDING" &&
+          isMoreThanTenMinutesBeforeAppointment(
+            String(booking.appointmentDate),
+            booking.startTime
+          ) ? (
+            <HzButton
+              label="Propose Reschedule"
+              variant="secondary"
+              disabled={loading}
+              onPress={() => onReschedule(booking)}
+            />
+          ) : null}
+          {booking ? (
+            <TouchableOpacity
+              style={styles.chatButton}
+              onPress={() => onChat(booking)}
+              accessibilityRole="button"
+              accessibilityLabel="Chat about this booking"
+            >
+              <BrandIcon icon={MessageCircle} variant="inline" size={16} />
+              <Text style={styles.chatButtonText}>Chat with provider</Text>
+            </TouchableOpacity>
+          ) : null}
           <HzButton
             label="Back to My Orders"
             style={{ backgroundColor: BRAND.navy }}
@@ -460,6 +503,18 @@ const styles = StyleSheet.create({
     width: "100%",
     gap: 10,
   },
+  chatButton: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.ice,
+  },
+  chatButtonText: { color: BRAND.navy, fontSize: 13, fontWeight: "700" },
   modalOverlay: {
     flex: 1,
     backgroundColor: BRAND.navy75,

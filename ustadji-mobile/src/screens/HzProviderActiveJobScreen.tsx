@@ -9,18 +9,25 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { ArrowLeft, CheckCircle2, Clock, MapPin, Mic, FileText, Check, AlertTriangle, ShieldAlert } from "lucide-react-native";
+import { ArrowLeft, CheckCircle2, Clock, MapPin, Mic, FileText, Check, AlertTriangle, ShieldAlert, MessageCircle } from "lucide-react-native";
 import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 import { HzProviderCustomerReview } from "../components/HzProviderCustomerReview";
+import { BookingRescheduleProposal } from "../components/BookingRescheduleProposal";
 import { api, Booking, Review } from "../services/api";
+import { isMoreThanTenMinutesBeforeAppointment } from "../services/local-date";
 
 interface HzProviderActiveJobScreenProps {
   onBack: () => void;
   onFinishJob: () => void;
   onBookingUpdated?: (booking: Booking) => void;
   onReviewSubmitted?: (booking: Booking, review: Review) => void;
+  onReschedule: (
+    booking: Booking,
+    mode?: "reschedule" | "reschedule-counter"
+  ) => void;
+  onChat: (booking: Booking) => void;
   booking?: Booking;
 }
 
@@ -29,6 +36,8 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
   onFinishJob,
   onBookingUpdated,
   onReviewSubmitted,
+  onReschedule,
+  onChat,
   booking,
 }) => {
   const [bookingData, setBookingData] = useState<Booking | undefined>(booking);
@@ -67,6 +76,11 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
     [customerProfile?.sector, customerProfile?.city].filter(Boolean).join(", ") ||
     "Islamabad";
   const cancellationReason = activeBooking?.cancellationReason;
+
+  const syncBooking = (updated: Booking) => {
+    setBookingData(updated);
+    onBookingUpdated?.(updated);
+  };
 
   const handleStartWork = async () => {
     if (!activeBooking?.id) return;
@@ -248,8 +262,43 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
         <HzCard style={styles.card}>
           <Text style={styles.sectionHeading}>Job Progress Controls</Text>
 
+          {activeBooking ? (
+            <BookingRescheduleProposal
+              booking={activeBooking}
+              role="PROVIDER"
+              onUpdated={syncBooking}
+              onSuggestAnotherTime={() => onReschedule(activeBooking, "reschedule-counter")}
+              onChat={() => onChat(activeBooking)}
+            />
+          ) : null}
+
+          {activeBooking ? (
+            <TouchableOpacity
+              style={styles.chatButton}
+              onPress={() => onChat(activeBooking)}
+              accessibilityRole="button"
+              accessibilityLabel="Chat about this booking"
+            >
+              <BrandIcon icon={MessageCircle} variant="inline" size={16} />
+              <Text style={styles.chatButtonText}>Chat with customer</Text>
+            </TouchableOpacity>
+          ) : null}
+
           {jobState === "SCHEDULED" && (
             <View style={{ gap: 10, marginTop: 10 }}>
+              {activeBooking?.rescheduleStatus !== "PENDING" &&
+              activeBooking &&
+              isMoreThanTenMinutesBeforeAppointment(
+                String(activeBooking.appointmentDate),
+                activeBooking.startTime
+              ) ? (
+                <HzButton
+                  label="Propose Reschedule"
+                  variant="secondary"
+                  disabled={loading}
+                  onPress={() => onReschedule(activeBooking)}
+                />
+              ) : null}
               <HzButton
                 label={loading ? "Updating..." : "Mark Arrived & Start Work (IN PROGRESS)"}
                 disabled={loading}
@@ -569,6 +618,19 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: BRAND.white,
   },
+  chatButton: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.ice,
+  },
+  chatButtonText: { color: BRAND.navy, fontSize: 13, fontWeight: "700" },
   invoiceHeading: {
     fontSize: 14,
     fontWeight: "700",

@@ -13,7 +13,13 @@ import { HzButton } from "../components/HzPrimitives";
 import { api, AvailabilitySlot, BookingAlternativeProvider } from "../services/api";
 import { formatLocalDate } from "../services/local-date";
 
-export type DateTimePickerCaller = "main" | "provider-results" | "provider-profile" | "job-status";
+export type DateTimePickerCaller =
+  | "main"
+  | "provider-results"
+  | "provider-profile"
+  | "job-status"
+  | "awaiting"
+  | "provider-active-job";
 
 interface HzDateTimePickerScreenProps {
   providerId?: string;
@@ -160,7 +166,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
               >
                 <Text style={[styles.dayLabel, isSelected && { color: BRAND.white }]}>{date.day}</Text>
                 <Text style={[styles.dateNum, isSelected && { color: BRAND.white }]}>{date.dateNum}</Text>
-                <Text style={[styles.monthLabel, isSelected && { color: BRAND.navy14 }]}>{date.month}</Text>
+                <Text style={[styles.monthLabel, isSelected && { color: BRAND.ice }]}>{date.month}</Text>
               </TouchableOpacity>
             );
           })}
@@ -244,7 +250,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
 
       {/* Bottom Continue Bar */}
       <View style={styles.bottomBar}>
-        <View>
+        <View style={styles.summaryDetails}>
           <Text style={styles.summaryDateLabel}>Selected Slot</Text>
           <Text style={styles.summaryDateVal}>
             {selectedDateItem.day}, {selectedDateItem.dateNum} {selectedDateItem.month}
@@ -286,6 +292,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: BRAND.navy,
+    flexShrink: 1,
+    minWidth: 0,
   },
   content: {
     flex: 1,
@@ -382,6 +390,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: BRAND.navy,
+    flexShrink: 1,
   },
   slotPeriodText: {
     fontSize: 10,
@@ -391,6 +400,7 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 14,
     backgroundColor: BRAND.white,
     paddingHorizontal: 16,
@@ -402,10 +412,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: BRAND.navy58,
   },
+  summaryDetails: { flex: 1, minWidth: 0 },
   summaryDateVal: {
     fontSize: 12,
     fontWeight: "700",
     color: BRAND.navy,
+    flexShrink: 1,
   },
 });
 

@@ -8,15 +8,22 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
-import { ArrowLeft, Clock, CheckCircle2, MapPin } from "lucide-react-native";
+import { ArrowLeft, Clock, CheckCircle2, MapPin, MessageCircle } from "lucide-react-native";
 import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
-import { api } from "../services/api";
+import { BookingRescheduleProposal } from "../components/BookingRescheduleProposal";
+import { api, Booking } from "../services/api";
+import { isMoreThanTenMinutesBeforeAppointment } from "../services/local-date";
 
 interface HzProviderInboxScreenProps {
   onBack: () => void;
   onJobAccepted: (booking?: any) => void;
+  onReschedule: (
+    booking: Booking,
+    mode?: "reschedule" | "reschedule-counter"
+  ) => void;
+  onChat: (booking: Booking) => void;
   providerId?: string;
 }
 
@@ -31,6 +38,8 @@ function formatCustomerLocation(booking: any): string {
 export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
   onBack,
   onJobAccepted,
+  onReschedule,
+  onChat,
   providerId,
 }) => {
   const [activeTab, setActiveTab] = useState<"requests" | "active">("requests");
@@ -43,6 +52,15 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
   const [retryKey, setRetryKey] = useState(0);
   const effectiveLoading = Boolean(providerId) && loading;
   const effectiveError = providerId ? error : "Provider account is unavailable.";
+
+  const updateBooking = (updated: Booking) => {
+    setPendingRequests((current) =>
+      current.map((booking) => booking.id === updated.id ? updated : booking)
+    );
+    setActiveBookings((current) =>
+      current.map((booking) => booking.id === updated.id ? updated : booking)
+    );
+  };
 
   useEffect(() => {
     if (!providerId) return;
@@ -222,6 +240,38 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                   <Text style={styles.priceVal}>PKR {req.estimatedPrice}</Text>
                 </View>
 
+                <BookingRescheduleProposal
+                  booking={req}
+                  role="PROVIDER"
+                  onUpdated={updateBooking}
+                  onSuggestAnotherTime={() => onReschedule(req, "reschedule-counter")}
+                  onChat={() => onChat(req)}
+                />
+                <View style={styles.bookingActionRow}>
+                  {req.rescheduleStatus !== "PENDING" &&
+                  isMoreThanTenMinutesBeforeAppointment(
+                    String(req.appointmentDate),
+                    req.startTime
+                  ) ? (
+                    <HzButton
+                      label="Propose Reschedule"
+                      variant="secondary"
+                      style={styles.bookingAction}
+                      disabled={effectiveLoading}
+                      onPress={() => onReschedule(req)}
+                    />
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.chatAction}
+                    onPress={() => onChat(req)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Chat about this booking"
+                  >
+                    <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                    <Text style={styles.chatActionText}>Chat</Text>
+                  </TouchableOpacity>
+                </View>
+
                 <View style={styles.btnRow}>
                   <HzButton
                     label="Decline"
@@ -249,7 +299,7 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
         ) : activeBookings.length > 0 ? (
           activeBookings.map((b) => (
             <HzCard key={b.id} style={styles.card}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
                 <Text style={styles.cardCode}>{b.bookingCode} • {b.serviceCategory}</Text>
                 <Text
                   style={{
@@ -273,6 +323,37 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                 <Text style={{ fontSize: 12, color: BRAND.navy, fontWeight: "600" }}>
                   {String(b.appointmentDate).slice(0, 10)} at {b.startTime} - {b.endTime}
                 </Text>
+              </View>
+              <BookingRescheduleProposal
+                booking={b}
+                role="PROVIDER"
+                onUpdated={updateBooking}
+                onSuggestAnotherTime={() => onReschedule(b, "reschedule-counter")}
+                onChat={() => onChat(b)}
+              />
+              <View style={styles.bookingActionRow}>
+                {b.status === "SCHEDULED" &&
+                b.rescheduleStatus !== "PENDING" &&
+                isMoreThanTenMinutesBeforeAppointment(
+                  String(b.appointmentDate),
+                  b.startTime
+                ) ? (
+                  <HzButton
+                    label="Propose Reschedule"
+                    variant="secondary"
+                    style={styles.bookingAction}
+                    onPress={() => onReschedule(b)}
+                  />
+                ) : null}
+                <TouchableOpacity
+                  style={styles.chatAction}
+                  onPress={() => onChat(b)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chat about this booking"
+                >
+                  <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                  <Text style={styles.chatActionText}>Chat</Text>
+                </TouchableOpacity>
               </View>
               <HzButton
                 label="Manage Job & Update Status →"
@@ -348,6 +429,7 @@ const styles = StyleSheet.create({
   },
   cardTop: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 8,
@@ -356,6 +438,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
     color: BRAND.navy,
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
   },
   timerBadge: {
     flexDirection: "row",
@@ -390,9 +475,13 @@ const styles = StyleSheet.create({
   infoText: {
     fontSize: 12,
     color: BRAND.navy75,
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
   },
   priceRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     backgroundColor: BRAND.ice35,
@@ -411,9 +500,30 @@ const styles = StyleSheet.create({
   },
   btnRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
     marginTop: 14,
   },
+  bookingActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  bookingAction: { flexGrow: 1, minHeight: 38 },
+  chatAction: {
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    backgroundColor: BRAND.white,
+  },
+  chatActionText: { color: BRAND.navy, fontWeight: "700", fontSize: 12 },
   emptyState: {
     alignItems: "center",
     justifyContent: "center",
