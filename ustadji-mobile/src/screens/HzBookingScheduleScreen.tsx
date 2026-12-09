@@ -1,6 +1,7 @@
 import { BRAND } from "../theme/brand";
-import React, { useState, useEffect } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import {
+  AppState,
   View,
   Text,
   ScrollView,
@@ -27,7 +28,10 @@ import { BrandIcon } from "../components/BrandIcon";
 import { ProviderAvatar } from "../components/ProviderAvatar";
 import { api, Booking } from "../services/api";
 import { BookingRescheduleProposal } from "../components/BookingRescheduleProposal";
-import { isMoreThanTenMinutesBeforeAppointment } from "../services/local-date";
+import {
+  formatLocalDate,
+  isMoreThanTenMinutesBeforeAppointment,
+} from "../services/local-date";
 import { formatReviewTag } from "../services/review-tags";
 import type { AlternativeBookingParams } from "../services/booking-recovery";
 import {
@@ -66,7 +70,7 @@ export const HzBookingScheduleScreen: React.FC<{
   const [providers, setProviders] = useState<any[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<any>(null);
   const [selectedDate, setSelectedDate] = useState<string>(() =>
-    new Date(Date.now() + 86400000).toISOString().split("T")[0]
+    formatLocalDate(new Date(Date.now() + 86400000))
   );
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
@@ -74,6 +78,9 @@ export const HzBookingScheduleScreen: React.FC<{
   const [loading, setLoading] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [availabilityRefreshKey, setAvailabilityRefreshKey] = useState(0);
+  const slotRequestId = useRef(0);
+  const lastSlotContext = useRef<string | null>(null);
 
   const customerId = currentUser?.id;
 
@@ -96,10 +103,28 @@ export const HzBookingScheduleScreen: React.FC<{
 
   // Load slots when provider or date changes
   useEffect(() => {
-    if (activeTab === "book_slot" && selectedProvider) {
-      loadSlots(selectedProvider.id, selectedDate);
-    }
-  }, [selectedProvider, selectedDate, activeTab]);
+    if (activeTab !== "book_slot" || !selectedProvider) return;
+    const contextKey = JSON.stringify([selectedProvider.id, selectedDate, activeTab]);
+    const preserveSelection = lastSlotContext.current === contextKey;
+    lastSlotContext.current = contextKey;
+    void loadSlots(selectedProvider.id, selectedDate, preserveSelection);
+  }, [selectedProvider, selectedDate, activeTab, availabilityRefreshKey]);
+
+  useEffect(() => {
+    if (activeTab !== "book_slot" || !selectedProvider) return;
+    const interval = setInterval(() => {
+      setAvailabilityRefreshKey((key) => key + 1);
+    }, 15000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        setAvailabilityRefreshKey((key) => key + 1);
+      }
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [activeTab, selectedProvider?.id]);
 
   async function loadMyBookings() {
     try {
@@ -118,8 +143,13 @@ export const HzBookingScheduleScreen: React.FC<{
     try {
       const data = await api.getBookings(customerId);
       setMyBookings(data);
-    } catch {
-      // silent refresh
+      setErrorMsg(null);
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error
+          ? error.message
+          : "Could not refresh customer bookings."
+      );
     }
   }
 
@@ -138,17 +168,39 @@ export const HzBookingScheduleScreen: React.FC<{
     }
   }
 
-  async function loadSlots(providerId: string, date: string) {
+  async function loadSlots(
+    providerId: string,
+    date: string,
+    preserveSelection = false
+  ) {
+    const requestId = ++slotRequestId.current;
+    setSlots([]);
+    if (!preserveSelection) setSelectedSlot(null);
     try {
       setLoading(true);
       setErrorMsg(null);
       const data = await api.getAvailability(providerId, date);
+      if (requestId !== slotRequestId.current) return;
       setSlots(data);
-      setSelectedSlot(null);
+      setSelectedSlot((previous) =>
+        previous
+          ? data.find(
+              (slot) =>
+                slot.startTime === previous.startTime &&
+                slot.endTime === previous.endTime &&
+                slot.isAvailable &&
+                !slot.isLocked
+            ) ?? null
+          : null
+      );
     } catch (err) {
-      setErrorMsg((err as Error).message);
+      if (requestId === slotRequestId.current) {
+        setSlots([]);
+        setSelectedSlot(null);
+        setErrorMsg((err as Error).message);
+      }
     } finally {
-      setLoading(false);
+      if (requestId === slotRequestId.current) setLoading(false);
     }
   }
 
@@ -330,15 +382,17 @@ export const HzBookingScheduleScreen: React.FC<{
                         onPress={() => onReschedule?.(b)}
                       />
                     ) : null}
-                    <TouchableOpacity
-                      style={styles.chatAction}
-                      onPress={() => onChat?.(b)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Chat about this booking"
-                    >
-                      <BrandIcon icon={MessageCircle} variant="inline" size={15} />
-                      <Text style={styles.chatActionText}>Chat</Text>
-                    </TouchableOpacity>
+                    {b.rescheduleStatus !== "PENDING" ? (
+                      <TouchableOpacity
+                        style={styles.chatAction}
+                        onPress={() => onChat?.(b)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Chat about this booking"
+                      >
+                        <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                        <Text style={styles.chatActionText}>Chat</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                   <HzButton
                     label="View 30m Countdown Timer →"
@@ -421,15 +475,17 @@ export const HzBookingScheduleScreen: React.FC<{
                         onPress={() => onReschedule?.(b)}
                       />
                     ) : null}
-                    <TouchableOpacity
-                      style={styles.chatAction}
-                      onPress={() => onChat?.(b)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Chat about this booking"
-                    >
-                      <BrandIcon icon={MessageCircle} variant="inline" size={15} />
-                      <Text style={styles.chatActionText}>Chat</Text>
-                    </TouchableOpacity>
+                    {b.rescheduleStatus !== "PENDING" ? (
+                      <TouchableOpacity
+                        style={styles.chatAction}
+                        onPress={() => onChat?.(b)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Chat about this booking"
+                      >
+                        <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                        <Text style={styles.chatActionText}>Chat</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                   <HzButton
                     label="Track Job Status & Location →"

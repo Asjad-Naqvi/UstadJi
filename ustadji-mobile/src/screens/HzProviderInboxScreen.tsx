@@ -248,28 +248,17 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                   onChat={() => onChat(req)}
                 />
                 <View style={styles.bookingActionRow}>
-                  {req.rescheduleStatus !== "PENDING" &&
-                  isMoreThanTenMinutesBeforeAppointment(
-                    String(req.appointmentDate),
-                    req.startTime
-                  ) ? (
-                    <HzButton
-                      label="Propose Reschedule"
-                      variant="secondary"
-                      style={styles.bookingAction}
-                      disabled={effectiveLoading}
-                      onPress={() => onReschedule(req)}
-                    />
+                  {req.rescheduleStatus !== "PENDING" ? (
+                    <TouchableOpacity
+                      style={styles.chatAction}
+                      onPress={() => onChat(req)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chat about this booking"
+                    >
+                      <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                      <Text style={styles.chatActionText}>Chat</Text>
+                    </TouchableOpacity>
                   ) : null}
-                  <TouchableOpacity
-                    style={styles.chatAction}
-                    onPress={() => onChat(req)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Chat about this booking"
-                  >
-                    <BrandIcon icon={MessageCircle} variant="inline" size={15} />
-                    <Text style={styles.chatActionText}>Chat</Text>
-                  </TouchableOpacity>
                 </View>
 
                 <View style={styles.btnRow}>
@@ -345,15 +334,17 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                     onPress={() => onReschedule(b)}
                   />
                 ) : null}
-                <TouchableOpacity
-                  style={styles.chatAction}
-                  onPress={() => onChat(b)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Chat about this booking"
-                >
-                  <BrandIcon icon={MessageCircle} variant="inline" size={15} />
-                  <Text style={styles.chatActionText}>Chat</Text>
-                </TouchableOpacity>
+                {b.rescheduleStatus !== "PENDING" ? (
+                  <TouchableOpacity
+                    style={styles.chatAction}
+                    onPress={() => onChat(b)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Chat about this booking"
+                  >
+                    <BrandIcon icon={MessageCircle} variant="inline" size={15} />
+                    <Text style={styles.chatActionText}>Chat</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
               <HzButton
                 label="Manage Job & Update Status →"

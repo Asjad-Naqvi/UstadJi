@@ -26,6 +26,8 @@ async function main() {
   const history: any[] = [];
   const messages: any[] = [];
   const reminders: any[] = [];
+  const cancelledReminders: string[] = [];
+  const availabilityExclusions: Array<string | undefined> = [];
   const originalSlot = karachiDateTime(new Date(Date.now() + 24 * 60 * 60 * 1000));
   const replacementSlot = karachiDateTime(new Date(Date.now() + 48 * 60 * 60 * 1000));
   let bookingRow: any = {
@@ -92,9 +94,13 @@ async function main() {
       }),
   };
   const slotLock = {
-    acquireSlotLock: async () => ({
+    getLockKey: (providerId: string, date: string, time: string) =>
+      `lock:slot:${providerId}:${date}:${time}`,
+    acquireSlotLock: async (providerId: string, date: string, time: string) => ({
       success: lockAvailable,
-      lockKey: lockAvailable ? "replacement-lock" : "occupied-lock",
+      lockKey: lockAvailable
+        ? `lock:slot:${providerId}:${date}:${time}`
+        : "occupied-lock",
     }),
     releaseSlotLock: async (key: string) => {
       released.push(key);
@@ -110,7 +116,7 @@ async function main() {
   const queue = {
     scheduleAppointmentReminder: (id: string, date: Date, time: string) =>
       reminders.push({ id, date, time }),
-    cancelAppointmentReminder: () => undefined,
+    cancelAppointmentReminder: (id: string) => cancelledReminders.push(id),
   };
   const service = new BookingsService(
     prisma,
@@ -119,10 +125,12 @@ async function main() {
     queue as any,
     { cancelBooking: async () => undefined } as any
   );
-  service.getAvailableSlots = async (_providerId, date) =>
-    date === replacementSlot.date
+  service.getAvailableSlots = async (_providerId, date, excludeBookingId) => {
+    availabilityExclusions.push(excludeBookingId);
+    return date === replacementSlot.date
       ? [{ startTime: replacementSlot.time, endTime: "23:00", isAvailable: true, isLocked: false }]
       : [{ startTime: "10:00", endTime: "11:00", isAvailable: true, isLocked: false }];
+  };
 
   await assert.rejects(
     () => service.proposeReschedule("booking-1", "other-customer", "CUSTOMER", {
@@ -165,11 +173,16 @@ async function main() {
   assert.equal(bookingRow.proposedDate, null);
   assert.equal(bookingRow.proposedStartTime, null);
   assert.equal(bookingRow.rescheduleStatus, "ACCEPTED");
-  assert.equal(bookingRow.lockKey, "replacement-lock");
+  assert.equal(bookingRow.lockKey, null);
   assert.equal(accepted.startTime, replacementSlot.time);
-  assert.deepEqual(released, ["previous-lock"]);
+  assert.deepEqual(released, [
+    `lock:slot:provider-1:${replacementSlot.date}:${replacementSlot.time}`,
+    "previous-lock",
+  ]);
+  assert.equal(availabilityExclusions[0], "booking-1");
   assert.equal(reminders.length, 1);
   assert.equal(reminders[0].time, replacementSlot.time);
+  assert.deepEqual(cancelledReminders, ["booking-1"]);
   assert.equal(notifications.length, 3);
   assert.deepEqual(
     notifications.slice(1).map((notification) => notification.recipientId).sort(),
@@ -205,9 +218,51 @@ async function main() {
   assert.equal(bookingRow.rescheduleStatus, "DECLINED");
   assert.equal(bookingRow.proposedDate, null);
 
+  bookingRow = {
+    ...bookingRow,
+    status: "PENDING_ACCEPTANCE",
+    appointmentDate: new Date(`${originalSlot.date}T00:00:00.000Z`),
+    startTime: originalSlot.time,
+    endTime: "23:00",
+    lockKey: "old-pending-lock",
+    rescheduleStatus: null,
+    rescheduleProposedBy: null,
+    proposedDate: null,
+    proposedStartTime: null,
+    proposedEndTime: null,
+  };
+  await assert.rejects(
+    () => service.proposeReschedule("booking-1", "provider-1", "PROVIDER", {
+      newDate: replacementSlot.date,
+      newStartTime: replacementSlot.time,
+      newEndTime: "23:00",
+    } as RescheduleBookingDto),
+    /Only the customer can update a booking time/
+  );
+  const notificationCountBeforePendingUpdate = notifications.length;
+  const pendingUpdate = await service.proposeReschedule("booking-1", "customer-1", "CUSTOMER", {
+    newDate: replacementSlot.date,
+    newStartTime: replacementSlot.time,
+    newEndTime: "23:00",
+  } as RescheduleBookingDto);
+  assert.equal(bookingRow.status, "PENDING_ACCEPTANCE");
+  assert.equal(bookingRow.appointmentDate.toISOString().slice(0, 10), replacementSlot.date);
+  assert.equal(bookingRow.startTime, replacementSlot.time);
+  assert.equal(bookingRow.rescheduleStatus, null);
+  assert.equal(bookingRow.proposedDate, null);
+  assert.equal(bookingRow.lockKey, null);
+  assert.equal(pendingUpdate.startTime, replacementSlot.time);
+  assert.equal(notifications.length, notificationCountBeforePendingUpdate + 1);
+  assert.equal(notifications[notifications.length - 1].recipientId, "provider-1");
+  assert.deepEqual(released.slice(-2), [
+    `lock:slot:provider-1:${replacementSlot.date}:${replacementSlot.time}`,
+    "old-pending-lock",
+  ]);
+
   const soon = karachiDateTime(new Date(Date.now() + 5 * 60 * 1000));
   bookingRow = {
     ...bookingRow,
+    status: "SCHEDULED",
     appointmentDate: new Date(`${soon.date}T00:00:00.000Z`),
     startTime: soon.time,
     endTime: "23:00",
@@ -247,6 +302,7 @@ async function main() {
   const invalidLockService = new BookingsService(
     prisma,
     {
+      getLockKey: () => "unused",
       acquireSlotLock: async () => ({ success: false, lockKey: "occupied-lock" }),
       releaseSlotLock: async () => true,
     } as any,
@@ -270,7 +326,60 @@ async function main() {
     /just reserved/
   );
 
-  console.log("PASS: mutual reschedule proposals, counter-proposals, accept/decline, cutoff, slot checks, lock refresh, reminders, and persisted chat.");
+  let availabilityLockChecks = 0;
+  const availabilityStartTime = "10:00";
+  const availabilityLockKey =
+    `lock:slot:provider-1:${replacementSlot.date}:${availabilityStartTime}`;
+  const availabilityService = new BookingsService(
+    {
+      user: {
+        findUnique: async () => ({
+          providerProfile: {
+            isAvailable: true,
+            bufferMinutes: 30,
+            workingHours: [{
+              dayOfWeek: new Date(`${replacementSlot.date}T00:00:00.000Z`).getUTCDay(),
+              startTime: availabilityStartTime,
+              endTime: "11:00",
+              isWorkingDay: true,
+            }],
+          },
+        }),
+      },
+      booking: {
+        findUnique: async () => ({
+          providerId: "provider-1",
+          status: "SCHEDULED",
+          lockKey: availabilityLockKey,
+        }),
+        findMany: async ({ where }: any) => {
+          assert.deepEqual(where.id, { not: "booking-1" });
+          return [];
+        },
+      },
+    } as any,
+    {
+      getLockKey: (providerId: string, date: string, time: string) =>
+        `lock:slot:${providerId}:${date}:${time}`,
+      isSlotLocked: async () => {
+        availabilityLockChecks += 1;
+        return true;
+      },
+    } as any,
+    notification as any,
+    queue as any,
+    { cancelBooking: async () => undefined } as any
+  );
+  const slotsWithoutOwnConflict = await availabilityService.getAvailableSlots(
+    "provider-1",
+    replacementSlot.date,
+    "booking-1"
+  );
+  assert.equal(slotsWithoutOwnConflict.length, 1);
+  assert.equal(slotsWithoutOwnConflict[0].isAvailable, true);
+  assert.equal(availabilityLockChecks, 0);
+
+  console.log("PASS: reschedule availability excludes its booking and lock; pending updates, mutual approvals, cutoffs, reminders, and persisted chat work.");
 }
 
 main().catch((error) => {

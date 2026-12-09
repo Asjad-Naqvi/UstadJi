@@ -368,7 +368,7 @@ export default function App() {
   const [alternativeBookingContext, setAlternativeBookingContext] = useState<{
     bookingId: string;
     provider: BookingAlternativeProvider;
-  }>();
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [providerProfileReturnScreen, setProviderProfileReturnScreen] = useState<
     "main" | "provider-results"
@@ -381,6 +381,12 @@ export default function App() {
   const [favoriteMutatingIds, setFavoriteMutatingIds] = useState<string[]>([]);
   const favoritesRequestId = useRef(0);
   const [favoritesRefreshKey, setFavoritesRefreshKey] = useState(0);
+
+  React.useEffect(() => {
+    if (currentScreen !== "date-time-picker" && currentScreen !== "booking-confirm") {
+      setAlternativeBookingContext(null);
+    }
+  }, [currentScreen]);
 
   const refreshFavorites = useCallback(async () => {
     if (userRole !== "consumer" || !currentUser?.id) {
@@ -633,8 +639,10 @@ export default function App() {
     provider: any,
     caller: DateTimePickerCaller,
     booking?: Booking,
-    proposalMode: "reschedule" | "reschedule-counter" = "reschedule"
+    proposalMode: "reschedule" | "reschedule-counter" = "reschedule",
+    preserveAlternativeBookingContext = false
   ) => {
+    if (!preserveAlternativeBookingContext) setAlternativeBookingContext(null);
     setSelectedProvider(provider);
     setDateTimeCaller(caller);
     setDateTimeMode(booking ? proposalMode : "booking");
@@ -909,7 +917,13 @@ export default function App() {
                 rate: provider.providerProfile?.hourlyRate,
               };
               setAlternativeBookingContext({ bookingId, provider });
-              openDateTimePicker(selectedProvider, "provider-results");
+              openDateTimePicker(
+                selectedProvider,
+                "provider-results",
+                undefined,
+                "reschedule",
+                true
+              );
             }}
             onReadReviews={(p) => {
               setSelectedProvider(p);
@@ -979,9 +993,12 @@ export default function App() {
               : selectedProvider?.id}
             mode={dateTimeMode === "booking" ? "booking" : "reschedule"}
             bookingId={reschedulingBooking?.id}
-            alternativeBookingContext={alternativeBookingContext}
+            alternativeBookingContext={alternativeBookingContext || undefined}
             callerScreen={dateTimeCaller}
-            onBack={(callerScreen) => setCurrentScreen(callerScreen)}
+            onBack={(callerScreen) => {
+              setAlternativeBookingContext(null);
+              setCurrentScreen(callerScreen);
+            }}
             onConfirm={(d, slot) => {
               setBookingDate(d);
               setBookingSlot(slot);
@@ -1007,12 +1024,12 @@ export default function App() {
             customerProfile={currentUser?.customerProfile}
             mode={dateTimeMode}
             existingBooking={reschedulingBooking || undefined}
-            alternativeBookingContext={alternativeBookingContext}
+            alternativeBookingContext={alternativeBookingContext || undefined}
             onBack={() => setCurrentScreen("date-time-picker")}
             onConfirm={(b) => {
               if (!b) return;
               setCurrentBooking(b);
-              setAlternativeBookingContext(undefined);
+              setAlternativeBookingContext(null);
               if (dateTimeMode !== "booking") {
                 handleBookingUpdated(b);
                 resetNavigation(
@@ -1399,6 +1416,15 @@ export default function App() {
                     onViewJob={(b) => {
                       if (b) setCurrentBooking(b);
                       setCurrentScreen("provider-active-job");
+                    }}
+                    onBookingUpdated={handleBookingUpdated}
+                    onReschedule={(booking, proposalMode) => {
+                      setCurrentBooking(booking);
+                      openDateTimePicker(null, "main", booking, proposalMode);
+                    }}
+                    onChat={(booking) => {
+                      setCurrentBooking(booking);
+                      setCurrentScreen("booking-chat");
                     }}
                     onViewInbox={() => setActiveTab("inbox")}
                     onViewServiceHistory={() => setCurrentScreen("provider-service-history")}

@@ -5,7 +5,7 @@ import { ProvidersService } from "../src/providers/providers.service";
 
 const provider: any = {
   id: "provider-user",
-  email: "provider@example.test",
+  email: "provider@example.invalid",
   phone: "+923001112233",
   fullName: "Original Provider",
   role: "PROVIDER",
@@ -98,7 +98,7 @@ async function main() {
   const details = await service.findOne(provider.id);
 
   assert.equal(details.fullName, "Original Provider");
-  assert.equal(details.email, "provider@example.test");
+  assert.equal(details.email, "provider@example.invalid");
   assert.equal(details.phone, "+923001112233");
   assert.equal("password" in details, false);
   assert.equal(details.completedJobs, 2);

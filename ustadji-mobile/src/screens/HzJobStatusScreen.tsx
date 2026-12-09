@@ -1,6 +1,7 @@
 import { BRAND } from "../theme/brand";
 import React, { useState } from "react";
 import {
+  AppState,
   View,
   Text,
   ScrollView,
@@ -62,9 +63,31 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   }
 
   React.useEffect(() => {
-    if (booking?.id) {
-      loadBooking();
-    }
+    const bookingId = booking?.id;
+    if (!bookingId) return;
+
+    let active = true;
+    const refresh = async () => {
+      try {
+        const data = await api.getBooking(bookingId);
+        if (!active) return;
+        setCurrentBookingData(data);
+        if (data.status) setJobPhase(data.status);
+      } catch (error) {
+        console.warn("Could not refresh booking:", error);
+      }
+    };
+    void refresh();
+    const interval = setInterval(() => void refresh(), 4000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refresh();
+    });
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      subscription.remove();
+    };
   }, [booking?.id]);
 
   async function loadBooking() {
@@ -150,10 +173,10 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   const serviceCategory = currentBookingData?.serviceCategory || booking?.serviceCategory || "Service";
   const issueDescription = currentBookingData?.issueDescription || booking?.issueDescription || "Service Request";
   const providerName = currentBookingData?.provider?.fullName || booking?.provider?.fullName || "Assigned Technician";
-  const providerPhone = currentBookingData?.provider?.phone || booking?.provider?.phone || "+92 300 0000000";
-  const appointmentDate = currentBookingData?.appointmentDate ? String(currentBookingData.appointmentDate).slice(0, 10) : "Today";
-  const startTime = currentBookingData?.startTime || "10:00";
-  const endTime = currentBookingData?.endTime || "11:00";
+  const providerPhone = currentBookingData?.provider?.phone || booking?.provider?.phone || "Phone not available";
+  const appointmentDate = currentBookingData?.appointmentDate ? String(currentBookingData.appointmentDate).slice(0, 10) : "Date unavailable";
+  const startTime = currentBookingData?.startTime || "Time unavailable";
+  const endTime = currentBookingData?.endTime || "Time unavailable";
   const cancellationReason = currentBookingData?.cancellationReason || booking?.cancellationReason;
   const savedReview = currentBookingData?.review ?? booking?.review ?? null;
 
@@ -322,7 +345,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
             onPress={() => onViewInvoice(currentBookingData || booking)}
           />
 
-          {currentBookingData ? (
+          {currentBookingData && currentBookingData.rescheduleStatus !== "PENDING" ? (
             <TouchableOpacity
               style={styles.chatButton}
               onPress={() => onChat(currentBookingData)}

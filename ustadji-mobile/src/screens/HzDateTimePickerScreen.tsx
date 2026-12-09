@@ -1,7 +1,8 @@
 import { BRAND } from "../theme/brand";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   View,
   Text,
   ScrollView,
@@ -51,6 +52,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
     return formatLocalDate(tomorrow);
   });
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  const [slotsRequestKey, setSlotsRequestKey] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null);
   const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<{
@@ -58,6 +60,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
     message: string;
   } | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const previousAvailabilityContext = useRef<string | null>(null);
 
   const dates = useMemo(
     () =>
@@ -75,6 +78,7 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
   );
   const selectedDateItem = dates.find((date) => date.iso === selectedDate) || dates[0];
   const requestKey = JSON.stringify([providerId, bookingId, mode, selectedDate, retryKey]);
+  const availabilityContextKey = JSON.stringify([providerId, bookingId, mode, selectedDate]);
 
   useEffect(() => {
     let active = true;
@@ -82,14 +86,22 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
       return;
     }
 
+    const preserveSelection =
+      previousAvailabilityContext.current === availabilityContextKey;
+    previousAvailabilityContext.current = availabilityContextKey;
     void api
-      .getAvailability(providerId, selectedDate)
+      .getAvailability(
+        providerId,
+        selectedDate,
+        mode === "reschedule" ? bookingId : undefined
+      )
       .then((availableSlots) => {
         if (!active) return;
         setSlots(availableSlots);
+        setSlotsRequestKey(requestKey);
         setLoadError(null);
         setSelectedSlot((previous) => {
-          if (!previous) return null;
+          if (!preserveSelection || !previous) return null;
           return (
             availableSlots.find(
               (slot) =>
@@ -103,6 +115,9 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
       })
       .catch((cause: unknown) => {
         if (active) {
+          setSlots([]);
+          setSelectedSlot(null);
+          setSlotsRequestKey(requestKey);
           setLoadError(
             {
               requestKey,
@@ -121,7 +136,22 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
     return () => {
       active = false;
     };
-  }, [providerId, bookingId, mode, selectedDate, retryKey, requestKey]);
+  }, [providerId, bookingId, mode, selectedDate, retryKey, requestKey, availabilityContextKey]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setRetryKey((key) => key + 1);
+    }, 15000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        setRetryKey((key) => key + 1);
+      }
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, []);
 
   const missingContextError =
     mode === "reschedule" && !bookingId
@@ -129,8 +159,10 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
       : !providerId
       ? "Choose a provider before selecting an appointment."
       : null;
-  const effectiveSlots = missingContextError ? [] : slots;
-  const effectiveSelectedSlot = missingContextError ? null : selectedSlot;
+  const effectiveSlots =
+    missingContextError || slotsRequestKey !== requestKey ? [] : slots;
+  const effectiveSelectedSlot =
+    missingContextError || slotsRequestKey !== requestKey ? null : selectedSlot;
   const effectiveLoading = missingContextError ? false : completedRequestKey !== requestKey;
   const effectiveLoadError =
     missingContextError ||
@@ -162,7 +194,12 @@ export const HzDateTimePickerScreen: React.FC<HzDateTimePickerScreenProps> = ({
               <TouchableOpacity
                 key={date.iso}
                 style={[styles.datePill, isSelected && styles.datePillSelected]}
-                onPress={() => setSelectedDate(date.iso)}
+                onPress={() => {
+                  setSlots([]);
+                  setSelectedSlot(null);
+                  setLoadError(null);
+                  setSelectedDate(date.iso);
+                }}
               >
                 <Text style={[styles.dayLabel, isSelected && { color: BRAND.white }]}>{date.day}</Text>
                 <Text style={[styles.dateNum, isSelected && { color: BRAND.white }]}>{date.dateNum}</Text>

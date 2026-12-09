@@ -22,9 +22,24 @@ export class BookingsController {
   }
 
   @Get('availability/:providerId')
-  async getAvailability(@Request() req:any,@Param('providerId') providerId:string,@Query('date') date?:string) {
+  async getAvailability(
+    @Request() req:any,
+    @Param('providerId') providerId:string,
+    @Query('date') date?:string,
+    @Query('excludeBookingId') excludeBookingId?:string
+  ) {
     this.role(req.user,['CUSTOMER','PROVIDER','ADMIN']);
-    const slots=await this.bookingsService.getAvailableSlots(providerId,date||new Date().toISOString().split('T')[0]);
+    if (excludeBookingId) {
+      const booking = await this.owned(req.user, excludeBookingId);
+      if (booking.providerId !== providerId) {
+        throw new ForbiddenException('The excluded booking does not belong to this provider.');
+      }
+    }
+    const slots=await this.bookingsService.getAvailableSlots(
+      providerId,
+      date||new Date().toISOString().split('T')[0],
+      excludeBookingId
+    );
     // Availability must not reveal another customer's booking code in its reason.
     return slots.map(slot=>({...slot,reason:slot.isAvailable?undefined:'Slot unavailable'}));
   }

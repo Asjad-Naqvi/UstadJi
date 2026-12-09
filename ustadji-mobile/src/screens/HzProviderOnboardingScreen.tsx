@@ -210,7 +210,7 @@ export const HzProviderOnboardingScreen: React.FC<HzProviderOnboardingScreenProp
                 <Text style={styles.label}>Full Name</Text>
                 <View style={[styles.fieldBox, errors.fullName ? styles.fieldError : null]}>
                   <User size={20} color={MUTED} />
-                  <TextInput style={styles.input} placeholder="e.g. Ustad Tariq Mehmood" placeholderTextColor={MUTED} value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" />
+                  <TextInput style={styles.input} placeholder="Your full name" placeholderTextColor={MUTED} value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" />
                 </View>
                 {errors.fullName ? <Text style={styles.errorText}>{errors.fullName}</Text> : null}
               </View>

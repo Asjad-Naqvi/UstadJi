@@ -14,6 +14,7 @@ import { JwtService } from "@nestjs/jwt";
 import { Prisma } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
+import { isTestOrDemoAccount } from "../common/account-filter";
 import {
   LoginDto,
   normalizePakistanPhone,
@@ -21,19 +22,6 @@ import {
   SignUpDto,
   UpdateProfileDto,
 } from "./dto/auth.dto";
-
-const DEMO_ACCOUNT_EMAILS = new Set([
-  "admin@ustadji.pk",
-  "zain@ustadji.pk",
-  "ayesha@ustadji.pk",
-  "hamza@ustadji.pk",
-  "fatima@ustadji.pk",
-  "tariq@ustadji.pk",
-  "rashid@ustadji.pk",
-  "bilal@ustadji.pk",
-  "aslam@ustadji.pk",
-  "noman@ustadji.pk",
-]);
 
 @Injectable()
 export class AuthService {
@@ -150,7 +138,7 @@ export class AuthService {
       },
     });
 
-    if (!user) {
+    if (!user || isTestOrDemoAccount(user)) {
       throw new UnauthorizedException("Invalid email or password");
     }
 
@@ -273,7 +261,7 @@ export class AuthService {
     }
     const response = { message: "If eligible, your account will receive a code valid for 10 minutes." };
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || DEMO_ACCOUNT_EMAILS.has(email)) return response;
+    if (!user || isTestOrDemoAccount(user)) return response;
 
     const code = randomInt(100000, 1000000).toString();
     const sentAt = new Date();
@@ -314,7 +302,7 @@ export class AuthService {
   async resetPassword(dto: ResetPasswordDto) {
     const invalid = new BadRequestException("Invalid or expired reset code.");
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
-    if (!user || DEMO_ACCOUNT_EMAILS.has(dto.email)) throw invalid;
+    if (!user || isTestOrDemoAccount(user)) throw invalid;
     const digest = this.resetDigest(user.id, dto.code);
     const active = { userId: user.id, expiresAt: { gt: new Date() }, attempts: { lt: 5 } };
     const failed = await this.prisma.passwordReset.updateMany({

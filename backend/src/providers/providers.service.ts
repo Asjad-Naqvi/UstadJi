@@ -13,6 +13,7 @@ import {
 } from "./dto/get-providers.dto";
 import { getReviewSummaries, safeReviewerName } from "../reviews/review-summary";
 import { normalizePakistanPhone } from "../auth/dto/auth.dto";
+import { isTestOrDemoAccount } from "../common/account-filter";
 
 type WeightKey = "rating" | "proximity" | "reliability" | "price" | "availability";
 
@@ -314,6 +315,7 @@ export class ProvidersService {
     const hasExplicitSearch = searchQuery.length > 0;
 
     const preSectorCandidates = providers.filter((p) => {
+      if (isTestOrDemoAccount(p)) return false;
       const profile = p.providerProfile;
       if (!profile || profile.isAvailable === false) return false;
 
@@ -559,7 +561,8 @@ export class ProvidersService {
       },
     });
     const availableProviders = providers.filter(
-      (provider) => provider.providerProfile?.isAvailable
+      (provider) =>
+        !isTestOrDemoAccount(provider) && provider.providerProfile?.isAvailable
     );
 
     const counts = new Map<string, number>(
@@ -646,7 +649,7 @@ export class ProvidersService {
       },
     });
 
-    if (!user || !user.providerProfile) {
+    if (!user || !user.providerProfile || isTestOrDemoAccount(user)) {
       throw new NotFoundException("Provider not found");
     }
 
