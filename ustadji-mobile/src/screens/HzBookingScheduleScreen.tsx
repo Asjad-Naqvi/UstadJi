@@ -20,10 +20,10 @@ import {
   Lock,
   Star,
 } from "lucide-react-native";
-import { COLORS } from "../theme/theme";
-import { HzButton, HzCard, HzChip } from "../components/HzPrimitives";
+import { HzButton, HzCard } from "../components/HzPrimitives";
 import { HzServiceDetails } from "../components/HzServiceDetails";
 import { BrandIcon } from "../components/BrandIcon";
+import { ProviderAvatar } from "../components/ProviderAvatar";
 import { api } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 import type { AlternativeBookingParams } from "../services/booking-recovery";
@@ -536,7 +536,6 @@ export const HzBookingScheduleScreen: React.FC<{
           <View style={styles.providerRow}>
             {providers.map((p) => {
               const isSelected = selectedProvider?.id === p.id;
-              const isAuto = p.providerProfile?.bookingPreference === "AUTO_CONFIRM";
 
               return (
                 <TouchableOpacity
@@ -545,18 +544,14 @@ export const HzBookingScheduleScreen: React.FC<{
                   onPress={() => setSelectedProvider(p)}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={[styles.pName, isSelected && { color: BRAND.white }]}>{p.fullName}</Text>
-                    {isAuto ? (
-                      <View style={styles.autoBadge}>
-                        <Zap size={10} color={BRAND.white} />
-                        <Text style={styles.autoBadgeText}>Instant</Text>
-                      </View>
-                    ) : (
-                      <View style={styles.manualBadge}>
-                        <Clock size={10} color={BRAND.white} />
-                        <Text style={styles.manualBadgeText}>30m Window</Text>
-                      </View>
-                    )}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                      <ProviderAvatar
+                        name={p.fullName}
+                        avatarUrl={p.providerProfile?.avatarUrl}
+                        size={36}
+                      />
+                      <Text style={[styles.pName, isSelected && { color: BRAND.white }]}>{p.fullName}</Text>
+                    </View>
                   </View>
                   <Text style={[styles.pTrade, isSelected && { color: BRAND.navy14 }]}>
                     {p.providerProfile?.trade} • PKR {p.providerProfile?.hourlyRate}/hr
@@ -901,34 +896,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: BRAND.navy58,
     marginTop: 2,
-  },
-  autoBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: BRAND.navy,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  autoBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: BRAND.white,
-  },
-  manualBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: BRAND.navy,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  manualBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: BRAND.white,
   },
   dateRow: {
     flexDirection: "row",

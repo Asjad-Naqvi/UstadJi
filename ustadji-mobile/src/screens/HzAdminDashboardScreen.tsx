@@ -81,7 +81,7 @@ export const HzAdminDashboardScreen: React.FC<{ onNavigate: (s: string) => void 
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Admin Operations Center</Text>
-          <Text style={styles.subtitle}>UstadJi Platform Control & Mediation Hub</Text>
+          <Text style={styles.subtitle}>Ustaad G Platform Control & Mediation Hub</Text>
         </View>
         <TouchableOpacity style={styles.headerIconCircle} onPress={loadDisputes}>
           <Bell size={18} color={BRAND.navy} />

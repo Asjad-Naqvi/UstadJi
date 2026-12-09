@@ -8,9 +8,10 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
-import { ArrowLeft, Star, ShieldCheck, MapPin, Clock, Award } from "lucide-react-native";
+import { ArrowLeft, Star, ShieldCheck, MapPin, Clock, Award, Heart } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
+import { ProviderAvatar } from "../components/ProviderAvatar";
 import { api, Provider, ProviderPublicReview } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 
@@ -36,6 +37,10 @@ interface HzProviderProfileScreenProps {
   onBack: () => void;
   onBook: () => void;
   onReadReviews: () => void;
+  isFavorite?: boolean;
+  favoritePending?: boolean;
+  favoriteError?: string | null;
+  onToggleFavorite?: (providerId: string) => void;
 }
 
 export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = ({
@@ -44,6 +49,10 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
   onBack,
   onBook,
   onReadReviews,
+  isFavorite = false,
+  favoritePending = false,
+  favoriteError = null,
+  onToggleFavorite,
 }) => {
   const [profile, setProfile] = useState<Provider | null>(provider ?? null);
   const [loading, setLoading] = useState(Boolean(provider?.id));
@@ -160,14 +169,17 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
                 <Text style={styles.retryText}>Retry</Text>
               </TouchableOpacity>
             ) : null}
+            {favoriteError ? <Text style={styles.favoriteError}>{favoriteError}</Text> : null}
           </View>
         ) : null}
 
         {/* Profile Card */}
         <HzCard style={styles.profileCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{p?.fullName?.charAt(0).toUpperCase() || "?"}</Text>
-          </View>
+          <ProviderAvatar
+            name={p?.fullName}
+            avatarUrl={providerProfile?.avatarUrl}
+            size={64}
+          />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
             <Text style={styles.name}>{p?.fullName || "Provider details unavailable"}</Text>
             {providerProfile?.isVerified && <ShieldCheck size={18} color={BRAND.navy} />}
@@ -195,6 +207,28 @@ export const HzProviderProfileScreen: React.FC<HzProviderProfileScreenProps> = (
             style={{ marginTop: 12, alignSelf: "stretch" }}
             onPress={onReadReviews}
           />
+          {p?.id ? (
+            <TouchableOpacity
+              style={styles.favoriteButton}
+              onPress={() => onToggleFavorite?.(p.id)}
+              disabled={favoritePending}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isFavorite
+                  ? `Remove ${p.fullName} from favorites`
+                  : `Save ${p.fullName} to favorites`
+              }
+            >
+              <Heart
+                size={18}
+                color={BRAND.navy}
+                fill={isFavorite ? BRAND.navy : "transparent"}
+              />
+              <Text style={styles.favoriteText}>
+                {isFavorite ? "Saved to favorites" : "Save provider"}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </HzCard>
 
         {/* Working Hours & Availability */}
@@ -323,18 +357,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 20,
   },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: BRAND.navy,
+  favoriteButton: {
+    minHeight: 42,
+    marginTop: 8,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: BRAND.navy14,
+    borderRadius: 12,
+    alignSelf: "stretch",
   },
-  avatarText: {
-    color: BRAND.white,
-    fontSize: 28,
-    fontWeight: "700",
+  favoriteText: { color: BRAND.navy, fontSize: 12, fontWeight: "700" },
+  favoriteError: {
+    color: BRAND.navy,
+    backgroundColor: BRAND.ice,
+    padding: 8,
+    borderRadius: 10,
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 6,
   },
   name: {
     fontSize: 18,

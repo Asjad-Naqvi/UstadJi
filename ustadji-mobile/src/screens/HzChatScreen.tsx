@@ -38,7 +38,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
   const [messages, setMessages] = useState<{ sender: "user" | "agent"; text: string }[]>([
     {
       sender: "agent",
-      text: "Assalam-o-Alaikum! Main UstaadG hoon. Mujhe batayein aapko kis service ki zaroorat hai, ya niche diye gaye options mein se select karein.",
+      text: "Assalam-o-Alaikum! Main Ustaad G hoon. Mujhe batayein aapko kis service ki zaroorat hai, ya niche diye gaye options mein se select karein.",
     },
   ]);
   const [inputText, setInputText] = useState("");
@@ -61,15 +61,15 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
     <View style={styles.container}>
       {/* Top Bar */}
       <View style={styles.topBar}>
-        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="UstaadG" />
+        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="Ustaad G" />
         <View style={{ flex: 1 }}>
-          <Text style={styles.brandTitle}>UstaadG</Text>
+          <Text style={styles.brandTitle}>Ustaad G</Text>
           <Text style={styles.brandSubtitle}>AI Home Services Assistant</Text>
         </View>
       </View>
 
       <ScrollView style={styles.chatFeed} contentContainerStyle={styles.feedContent}>
-        {/* Thinking Block (UstaadG Reasoning) */}
+        {/* Thinking Block (Ustaad G Reasoning) */}
         <View style={styles.reasoningBox}>
           <TouchableOpacity
             style={styles.reasoningHeader}
@@ -77,7 +77,7 @@ export const HzChatScreen: React.FC<HzChatScreenProps> = ({
             activeOpacity={0.8}
           >
             <Sparkles size={16} color={BRAND.navy} />
-            <Text style={styles.reasoningTitle}>UstaadG&apos;s Reasoning — Intent Extraction</Text>
+            <Text style={styles.reasoningTitle}>Ustaad G&apos;s Reasoning — Intent Extraction</Text>
             {reasoningExpanded ? (
               <ChevronUp size={16} color={BRAND.navy58} />
             ) : (

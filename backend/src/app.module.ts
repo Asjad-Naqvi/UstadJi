@@ -11,6 +11,7 @@ import { BookingsModule } from "./bookings/bookings.module";
 import { HealthController } from "./health.controller";
 import { AgentModule } from "./agent/agent.module";
 import { ReviewsModule } from "./reviews/reviews.module";
+import { FavoritesModule } from "./favorites/favorites.module";
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     BookingsModule,
     AgentModule,
     ReviewsModule,
+    FavoritesModule,
   ],
   controllers: [HealthController],
 })

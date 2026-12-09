@@ -65,7 +65,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
   const customerAddress =
     customerProfile?.address?.trim() ||
     [customerProfile?.sector, customerProfile?.city].filter(Boolean).join(", ") ||
-    "Customer address not provided";
+    "Islamabad";
   const cancellationReason = activeBooking?.cancellationReason;
 
   const handleStartWork = async () => {
@@ -97,7 +97,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
       onBookingUpdated?.(updatedBooking);
       Alert.alert(
         "Job Finished!",
-        "Invoice generated and receipt sent to the customer.",
+        "Booking marked as completed. Payment is not recorded in the app.",
         [
           { text: "Rate Customer", onPress: () => setShowCustomerRating(true) },
           { text: "Later", style: "cancel" },
@@ -291,7 +291,9 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
             <View style={{ gap: 10, marginTop: 10 }}>
               <View style={styles.completedNotice}>
                 <CheckCircle2 size={20} color={BRAND.navy} />
-                <Text style={styles.completedNoticeText}>Job finished! Itemized invoice sent to customer.</Text>
+                <Text style={styles.completedNoticeText}>
+                  Job finished. Payment is not recorded in the app.
+                </Text>
               </View>
 
               {activeBooking?.providerReview || showCustomerRating ? (
@@ -342,31 +344,27 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           )}
         </HzCard>
 
-        {/* Invoice Breakdown */}
+        {/* Completed Booking Summary */}
         {invoiceGenerated && (
           <HzCard style={styles.invoiceCard}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 }}>
               <FileText size={18} color={BRAND.navy} />
-              <Text style={styles.invoiceHeading}>Generated Invoice #INV-1001</Text>
+              <Text style={styles.invoiceHeading}>
+                Completed Booking • {bookingCode}
+              </Text>
             </View>
 
             <View style={styles.itemRow}>
-              <Text style={styles.itemName}>Plumbing Diagnostic & Labor</Text>
-              <Text style={styles.itemPrice}>PKR 800</Text>
+              <Text style={styles.itemName}>{serviceCat || "Service"} estimate</Text>
+              <Text style={styles.itemPrice}>
+                {typeof activeBooking.estimatedPrice === "number"
+                  ? `PKR ${activeBooking.estimatedPrice}`
+                  : "Estimate unavailable"}
+              </Text>
             </View>
-            <View style={styles.itemRow}>
-              <Text style={styles.itemName}>High-Pressure Water Valve (1/2&quot;)</Text>
-              <Text style={styles.itemPrice}>PKR 450</Text>
-            </View>
-            <View style={styles.itemRow}>
-              <Text style={styles.itemName}>Teflon Tape & Sealant</Text>
-              <Text style={styles.itemPrice}>PKR 120</Text>
-            </View>
-
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Payable</Text>
-              <Text style={styles.totalVal}>PKR 1,370</Text>
-            </View>
+            <Text style={styles.invoiceNote}>
+              This is the booking estimate, not a payment receipt.
+            </Text>
           </HzCard>
         )}
 
@@ -591,6 +589,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: BRAND.navy,
+  },
+  invoiceNote: {
+    marginTop: 8,
+    fontSize: 11,
+    color: BRAND.navy58,
   },
   totalRow: {
     flexDirection: "row",

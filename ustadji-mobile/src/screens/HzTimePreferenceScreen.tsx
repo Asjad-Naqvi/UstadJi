@@ -7,7 +7,7 @@ import {
   StyleSheet,
 } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { ArrowLeft, Sunrise, Sun, Moon, CheckCircle2, Circle } from "lucide-react-native";
+import { ArrowLeft, Sunrise, Sun, Moon, Clock3, CheckCircle2, Circle } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 import { BRAND } from "../theme/brand";
@@ -16,7 +16,7 @@ import { api } from "../services/api";
 type CustomerTimeSlot = "morning" | "afternoon" | "evening";
 
 const CUSTOMER_SLOTS: {
-  id: CustomerTimeSlot;
+  id: CustomerTimeSlot | null;
   Icon: LucideIcon;
   label: string;
   range: string;
@@ -24,6 +24,7 @@ const CUSTOMER_SLOTS: {
   { id: "morning", Icon: Sunrise, label: "Morning", range: "7am - 12pm" },
   { id: "afternoon", Icon: Sun, label: "Afternoon", range: "12pm - 5pm" },
   { id: "evening", Icon: Moon, label: "Evening", range: "5pm - 9pm" },
+  { id: null, Icon: Clock3, label: "Any time", range: "No preferred time" },
 ];
 
 const PROVIDER_DAYS: { label: string; dayOfWeek: number }[] = [
@@ -56,7 +57,9 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
   onBack,
   onContinue,
 }) => {
-  const [customerSlot, setCustomerSlot] = useState<CustomerTimeSlot>("morning");
+  const [customerSlot, setCustomerSlot] = useState<CustomerTimeSlot | null>(
+    user?.customerProfile?.preferredTime ?? null
+  );
   const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
   const [selectedSlots, setSelectedSlots] = useState<string[]>(["morning", "afternoon"]);
   const [saving, setSaving] = useState(false);
@@ -156,7 +159,7 @@ export const HzTimePreferenceScreen: React.FC<HzTimePreferenceScreenProps> = ({
                 const isSelected = customerSlot === id;
                 return (
                   <TouchableOpacity
-                    key={id}
+                    key={id || "any"}
                     activeOpacity={0.85}
                     onPress={() => setCustomerSlot(id)}
                     style={[

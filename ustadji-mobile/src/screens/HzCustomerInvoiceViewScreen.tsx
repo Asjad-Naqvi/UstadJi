@@ -86,11 +86,18 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
 
   const providerName = bookingData?.provider?.fullName || "Assigned Provider";
   const serviceCategory = bookingData?.serviceCategory || "Service";
-  const bookingCode = bookingData?.bookingCode ? `INV-${bookingData.bookingCode}` : "INV-1001";
-  const laborPrice = bookingData?.estimatedPrice ?? 800;
+  const bookingCode = bookingData?.bookingCode || "Not available";
+  const estimatedPrice = bookingData?.estimatedPrice;
   const savedReview: Review | null = bookingData?.customerReview ?? bookingData?.review ?? null;
   const providerReview: Review | null = bookingData?.providerReview ?? null;
   const isCompleted = bookingData?.status === "COMPLETED";
+  const paymentStatusLabel = isCompleted
+    ? "Completed · payment not recorded"
+    : bookingData?.status === "SCHEDULED" || bookingData?.status === "IN_PROGRESS"
+      ? "Estimated total · cash on completion"
+      : `Booking ${bookingData?.status || "status unavailable"} · estimate only`;
+  const estimatedPriceLabel =
+    typeof estimatedPrice === "number" ? `PKR ${estimatedPrice}` : "Price not provided";
 
   const toggleTag = (tag: string) => {
     setTags((current) =>
@@ -156,7 +163,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
           <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Invoice & Receipt</Text>
+        <Text style={styles.headerTitle}>Booking Summary</Text>
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={{ padding: 16, gap: 14 }}>
@@ -164,14 +171,14 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
         <HzCard style={styles.card}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
-              <Text style={styles.invCode}>Invoice #{bookingCode}</Text>
+              <Text style={styles.invCode}>Booking reference: {bookingCode}</Text>
               <Text style={styles.invDate}>
-                {bookingData?.status === "COMPLETED" ? "Completed" : bookingData?.status || "Booking"} • Official Receipt
+                {bookingData?.status || "Booking status unavailable"}
               </Text>
             </View>
             <View style={styles.paidBadge}>
               <CheckCircle2 size={14} color={BRAND.navy} />
-              <Text style={styles.paidText}>PAID</Text>
+              <Text style={styles.paidText}>{paymentStatusLabel}</Text>
             </View>
           </View>
 
@@ -182,24 +189,18 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
 
           <View style={styles.divider} />
 
-          {/* Line items */}
-          <Text style={styles.breakdownHeading}>Itemized Breakdown</Text>
+          <Text style={styles.breakdownHeading}>Estimated pricing</Text>
 
           <View style={styles.lineItem}>
-            <Text style={styles.itemTitle}>Diagnostic & Base Labor Fee</Text>
-            <Text style={styles.itemPrice}>PKR {laborPrice}</Text>
-          </View>
-
-          <View style={styles.lineItem}>
-            <Text style={styles.itemTitle}>Platform Service & Verification Fee</Text>
-            <Text style={styles.itemPrice}>PKR 0 (Free)</Text>
+            <Text style={styles.itemTitle}>{serviceCategory} booking estimate</Text>
+            <Text style={styles.itemPrice}>{estimatedPriceLabel}</Text>
           </View>
 
           <View style={styles.divider} />
 
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Amount Paid</Text>
-            <Text style={styles.totalAmount}>PKR {laborPrice}</Text>
+            <Text style={styles.totalLabel}>Estimated Total</Text>
+            <Text style={styles.totalAmount}>{estimatedPriceLabel}</Text>
           </View>
         </HzCard>
 

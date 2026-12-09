@@ -197,21 +197,35 @@ export class AuthService {
     }
 
     const hasCustomerFields =
-      dto.address !== undefined || dto.sector !== undefined || dto.city !== undefined;
+      dto.address !== undefined ||
+      dto.sector !== undefined ||
+      dto.city !== undefined ||
+      dto.preferredTime !== undefined ||
+      dto.matchingPreferences !== undefined;
     if (hasCustomerFields && !user.customerProfile) {
-      throw new BadRequestException("Customer address fields are only available for customer accounts.");
+      throw new BadRequestException("Customer profile fields are only available for customer accounts.");
     }
 
     const userData: { fullName?: string; phone?: string } = {};
     if (dto.fullName !== undefined) userData.fullName = dto.fullName.trim();
     if (dto.phone !== undefined) userData.phone = normalizePakistanPhone(dto.phone);
 
-    const profileData: { address?: string | null; sector?: string; city?: string } = {};
+    const profileData: {
+      address?: string | null;
+      sector?: string;
+      city?: string;
+      preferredTime?: string | null;
+      matchingPreferences?: string[];
+    } = {};
     if (dto.address !== undefined) {
       profileData.address = typeof dto.address === "string" ? dto.address.trim() || null : null;
     }
     if (dto.sector !== undefined) profileData.sector = dto.sector.trim();
     if (dto.city !== undefined) profileData.city = dto.city.trim();
+    if (dto.preferredTime !== undefined) profileData.preferredTime = dto.preferredTime;
+    if (dto.matchingPreferences !== undefined) {
+      profileData.matchingPreferences = dto.matchingPreferences;
+    }
 
     if (Object.keys(userData).length === 0 && Object.keys(profileData).length === 0) {
       throw new BadRequestException("Provide at least one profile field to update.");
@@ -288,10 +302,10 @@ export class AuthService {
       headers: { "api-key": key, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
-        sender: { name: "UstaadG", email: sender },
+        sender: { name: "Ustaad G", email: sender },
         to: [{ email }],
-        subject: "Your UstaadG password reset code",
-        textContent: `Your UstaadG code is ${code}. It expires in 10 minutes. Never share it. If you did not request this, ignore this email.`,
+        subject: "Your Ustaad G password reset code",
+        textContent: `Your Ustaad G code is ${code}. It expires in 10 minutes. Never share it. If you did not request this, ignore this email.`,
       }),
     });
     if (!result.ok) throw new Error("Email delivery failed");

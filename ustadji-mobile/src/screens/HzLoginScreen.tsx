@@ -228,9 +228,9 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
           source={require("../../assets/brand-logo.png")}
           style={styles.brandLogo}
           resizeMode="contain"
-          accessibilityLabel="UstaadG"
+          accessibilityLabel="Ustaad G"
         />
-        <Text style={styles.brandTitle}>UstaadG</Text>
+        <Text style={styles.brandTitle}>Ustaad G</Text>
       </View>
 
       {/* Heading */}
@@ -346,7 +346,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
       {/* Footer link */}
       <View style={styles.footerRow}>
-        <Text style={styles.footerText}>New to UstaadG? </Text>
+        <Text style={styles.footerText}>New to Ustaad G? </Text>
         <TouchableOpacity onPress={onRoleSelect}>
           <Text style={styles.footerLink}>Select Role & Register</Text>
         </TouchableOpacity>
@@ -405,7 +405,7 @@ export const HzLoginScreen: React.FC<HzLoginScreenProps> = ({
 
             {selectedRole === "admin" && (
               <View style={[styles.demoChip, styles.demoChipActive]}>
-                <Text style={styles.demoChipTextActive}>UstadJi Admin Portal</Text>
+                <Text style={styles.demoChipTextActive}>Ustaad G Admin Portal</Text>
               </View>
             )}
           </ScrollView>

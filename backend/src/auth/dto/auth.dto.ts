@@ -1,5 +1,8 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
   IsEmail,
+  IsArray,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -143,6 +146,19 @@ export class UpdateProfileDto {
   @IsNotEmpty()
   @MaxLength(80, { message: "City must be at most 80 characters" })
   city?: string;
+
+  @IsOptional()
+  @IsIn(["morning", "afternoon", "evening"])
+  preferredTime?: "morning" | "afternoon" | "evening" | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(2)
+  @IsIn(["best-rated", "closest", "best-value", "available-soonest", "most-jobs"], {
+    each: true,
+  })
+  matchingPreferences?: string[];
 }
 
 export class RequestResetDto {

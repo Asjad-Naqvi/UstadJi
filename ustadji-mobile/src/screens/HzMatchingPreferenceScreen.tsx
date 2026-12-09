@@ -92,14 +92,20 @@ interface HzMatchingPreferenceScreenProps {
   role: "consumer" | "provider";
   onBack?: () => void;
   onContinue: (selected: string[]) => void;
+  initialSelected?: string[];
+  saving?: boolean;
+  saveError?: string | null;
 }
 
 export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProps> = ({
   role,
   onBack,
   onContinue,
+  initialSelected = [],
+  saving = false,
+  saveError = null,
 }) => {
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(initialSelected);
   const isConsumer = role === "consumer";
   const options = isConsumer ? CUSTOMER_OPTIONS : PROVIDER_OPTIONS;
   const maxSelect = isConsumer ? 2 : options.length;
@@ -207,6 +213,9 @@ export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProp
 
       {/* Bottom CTA */}
       <View style={styles.ctaBar}>
+        {saveError ? (
+          <Text style={styles.saveError}>{saveError}</Text>
+        ) : null}
         {isConsumer && (
           <View style={styles.counterRow}>
             <Text style={styles.counterText}>{selected.length}/2 selected</Text>
@@ -217,7 +226,11 @@ export const HzMatchingPreferenceScreen: React.FC<HzMatchingPreferenceScreenProp
             )}
           </View>
         )}
-        <HzButton label={ctaLabel} onPress={() => onContinue(selected)} />
+        <HzButton
+          label={saving ? "Saving..." : ctaLabel}
+          disabled={saving}
+          onPress={() => onContinue(selected)}
+        />
       </View>
     </View>
   );
@@ -285,4 +298,12 @@ const styles = StyleSheet.create({
   },
   counterText: { fontSize: 13, color: BRAND.navy75 },
   clearText: { fontSize: 13, fontWeight: "600", color: BRAND.navy },
+  saveError: {
+    color: BRAND.navy,
+    backgroundColor: BRAND.ice,
+    padding: 10,
+    borderRadius: 10,
+    fontSize: 12,
+    textAlign: "center",
+  },
 });

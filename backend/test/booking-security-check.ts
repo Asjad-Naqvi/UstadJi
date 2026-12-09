@@ -152,19 +152,27 @@ async function main(){
     assert.equal((await reset(messages[2])).status,201);
     assert.equal((await reset(messages[2])).status,400);
     assert.equal((await request('GET','/auth/me',undefined,undefined,login.data.accessToken)).status,401);
-    assert.equal((await request('POST','/auth/login',undefined,{email,password:newPassword})).status,201);
+    const profileLogin=await request('POST','/auth/login',undefined,{email,password:newPassword});
+    assert.equal(profileLogin.status,201);
     const profile=await request('PATCH','/auth/profile','c',{
       fullName:'Updated Fixture',
       phone:'00923009998877',
       address:'House 12, New Street',
       sector:'G-10/2',
       city:'Islamabad',
+      preferredTime:'evening',
+      matchingPreferences:['best-rated', 'closest'],
     });
     assert.equal(profile.status,200);
     assert.equal(profile.data.phone,'+923009998877');
     assert.equal(profile.data.customerProfile.address,'House 12, New Street');
     assert.equal(profile.data.customerProfile.sector,'G-10/2');
     assert.equal(profile.data.customerProfile.city,'Islamabad');
+    assert.equal(profile.data.customerProfile.preferredTime,'evening');
+    assert.deepEqual(profile.data.customerProfile.matchingPreferences,['best-rated', 'closest']);
+    const hydratedProfile=await request('GET','/auth/me',undefined,undefined,profileLogin.data.accessToken);
+    assert.equal(hydratedProfile.data.customerProfile.preferredTime,'evening');
+    assert.deepEqual(hydratedProfile.data.customerProfile.matchingPreferences,['best-rated', 'closest']);
     assert.ok(Object.prototype.hasOwnProperty.call(profile.data,'providerProfile'));
     assert.equal(profile.data.password,undefined);
     assert.equal((await request('PATCH','/auth/profile','p',{address:'Provider address'})).status,400);

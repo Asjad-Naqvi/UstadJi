@@ -20,6 +20,14 @@ interface HzProviderInboxScreenProps {
   providerId?: string;
 }
 
+function formatCustomerLocation(booking: any): string {
+  const profile = booking.customer?.customerProfile;
+  const address = profile?.address?.trim();
+  const area = [profile?.sector, profile?.city].filter(Boolean).join(", ");
+  if (address && area) return `${address} • ${area}`;
+  return address || area || profile?.city || "Islamabad";
+}
+
 export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
   onBack,
   onJobAccepted,
@@ -194,12 +202,12 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
 
                 <Text style={styles.issueText}>{req.issueDescription}</Text>
                 <Text style={styles.customerText}>
-                  Customer: {req.customer?.fullName || "Zain Khan"}
+                  Customer: {req.customer?.fullName || "Customer"}
                 </Text>
 
                 <View style={styles.infoRow}>
                   <MapPin size={14} color={BRAND.navy58} />
-                  <Text style={styles.infoText}>Sector F-7/2, Islamabad</Text>
+                  <Text style={styles.infoText}>{formatCustomerLocation(req)}</Text>
                 </View>
 
                 <View style={styles.infoRow}>
@@ -254,8 +262,12 @@ export const HzProviderInboxScreen: React.FC<HzProviderInboxScreenProps> = ({
                 </Text>
               </View>
               <Text style={styles.customerText}>
-                Customer: {b.customer?.fullName || "Zain Khan"}
+                Customer: {b.customer?.fullName || "Customer"}
               </Text>
+              <View style={styles.infoRow}>
+                <MapPin size={14} color={BRAND.navy58} />
+                <Text style={styles.infoText}>{formatCustomerLocation(b)}</Text>
+              </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
                 <BrandIcon icon={Clock} variant="inline" size={14} />
                 <Text style={{ fontSize: 12, color: BRAND.navy, fontWeight: "600" }}>

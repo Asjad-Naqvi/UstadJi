@@ -549,6 +549,7 @@ export class ProvidersService {
             ratingSum: true,
             reviewCount: true,
             sectorsCovered: true,
+            avatarUrl: true,
             isVerified: true,
             isAvailable: true,
             bookingPreference: true,
@@ -702,12 +703,16 @@ export class ProvidersService {
       experienceYears?: number;
       hourlyRate?: number;
       sectorsCovered?: string;
+      avatarUrl?: string | null;
     } = {};
     if (data.trade !== undefined) profileData.trade = data.trade.trim();
     if (data.experienceYears !== undefined) profileData.experienceYears = data.experienceYears;
     if (data.hourlyRate !== undefined) profileData.hourlyRate = data.hourlyRate;
     if (data.sectorsCovered !== undefined) {
       profileData.sectorsCovered = data.sectorsCovered.trim();
+    }
+    if (data.avatarUrl !== undefined) {
+      profileData.avatarUrl = data.avatarUrl?.trim() || null;
     }
 
     if (Object.keys(userData).length === 0 && Object.keys(profileData).length === 0) {

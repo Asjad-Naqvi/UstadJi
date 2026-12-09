@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   MaxLength,
@@ -123,6 +124,11 @@ export class UpdateProviderProfileDto {
   @IsNotEmpty()
   @MaxLength(300)
   sectorsCovered?: string;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true })
+  @MaxLength(2048)
+  avatarUrl?: string | null;
 }
 
 class ProviderWorkingHoursDto {

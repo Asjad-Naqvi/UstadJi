@@ -52,7 +52,11 @@ async function main() {
   const checks = [
     ()=>api.getBookings(), ()=>api.getBooking('fixture-booking'),
     ()=>api.getBookingAlternatives('fixture-booking'),
-    ()=>api.updateProfile({fullName:'Fixture Customer',phone:'+923001234567',address:'Fixture address',sector:'F-7',city:'Islamabad'}),
+    ()=>api.updateProfile({
+      fullName:'Fixture Customer',phone:'+923001234567',address:'Fixture address',sector:'F-7',city:'Islamabad',
+      preferredTime:'evening',matchingPreferences:['PRICE','RATING'],
+    }),
+    ()=>api.getFavorites(), ()=>api.addFavorite('fixture-provider'), ()=>api.removeFavorite('fixture-provider'),
     ()=>api.getAvailability('fixture-provider','2030-01-01'),
     ()=>api.updateProviderPreferences('fixture-provider',{isAvailable:false}),
     ()=>api.updateProviderProfile('fixture-provider',{fullName:'Updated Provider',phone:'+923001234567',trade:'Plumber',experienceYears:5,hourlyRate:1000,sectorsCovered:'F-7'}),
@@ -78,7 +82,15 @@ async function main() {
   assert.equal(profileCall.init.headers.Authorization,'Bearer fixture-token');
   assert.deepEqual(JSON.parse(profileCall.init.body),{
     fullName:'Fixture Customer',phone:'+923001234567',address:'Fixture address',sector:'F-7',city:'Islamabad',
+    preferredTime:'evening',matchingPreferences:['PRICE','RATING'],
   });
+  const favoriteCalls=calls.filter(call=>call.url.includes('/favorites'));
+  assert.deepEqual(favoriteCalls.map(call=>[call.url,call.init.method]),[
+    ['http://fixture.test/favorites',undefined],
+    ['http://fixture.test/favorites/fixture-provider','POST'],
+    ['http://fixture.test/favorites/fixture-provider','DELETE'],
+  ]);
+  favoriteCalls.forEach(call=>assert.equal(call.init.headers.Authorization,'Bearer fixture-token'));
   const providerProfileCall=calls.find(call=>call.url==='http://fixture.test/providers/fixture-provider/profile');
   assert.equal(providerProfileCall.init.method,'PATCH');
   assert.equal(providerProfileCall.init.headers.Authorization,'Bearer fixture-token');
