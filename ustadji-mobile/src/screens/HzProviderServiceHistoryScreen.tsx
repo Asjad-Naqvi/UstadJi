@@ -11,12 +11,13 @@ import { ArrowLeft, Star } from "lucide-react-native";
 import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { HzProviderCustomerReview } from "../components/HzProviderCustomerReview";
-import { api, Booking } from "../services/api";
+import { api, Booking, Review } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 
 interface HzProviderServiceHistoryScreenProps {
   providerId?: string;
   onBack: () => void;
+  onReviewSubmitted?: (booking: Booking, review: Review) => void;
 }
 
 const HISTORY_STATUSES = new Set([
@@ -30,6 +31,7 @@ const HISTORY_STATUSES = new Set([
 export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistoryScreenProps> = ({
   providerId,
   onBack,
+  onReviewSubmitted,
 }) => {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(Boolean(providerId));
@@ -167,13 +169,31 @@ export const HzProviderServiceHistoryScreen: React.FC<HzProviderServiceHistorySc
                   <HzProviderCustomerReview
                     bookingId={booking.id}
                     review={booking.providerReview}
-                    onSubmitted={(review) =>
+                    onSubmitted={(review) => {
+                      const updatedBooking = { ...booking, providerReview: review };
                       setBookings((current) =>
                         current.map((item) =>
                           item.id === booking.id ? { ...item, providerReview: review } : item
                         )
-                      )
-                    }
+                      );
+                      onReviewSubmitted?.(updatedBooking, review);
+                      if (providerId) {
+                        void api
+                          .getBookings(undefined, providerId)
+                          .then((data) => {
+                            setBookings(
+                              data
+                                .filter((item) => HISTORY_STATUSES.has(item.status))
+                                .sort(
+                                  (left, right) =>
+                                    new Date(right.appointmentDate).getTime() -
+                                    new Date(left.appointmentDate).getTime()
+                                )
+                            );
+                          })
+                          .catch(() => undefined);
+                      }
+                    }}
                   />
                 ) : null}
               </HzCard>

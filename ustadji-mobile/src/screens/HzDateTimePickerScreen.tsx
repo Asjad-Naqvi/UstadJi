@@ -13,7 +13,7 @@ import { HzButton } from "../components/HzPrimitives";
 import { api, AvailabilitySlot, BookingAlternativeProvider } from "../services/api";
 import { formatLocalDate } from "../services/local-date";
 
-export type DateTimePickerCaller = "provider-results" | "provider-profile" | "job-status";
+export type DateTimePickerCaller = "main" | "provider-results" | "provider-profile" | "job-status";
 
 interface HzDateTimePickerScreenProps {
   providerId?: string;

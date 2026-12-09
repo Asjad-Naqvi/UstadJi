@@ -6,24 +6,22 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Image,
   ActivityIndicator,
   TextInput,
 } from "react-native";
 import {
   ArrowLeft,
   ArrowUpDown,
-  Clock,
   Info,
   MapPin,
   Search,
   ShieldCheck,
   Star,
-  User,
   X,
-  Zap,
+  Heart,
 } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
+import { ProviderAvatar } from "../components/ProviderAvatar";
 
 import { api, BookingAlternativeProvider } from "../services/api";
 
@@ -32,12 +30,17 @@ interface HzProviderResultsScreenProps {
   selectedTrade?: string | null;
   navigationParams?: { bookingId: string; excludeProviderId: string };
   searchQuery?: string;
+  refreshKey?: number;
   onSearchChange?: (query: string) => void;
   onBack: () => void;
   onViewProfile: (provider: any) => void;
   onBookProvider: (provider: any) => void;
   onSelectAlternativeProvider: (provider: any, bookingId: string) => void;
   onReadReviews: (provider: any) => void;
+  favoriteProviderIds?: string[];
+  favoriteMutatingIds?: string[];
+  favoriteError?: string | null;
+  onToggleFavorite?: (providerId: string) => void;
 }
 
 type RefinementFilter = "All Matching" | "Top Rated";
@@ -60,14 +63,6 @@ const TRADE_LABELS: Record<string, string> = {
   Appliance: "Appliance Repair",
 };
 
-const DEFAULT_AVATARS: Record<string, string> = {
-  "tariq@ustadji.pk": "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
-  "rashid@ustadji.pk": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-  "bilal@ustadji.pk": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-  "aslam@ustadji.pk": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80",
-  "noman@ustadji.pk": "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80",
-};
-
 function getSearchSector(query: string): string | undefined {
   return /^[a-z]{1,3}\s*-?\s*\d+(?:\s*\/\s*\d+)?$/i.test(query.trim())
     ? query.trim()
@@ -79,12 +74,17 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
   selectedTrade,
   navigationParams,
   searchQuery = "",
+  refreshKey = 0,
   onSearchChange,
   onBack,
   onViewProfile,
   onBookProvider,
   onSelectAlternativeProvider,
   onReadReviews,
+  favoriteProviderIds = [],
+  favoriteMutatingIds = [],
+  favoriteError = null,
+  onToggleFavorite,
 }) => {
   const [activeFilter, setActiveFilter] = useState<RefinementFilter>("All Matching");
   const [sortBy, setSortBy] = useState<SortOption>("best-match");
@@ -116,9 +116,12 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
       try {
         setLoading(true);
         setLoadError(null);
-        const preferredTime = currentUser?.preferredTime;
-        const userPrefs: string[] = Array.isArray(currentUser?.matchingPreferences)
-          ? currentUser.matchingPreferences
+        const preferredTime =
+          currentUser?.customerProfile?.preferredTime ?? currentUser?.preferredTime;
+        const profilePreferences =
+          currentUser?.customerProfile?.matchingPreferences ?? currentUser?.matchingPreferences;
+        const userPrefs: string[] = Array.isArray(profilePreferences)
+          ? profilePreferences
           : [];
 
         const prefs =
@@ -156,7 +159,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
             matchPercent: p.matching?.matchPercent,
             matchScore: p.matching?.matchScore ?? 0,
             badges: p.matching?.badges ?? [],
-            avatar: DEFAULT_AVATARS[p.email || ""] || "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150&auto=format&fit=crop&q=80",
+            avatarUrl: p.providerProfile?.avatarUrl,
             verified: p.providerProfile?.isVerified === true,
           }));
           setProviders(formatted);
@@ -178,7 +181,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, bookingId, selectedTrade, currentUser, effectiveSector, searchQuery, retryKey]);
+  }, [activeFilter, bookingId, selectedTrade, currentUser, effectiveSector, searchQuery, retryKey, refreshKey]);
 
   React.useEffect(() => {
     if (!bookingId) return;
@@ -203,6 +206,7 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
           rating: provider.providerProfile?.rating,
           reviews: provider.providerProfile?.reviewCount,
           rate: provider.providerProfile?.hourlyRate,
+          avatarUrl: provider.providerProfile?.avatarUrl,
           isAvailable: provider.providerProfile?.isAvailable,
           availableForRequestedSlot: provider.availableForRequestedSlot,
           matching: provider.matching,
@@ -372,6 +376,11 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
 
       {/* Provider List */}
       <ScrollView style={styles.list} contentContainerStyle={{ padding: 16, gap: 14 }}>
+        {favoriteError ? (
+          <HzCard style={styles.statusCard}>
+            <Text style={styles.statusText}>{favoriteError}</Text>
+          </HzCard>
+        ) : null}
         {/* Ranking explanation banner */}
         <View style={styles.rankingBanner}>
           <Info size={16} color={BRAND.navy} />
@@ -417,18 +426,13 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
         ) : null}
 
         {!loading && !loadError && displayedProviders.map((p) => {
-          const isAuto = p.preference === "AUTO_CONFIRM";
+          const isFavorite = favoriteProviderIds.includes(p.id);
+          const favoritePending = favoriteMutatingIds.includes(p.id);
 
           return (
             <HzCard key={p.id} style={styles.pCard}>
               <View style={styles.pTop}>
-                {isAlternativeFlow ? (
-                  <View style={[styles.pAvatar, styles.recommendationAvatar]}>
-                    <User size={22} color={BRAND.navy} />
-                  </View>
-                ) : (
-                  <Image source={{ uri: p.avatar }} style={styles.pAvatar} />
-                )}
+                <ProviderAvatar name={p.name} avatarUrl={p.avatarUrl} size={48} />
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                     <Text style={styles.pName}>
@@ -499,6 +503,25 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                   ) : isAlternativeFlow ? (
                     <Text style={styles.pRateUnit}>Price not provided</Text>
                   ) : null}
+                  {!isAlternativeFlow && (
+                    <TouchableOpacity
+                      onPress={() => onToggleFavorite?.(p.id)}
+                      disabled={favoritePending}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isFavorite
+                          ? `Remove ${p.name} from favorites`
+                          : `Save ${p.name} to favorites`
+                      }
+                      style={styles.favoriteButton}
+                    >
+                      <Heart
+                        size={20}
+                        color={BRAND.navy}
+                        fill={isFavorite ? BRAND.navy : "transparent"}
+                      />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
 
@@ -518,17 +541,6 @@ export const HzProviderResultsScreen: React.FC<HzProviderResultsScreenProps> = (
                 <View style={styles.locationRow}>
                   <MapPin size={13} color={BRAND.navy58} />
                   <Text style={styles.locationText}>{p.sector}</Text>
-                  {isAuto ? (
-                    <View style={styles.instantPill}>
-                      <Zap size={11} color={BRAND.white} />
-                      <Text style={styles.instantText}>Instant Auto-Confirm</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.manualPill}>
-                      <Clock size={11} color={BRAND.white} />
-                      <Text style={styles.manualText}>30m Manual Approval</Text>
-                    </View>
-                  )}
                 </View>
               )}
 
@@ -577,6 +589,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: BRAND.white,
+  },
+  favoriteButton: {
+    minWidth: 40,
+    minHeight: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
   },
   header: {
     height: 56,
@@ -746,16 +765,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  pAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-  },
-  recommendationAvatar: {
-    backgroundColor: "#F3F0E9",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   pName: {
     fontSize: 15,
     fontWeight: "700",
@@ -832,34 +841,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: BRAND.navy58,
     flex: 1,
-  },
-  instantPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: BRAND.navy,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  instantText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: BRAND.white,
-  },
-  manualPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: BRAND.navy,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  manualText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: BRAND.white,
   },
   btnRow: {
     flexDirection: "row",

@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { strict as assert } from "assert";
-import { ForbiddenException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { ProvidersService } from "../src/providers/providers.service";
 
 const provider: any = {
@@ -59,9 +59,25 @@ prisma.user = {
     return provider;
   },
 };
+prisma.workingHours = {
+  deleteMany: async ({ where }: any) => {
+    assert.equal(where.providerId, "provider-profile");
+    provider.providerProfile.workingHours = [];
+    return { count: 1 };
+  },
+  createMany: async ({ data }: any) => {
+    provider.providerProfile.workingHours = data.map((entry: any, index: number) => ({
+      id: `wh-${index + 1}`,
+      ...entry,
+    }));
+    return { count: data.length };
+  },
+};
 prisma.providerProfile = {
   findUnique: async ({ where }: any) =>
-    where.userId === provider.id ? { userId: provider.id } : null,
+    where.userId === provider.id
+      ? { id: "provider-profile", userId: provider.id }
+      : null,
   update: async ({ where, data }: any) => {
     assert.equal(where.userId, provider.id);
     Object.assign(provider.providerProfile, data);
@@ -132,7 +148,42 @@ async function main() {
   assert.equal(updated.providerProfile.sectorsCovered, "F-7, G-11");
   assert.equal(userUpdateCount, 1);
 
-  console.log("PASS: public provider details, active shifts, customer reviews, completed jobs, owner-only profile updates and phone normalization. No database writes.");
+  await assert.rejects(
+    () =>
+      service.updatePreferences(provider.id, {
+        workingHours: [
+          { dayOfWeek: 1, startTime: "09:00", endTime: "13:00", isWorkingDay: true },
+          { dayOfWeek: 1, startTime: "12:00", endTime: "17:00", isWorkingDay: true },
+        ],
+      }),
+    BadRequestException
+  );
+
+  const updatedPrefs = await service.updatePreferences(provider.id, {
+    bookingPreference: "AUTO_CONFIRM",
+    bufferMinutes: 15,
+    workingHours: [
+      { dayOfWeek: 1, startTime: "09:00", endTime: "12:00", isWorkingDay: true },
+      { dayOfWeek: 1, startTime: "14:00", endTime: "18:00", isWorkingDay: true },
+      { dayOfWeek: 5, startTime: "10:00", endTime: "16:00", isWorkingDay: true },
+    ],
+  });
+  assert.equal(updatedPrefs.providerProfile.bookingPreference, "AUTO_CONFIRM");
+  assert.equal(updatedPrefs.providerProfile.bufferMinutes, 15);
+  assert.deepEqual(
+    updatedPrefs.providerProfile.workingHours.map((window: any) => [
+      window.dayOfWeek,
+      window.startTime,
+      window.endTime,
+    ]),
+    [
+      [1, "09:00", "12:00"],
+      [1, "14:00", "18:00"],
+      [5, "10:00", "16:00"],
+    ]
+  );
+
+  console.log("PASS: public provider details, active shifts, customer reviews, completed jobs, owner-only profile updates, preferences/overlap validation, and phone normalization. No database writes.");
 }
 
 main().catch((error) => {

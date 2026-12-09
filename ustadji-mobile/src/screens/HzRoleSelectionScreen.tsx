@@ -39,11 +39,11 @@ export const HzRoleSelectionScreen: React.FC<HzRoleSelectionScreenProps> = ({
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
           <ArrowLeft size={22} color={COLORS.navy} />
         </TouchableOpacity>
-        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="UstaadG" />
+        <Image source={require("../../assets/brand-logo.png")} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="Ustaad G" />
       </View>
 
       <Text style={styles.heading}>Let&apos;s get started</Text>
-      <Text style={styles.subheading}>How will you be using UstaadG?</Text>
+      <Text style={styles.subheading}>How will you be using Ustaad G?</Text>
 
       {/* Role Cards */}
       <View style={styles.cardsList}>

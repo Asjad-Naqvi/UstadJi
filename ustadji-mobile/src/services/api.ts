@@ -61,6 +61,7 @@ export type CustomerReviewPage = ProviderReviewPage;
 export interface ProviderProfile {
   id: string;
   userId: string;
+  avatarUrl?: string | null;
   trade: string;
   experienceYears: number;
   hourlyRate: number;
@@ -126,7 +127,12 @@ export interface Booking {
       city?: string | null;
     } | null;
   };
-  provider?: { id: string; fullName: string; phone?: string | null };
+  provider?: {
+    id: string;
+    fullName: string;
+    phone?: string | null;
+    providerProfile?: { avatarUrl?: string | null; trade?: string } | null;
+  };
   customerReview: Review | null;
   providerReview: Review | null;
   review: Review | null;
@@ -136,6 +142,7 @@ export interface BookingAlternativeProvider {
   id: string;
   fullName?: string;
   providerProfile?: {
+    avatarUrl?: string | null;
     trade?: string;
     experienceYears?: number;
     hourlyRate?: number;
@@ -283,6 +290,8 @@ export const api = {
     address?: string | null;
     sector?: string;
     city?: string;
+    preferredTime?: "morning" | "afternoon" | "evening" | null;
+    matchingPreferences?: string[];
   }) {
     const res = await fetch(`${API_BASE_URL}/auth/profile`, {
       method: "PATCH",
@@ -382,6 +391,44 @@ export const api = {
     return res.json() as Promise<Provider>;
   },
 
+  async getFavorites(): Promise<Provider[]> {
+    const res = await fetch(`${API_BASE_URL}/favorites`, {
+      headers: authenticatedHeaders(),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      const message = Array.isArray(result.message) ? result.message.join(", ") : result.message;
+      throw new Error(message || "Failed to fetch saved providers.");
+    }
+    return result as Provider[];
+  },
+
+  async addFavorite(providerId: string): Promise<Provider> {
+    const res = await fetch(`${API_BASE_URL}/favorites/${encodeURIComponent(providerId)}`, {
+      method: "POST",
+      headers: authenticatedHeaders(),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      const message = Array.isArray(result.message) ? result.message.join(", ") : result.message;
+      throw new Error(message || "Could not save this provider.");
+    }
+    return result as Provider;
+  },
+
+  async removeFavorite(providerId: string): Promise<void> {
+    const res = await fetch(`${API_BASE_URL}/favorites/${encodeURIComponent(providerId)}`, {
+      method: "DELETE",
+      headers: authenticatedHeaders(),
+    });
+    if (res.status === 204) return;
+    const result = await res.json();
+    if (!res.ok) {
+      const message = Array.isArray(result.message) ? result.message.join(", ") : result.message;
+      throw new Error(message || "Could not remove this provider.");
+    }
+  },
+
   async updateProviderProfile(
     id: string,
     data: {
@@ -473,17 +520,18 @@ export const api = {
         isWorkingDay: boolean;
       }[];
     }
-  ) {
-    const res = await fetch(`${API_BASE_URL}/providers/${id}/preferences`, {
+  ): Promise<Provider> {
+    const res = await fetch(`${API_BASE_URL}/providers/${encodeURIComponent(id)}/preferences`, {
       method: "PATCH",
       headers: authenticatedHeaders(),
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, bookingPreference: "MANUAL_APPROVAL" }),
     });
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.message || "Failed to update preferences");
+      const message = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+      throw new Error(message || "Failed to update preferences");
     }
-    return res.json();
+    return res.json() as Promise<Provider>;
   },
 
   // Module 5: Booking & Scheduling

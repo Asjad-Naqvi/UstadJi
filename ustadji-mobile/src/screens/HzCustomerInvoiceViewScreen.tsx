@@ -11,12 +11,18 @@ import {
 } from "react-native";
 import { ArrowLeft, CheckCircle2, Star } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
-import { api, Booking, Review } from "../services/api";
+import { api, Booking, Provider, Review } from "../services/api";
 import { formatReviewTag } from "../services/review-tags";
 
 interface HzCustomerInvoiceViewScreenProps {
   onBack: () => void;
   onDone: () => void;
+  onBookingUpdated?: (booking: Booking) => void;
+  onReviewSubmitted?: (payload: {
+    booking: Booking;
+    review: Review;
+    provider?: Provider;
+  }) => void;
   booking?: Booking;
 }
 
@@ -32,16 +38,24 @@ const REVIEW_TAGS = [
 export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenProps> = ({
   onBack,
   onDone,
+  onBookingUpdated,
+  onReviewSubmitted,
   booking,
 }) => {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [bookingData, setBookingData] = useState<Booking | undefined>(booking);
+  const [prevBookingProp, setPrevBookingProp] = useState<Booking | undefined>(booking);
   const [submitting, setSubmitting] = useState(false);
   const [loadingBooking, setLoadingBooking] = useState(Boolean(booking?.id));
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  if (booking !== prevBookingProp) {
+    setPrevBookingProp(booking);
+    setBookingData(booking);
+  }
 
   useEffect(() => {
     let active = true;
@@ -52,6 +66,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
       .then((freshBooking) => {
         if (active) {
           setBookingData(freshBooking);
+          onBookingUpdated?.(freshBooking);
           setLoadError(null);
         }
       })
@@ -67,15 +82,22 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
     return () => {
       active = false;
     };
-  }, [booking?.id]);
+  }, [booking?.id, onBookingUpdated]);
 
   const providerName = bookingData?.provider?.fullName || "Assigned Provider";
   const serviceCategory = bookingData?.serviceCategory || "Service";
-  const bookingCode = bookingData?.bookingCode ? `INV-${bookingData.bookingCode}` : "INV-1001";
-  const laborPrice = bookingData?.estimatedPrice ?? 800;
+  const bookingCode = bookingData?.bookingCode || "Not available";
+  const estimatedPrice = bookingData?.estimatedPrice;
   const savedReview: Review | null = bookingData?.customerReview ?? bookingData?.review ?? null;
   const providerReview: Review | null = bookingData?.providerReview ?? null;
   const isCompleted = bookingData?.status === "COMPLETED";
+  const paymentStatusLabel = isCompleted
+    ? "Completed · payment not recorded"
+    : bookingData?.status === "SCHEDULED" || bookingData?.status === "IN_PROGRESS"
+      ? "Estimated total · cash on completion"
+      : `Booking ${bookingData?.status || "status unavailable"} · estimate only`;
+  const estimatedPriceLabel =
+    typeof estimatedPrice === "number" ? `PKR ${estimatedPrice}` : "Price not provided";
 
   const toggleTag = (tag: string) => {
     setTags((current) =>
@@ -98,9 +120,35 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
         ...(comment.trim() ? { comment: comment.trim() } : {}),
         tags,
       });
-      setBookingData((current) =>
-        current ? { ...current, review, customerReview: review } : current
-      );
+      const optimisticBooking: Booking = {
+        ...bookingData,
+        review,
+        customerReview: review,
+      };
+      setBookingData(optimisticBooking);
+
+      const [bookingResult, providerResult] = await Promise.allSettled([
+        api.getBooking(bookingData.id),
+        bookingData.providerId ? api.getProvider(bookingData.providerId) : Promise.resolve(undefined),
+      ]);
+      const syncedBooking =
+        bookingResult.status === "fulfilled"
+          ? {
+              ...bookingResult.value,
+              review: bookingResult.value.review ?? review,
+              customerReview: bookingResult.value.customerReview ?? review,
+            }
+          : optimisticBooking;
+      const refreshedProvider =
+        providerResult.status === "fulfilled" ? providerResult.value : undefined;
+
+      setBookingData(syncedBooking);
+      onBookingUpdated?.(syncedBooking);
+      onReviewSubmitted?.({
+        booking: syncedBooking,
+        review,
+        provider: refreshedProvider,
+      });
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : "Could not submit your review");
     } finally {
@@ -115,7 +163,7 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
         <TouchableOpacity onPress={onBack} style={{ padding: 4 }}>
           <ArrowLeft size={22} color={BRAND.navy} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Invoice & Receipt</Text>
+        <Text style={styles.headerTitle}>Booking Summary</Text>
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={{ padding: 16, gap: 14 }}>
@@ -123,14 +171,14 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
         <HzCard style={styles.card}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
-              <Text style={styles.invCode}>Invoice #{bookingCode}</Text>
+              <Text style={styles.invCode}>Booking reference: {bookingCode}</Text>
               <Text style={styles.invDate}>
-                {bookingData?.status === "COMPLETED" ? "Completed" : bookingData?.status || "Booking"} • Official Receipt
+                {bookingData?.status || "Booking status unavailable"}
               </Text>
             </View>
             <View style={styles.paidBadge}>
               <CheckCircle2 size={14} color={BRAND.navy} />
-              <Text style={styles.paidText}>PAID</Text>
+              <Text style={styles.paidText}>{paymentStatusLabel}</Text>
             </View>
           </View>
 
@@ -141,24 +189,18 @@ export const HzCustomerInvoiceViewScreen: React.FC<HzCustomerInvoiceViewScreenPr
 
           <View style={styles.divider} />
 
-          {/* Line items */}
-          <Text style={styles.breakdownHeading}>Itemized Breakdown</Text>
+          <Text style={styles.breakdownHeading}>Estimated pricing</Text>
 
           <View style={styles.lineItem}>
-            <Text style={styles.itemTitle}>Diagnostic & Base Labor Fee</Text>
-            <Text style={styles.itemPrice}>PKR {laborPrice}</Text>
-          </View>
-
-          <View style={styles.lineItem}>
-            <Text style={styles.itemTitle}>Platform Service & Verification Fee</Text>
-            <Text style={styles.itemPrice}>PKR 0 (Free)</Text>
+            <Text style={styles.itemTitle}>{serviceCategory} booking estimate</Text>
+            <Text style={styles.itemPrice}>{estimatedPriceLabel}</Text>
           </View>
 
           <View style={styles.divider} />
 
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Amount Paid</Text>
-            <Text style={styles.totalAmount}>PKR {laborPrice}</Text>
+            <Text style={styles.totalLabel}>Estimated Total</Text>
+            <Text style={styles.totalAmount}>{estimatedPriceLabel}</Text>
           </View>
         </HzCard>
 

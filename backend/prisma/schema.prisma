@@ -39,18 +39,22 @@ model PasswordReset {
 }
 
 model CustomerProfile {
-  id         String   @id @default(uuid())
-  userId     String   @unique
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  address    String?
-  sector     String?  @default("F-7/2")
-  city       String   @default("Islamabad")
-  avatarUrl  String?
-  rating     Float    @default(0)
-  ratingSum  Float    @default(0)
-  reviewCount Int     @default(0)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address             String?
+  sector              String?  @default("F-7/2")
+  city                String   @default("Islamabad")
+  avatarUrl           String?
+  preferredTime       String?
+  matchingPreferences String[] @default([])
+  rating              Float    @default(0)
+  ratingSum           Float    @default(0)
+  reviewCount         Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  favorites FavoriteProvider[]
 }
 
 model ProviderProfile {
@@ -64,6 +68,7 @@ model ProviderProfile {
   ratingSum         Float          @default(0)
   reviewCount       Int            @default(0)
   sectorsCovered    String         @default("F-7,F-8,G-11,Islamabad")
+  avatarUrl         String?
   isVerified        Boolean        @default(true)
   isAvailable       Boolean        @default(true)
   bookingPreference String         @default("MANUAL_APPROVAL") // AUTO_CONFIRM, MANUAL_APPROVAL
@@ -73,6 +78,19 @@ model ProviderProfile {
 
   workingHours      WorkingHours[]
   reviews           Review[]
+  favoritedBy       FavoriteProvider[]
+}
+
+model FavoriteProvider {
+  id         String          @id @default(uuid())
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now())
+
+  @@unique([customerId, providerId])
+  @@index([providerId])
 }
 
 model WorkingHours {
@@ -107,7 +125,7 @@ model Booking {
   status             String                 @default("PENDING_ACCEPTANCE")
   // Statuses include MATCHING, PENDING_ACCEPTANCE, SCHEDULED, IN_PROGRESS,
   // COMPLETED, CANCELLED, EXPIRED, REJECTED, DISPUTED, NO_PROVIDERS_AVAILABLE.
-  
+
   acceptanceDeadline DateTime?              // 30-min timer for manual approval
   lockKey            String?                // Redis slot lock key
   rescheduledFromId  String?                // If this is a reschedule of another booking

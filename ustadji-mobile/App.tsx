@@ -46,14 +46,17 @@ import { HzProviderDashboardScreen } from "./src/screens/HzProviderDashboardScre
 import { HzProviderServiceHistoryScreen } from "./src/screens/HzProviderServiceHistoryScreen";
 import { HzProviderInboxScreen } from "./src/screens/HzProviderInboxScreen";
 import { HzProviderActiveJobScreen } from "./src/screens/HzProviderActiveJobScreen";
+import { HzProviderSchedulePreferencesScreen } from "./src/screens/HzProviderSchedulePreferencesScreen";
 import { HzAdminDashboardScreen } from "./src/screens/HzAdminDashboardScreen";
 import { HzCard, HzButton } from "./src/components/HzPrimitives";
-import { LogOut, Heart, User, Shield } from "lucide-react-native";
+import { ProviderAvatar } from "./src/components/ProviderAvatar";
+import { LogOut, User, Clock, Heart } from "lucide-react-native";
 import type {
   AvailabilitySlot,
   Booking,
   BookingAlternativeProvider,
   Provider,
+  Review,
 } from "./src/services/api";
 import { normalizePakistanPhone } from "./src/services/phone";
 
@@ -123,6 +126,8 @@ export default function App() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
+  const [preferencesSaving, setPreferencesSaving] = useState(false);
+  const [preferencesSaveError, setPreferencesSaveError] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState<ConsumerProfileForm>({
     fullName: "",
     phone: "",
@@ -355,6 +360,149 @@ export default function App() {
   const [providerProfileReturnScreen, setProviderProfileReturnScreen] = useState<
     "main" | "provider-results"
   >("provider-results");
+  const [bookingsRefreshKey, setBookingsRefreshKey] = useState(0);
+  const [providerRefreshKey, setProviderRefreshKey] = useState(0);
+  const [favoriteProviders, setFavoriteProviders] = useState<Provider[]>([]);
+  const [favoritesLoading, setFavoritesLoading] = useState(false);
+  const [favoritesError, setFavoritesError] = useState<string | null>(null);
+  const [favoriteMutatingIds, setFavoriteMutatingIds] = useState<string[]>([]);
+  const favoritesRequestId = useRef(0);
+  const [favoritesRefreshKey, setFavoritesRefreshKey] = useState(0);
+
+  const refreshFavorites = useCallback(async () => {
+    if (userRole !== "consumer" || !currentUser?.id) {
+      favoritesRequestId.current += 1;
+      setFavoriteProviders([]);
+      setFavoritesLoading(false);
+      setFavoritesError(null);
+      return;
+    }
+
+    const requestId = ++favoritesRequestId.current;
+    try {
+      setFavoritesLoading(true);
+      setFavoritesError(null);
+      const providers = await api.getFavorites();
+      if (favoritesRequestId.current === requestId) setFavoriteProviders(providers);
+    } catch (error) {
+      if (favoritesRequestId.current === requestId) {
+        setFavoritesError(
+          error instanceof Error ? error.message : "Could not load saved providers."
+        );
+      }
+    } finally {
+      if (favoritesRequestId.current === requestId) setFavoritesLoading(false);
+    }
+  }, [currentUser?.id, userRole]);
+
+  useEffect(() => {
+    void refreshFavorites();
+  }, [activeTab, favoritesRefreshKey, refreshFavorites]);
+
+  const toggleFavorite = useCallback(async (providerId: string) => {
+    if (favoriteMutatingIds.includes(providerId)) return;
+    const wasFavorite = favoriteProviders.some((provider) => provider.id === providerId);
+    setFavoriteMutatingIds((current) => [...current, providerId]);
+    setFavoritesError(null);
+    favoritesRequestId.current += 1;
+    try {
+      if (wasFavorite) {
+        await api.removeFavorite(providerId);
+        setFavoriteProviders((current) =>
+          current.filter((provider) => provider.id !== providerId)
+        );
+      } else {
+        const provider = await api.addFavorite(providerId);
+        setFavoriteProviders((current) => [
+          provider,
+          ...current.filter((item) => item.id !== providerId),
+        ]);
+      }
+      setFavoritesRefreshKey((value) => value + 1);
+    } catch (error) {
+      setFavoritesError(
+        error instanceof Error ? error.message : "Could not update saved providers."
+      );
+    } finally {
+      setFavoriteMutatingIds((current) => current.filter((id) => id !== providerId));
+    }
+  }, [favoriteMutatingIds, favoriteProviders]);
+
+  const handleBookingUpdated = useCallback((updatedBooking: Booking) => {
+    setCurrentBooking((previous) =>
+      previous?.id === updatedBooking.id ? updatedBooking : previous
+    );
+    setBookingsRefreshKey((value) => value + 1);
+  }, []);
+
+  const handleReviewSubmitted = useCallback(
+    ({
+      booking,
+      review,
+      provider,
+    }: {
+      booking: Booking;
+      review: Review;
+      provider?: Provider;
+    }) => {
+      const mergedBooking: Booking =
+        review.direction === "CUSTOMER_TO_PROVIDER"
+          ? {
+              ...booking,
+              review: booking.review ?? review,
+              customerReview: booking.customerReview ?? review,
+            }
+          : {
+              ...booking,
+              providerReview: booking.providerReview ?? review,
+            };
+
+      setCurrentBooking((previous) =>
+        previous?.id === mergedBooking.id ? mergedBooking : previous
+      );
+      if (provider) {
+        setSelectedProvider((previous: any) =>
+          previous?.id === provider.id
+            ? {
+                ...previous,
+                ...provider,
+                rating:
+                  provider.reviewSummary?.averageRating ??
+                  provider.providerProfile?.rating ??
+                  previous.rating,
+                reviews:
+                  provider.reviewSummary?.reviewCount ??
+                  provider.providerProfile?.reviewCount ??
+                  previous.reviews,
+              }
+            : previous
+        );
+        setOwnProviderProfile((previous) =>
+          previous?.id === provider.id ? provider : previous
+        );
+      }
+      setBookingsRefreshKey((value) => value + 1);
+      setProviderRefreshKey((value) => value + 1);
+    },
+    []
+  );
+
+  const handleProviderPreferencesSaved = useCallback((updatedProvider: Provider) => {
+    setOwnProviderProfile(updatedProvider);
+    setOwnProviderProfileLoadError(null);
+    setCurrentUser((user: any) =>
+      user?.id === updatedProvider.id
+        ? {
+            ...user,
+            fullName: updatedProvider.fullName,
+            phone: updatedProvider.phone,
+            providerProfile: updatedProvider.providerProfile,
+          }
+        : user
+    );
+    setOwnProviderProfileSuccess("Working hours and buffer updated.");
+    setProviderRefreshKey((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     const providerSearchFlowScreens = [
@@ -485,6 +633,17 @@ export default function App() {
     setCurrentScreen("date-time-picker");
   };
 
+  const openProviderBooking = (provider: Provider) => {
+    const selected = {
+      ...provider,
+      name: provider.fullName,
+      trade: provider.providerProfile?.trade,
+      rate: provider.providerProfile?.hourlyRate,
+    };
+    setSelectedTrade(provider.providerProfile?.trade || null);
+    openDateTimePicker(selected, "main");
+  };
+
   const handleLoginSuccess = (role: "consumer" | "provider" | "admin", user?: any) => {
     setSessionError(null);
     setUserRole(role);
@@ -497,6 +656,32 @@ export default function App() {
       setCurrentScreen("main");
     } else {
       setCurrentScreen("admin");
+    }
+  };
+
+  const handleMatchingPreferencesContinue = async (matchingPreferences: string[]) => {
+    if (userRole !== "consumer") {
+      handleLoginSuccess(userRole, currentUser ? { ...currentUser, matchingPreferences } : currentUser);
+      return;
+    }
+
+    setPreferencesSaving(true);
+    setPreferencesSaveError(null);
+    try {
+      const updatedUser = await api.updateProfile({
+        preferredTime:
+          currentUser?.preferredTime !== undefined
+            ? currentUser.preferredTime
+            : currentUser?.customerProfile?.preferredTime ?? null,
+        matchingPreferences,
+      });
+      handleLoginSuccess("consumer", updatedUser);
+    } catch (error) {
+      setPreferencesSaveError(
+        error instanceof Error ? error.message : "Could not save your preferences. Please retry."
+      );
+    } finally {
+      setPreferencesSaving(false);
     }
   };
 
@@ -596,13 +781,11 @@ export default function App() {
         return (
           <HzMatchingPreferenceScreen
             role={userRole === "provider" ? "provider" : "consumer"}
+            initialSelected={currentUser?.customerProfile?.matchingPreferences ?? []}
+            saving={preferencesSaving}
+            saveError={preferencesSaveError}
             onBack={() => setCurrentScreen("time-preference")}
-            onContinue={(matchingPreferences) => {
-              const updatedUser = currentUser
-                ? { ...currentUser, matchingPreferences }
-                : currentUser;
-              handleLoginSuccess(userRole, updatedUser);
-            }}
+            onContinue={(matchingPreferences) => void handleMatchingPreferencesContinue(matchingPreferences)}
           />
         );
 
@@ -677,6 +860,11 @@ export default function App() {
             selectedTrade={selectedTrade}
             navigationParams={providerResultsParams}
             searchQuery={searchQuery}
+            refreshKey={providerRefreshKey}
+            favoriteProviderIds={favoriteProviders.map((provider) => provider.id)}
+            favoriteMutatingIds={favoriteMutatingIds}
+            favoriteError={favoritesError}
+            onToggleFavorite={(providerId) => void toggleFavorite(providerId)}
             onSearchChange={setSearchQuery}
             onBack={() => setCurrentScreen("main")}
             onViewProfile={(p) => {
@@ -710,6 +898,11 @@ export default function App() {
           <HzProviderProfileScreen
             key={selectedProvider?.id}
             provider={selectedProvider}
+            refreshKey={providerRefreshKey}
+            isFavorite={favoriteProviders.some((provider) => provider.id === selectedProvider?.id)}
+            favoritePending={Boolean(selectedProvider?.id && favoriteMutatingIds.includes(selectedProvider.id))}
+            favoriteError={favoritesError}
+            onToggleFavorite={(providerId) => void toggleFavorite(providerId)}
             onBack={() => setCurrentScreen(providerProfileReturnScreen)}
             onBook={() => openDateTimePicker(selectedProvider, "provider-profile")}
             onReadReviews={() => {
@@ -735,6 +928,20 @@ export default function App() {
             key={currentUser?.id}
             providerId={currentUser?.id}
             onBack={() => setCurrentScreen("main")}
+            onReviewSubmitted={(booking, review) =>
+              handleReviewSubmitted({ booking, review })
+            }
+          />
+        );
+
+      case "provider-preferences":
+        return (
+          <HzProviderSchedulePreferencesScreen
+            key={currentUser?.id}
+            providerId={currentUser?.id}
+            initialProvider={visibleOwnProviderProfile}
+            onBack={() => setCurrentScreen("main")}
+            onSaved={handleProviderPreferencesSaved}
           />
         );
 
@@ -826,6 +1033,7 @@ export default function App() {
           <HzJobStatusScreen
             booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
+            onBookingUpdated={handleBookingUpdated}
             onReschedule={() =>
               currentBooking &&
               openDateTimePicker(null, "job-status", currentBooking)
@@ -849,6 +1057,8 @@ export default function App() {
             booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("job-status")}
             onDone={() => setCurrentScreen("main")}
+            onBookingUpdated={handleBookingUpdated}
+            onReviewSubmitted={handleReviewSubmitted}
           />
         );
 
@@ -858,6 +1068,10 @@ export default function App() {
             booking={currentBooking || undefined}
             onBack={() => setCurrentScreen("main")}
             onFinishJob={() => setCurrentScreen("main")}
+            onBookingUpdated={handleBookingUpdated}
+            onReviewSubmitted={(booking, review) =>
+              handleReviewSubmitted({ booking, review })
+            }
           />
         );
 
@@ -866,6 +1080,25 @@ export default function App() {
       default:
         return (
           <View style={{ flex: 1 }}>
+            {userRole === "consumer" &&
+            activeTab !== "favourites" &&
+            favoritesError ? (
+              <TouchableOpacity
+                onPress={() => void refreshFavorites()}
+                style={{
+                  marginHorizontal: 12,
+                  marginTop: 8,
+                  padding: 10,
+                  borderRadius: 10,
+                  backgroundColor: BRAND.ice,
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={{ color: BRAND.navy, fontSize: 12, textAlign: "center" }}>
+                  {favoritesError} Tap to retry.
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             {/* Consumer Tab Views */}
             {userRole === "consumer" && (
               <>
@@ -875,6 +1108,11 @@ export default function App() {
                     searchQuery={searchQuery}
                     onSearchChange={setSearchQuery}
                     onSelectTrade={setSelectedTrade}
+                    onBookProvider={openProviderBooking}
+                    favoriteProviderIds={favoriteProviders.map((provider) => provider.id)}
+                    favoriteMutatingIds={favoriteMutatingIds}
+                    favoriteError={favoritesError}
+                    onToggleFavorite={(providerId) => void toggleFavorite(providerId)}
                     onViewProvider={(provider) => {
                       setSelectedProvider(provider);
                       setProviderProfileReturnScreen("main");
@@ -900,6 +1138,7 @@ export default function App() {
                   <HzBookingScheduleScreen
                     currentUser={currentUser}
                     selectedTrade={selectedTrade}
+                    refreshKey={bookingsRefreshKey}
                     onFindAlternatives={(params) => {
                       setProviderResultsParams(params);
                       setCurrentScreen("provider-results");
@@ -916,21 +1155,83 @@ export default function App() {
                   />
                 )}
                 {activeTab === "favourites" && (
-                  <ScrollView style={styles.tabContent}>
-                    <Text style={styles.tabHeading}>Saved Favourite Ustads</Text>
-                    <HzCard style={{ padding: 16 }}>
-                      <Text style={{ fontSize: 15, fontWeight: "700", color: BRAND.navy }}>
-                        Ustad Tariq Mehmood
-                      </Text>
-                      <Text style={{ fontSize: 12, color: BRAND.navy75, marginTop: 2 }}>
-                        Master Plumber • 4.9 rating • F-7/2 Islamabad
-                      </Text>
-                      <HzButton
-                        label="Book Again"
-                        style={{ marginTop: 12, height: 40 }}
-                        onPress={() => setCurrentScreen("provider-results")}
-                      />
-                    </HzCard>
+                  <ScrollView style={styles.tabContent} contentContainerStyle={{ gap: 12 }}>
+                    <Text style={styles.tabHeading}>Saved Providers</Text>
+                    {favoritesLoading ? (
+                      <ActivityIndicator color={BRAND.navy} />
+                    ) : favoritesError ? (
+                      <HzCard style={{ padding: 16, gap: 10 }}>
+                        <Text style={{ color: BRAND.navy, textAlign: "center" }}>
+                          {favoritesError}
+                        </Text>
+                        <HzButton
+                          label="Retry"
+                          variant="secondary"
+                          onPress={() => void refreshFavorites()}
+                        />
+                      </HzCard>
+                    ) : favoriteProviders.length === 0 ? (
+                      <HzCard style={{ padding: 20, alignItems: "center", gap: 8 }}>
+                        <BrandIcon icon={Heart} variant="badge" size={20} />
+                        <Text style={{ color: BRAND.navy, fontWeight: "700" }}>
+                          No saved providers yet
+                        </Text>
+                        <Text style={{ color: BRAND.navy75, textAlign: "center", fontSize: 12 }}>
+                          Save a provider from Explore, search results, or their profile.
+                        </Text>
+                      </HzCard>
+                    ) : (
+                      favoriteProviders.map((provider) => {
+                        const profile = provider.providerProfile;
+                        const pending = favoriteMutatingIds.includes(provider.id);
+                        return (
+                          <HzCard key={provider.id} style={{ padding: 14 }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                              <ProviderAvatar
+                                name={provider.fullName}
+                                avatarUrl={profile?.avatarUrl}
+                                size={48}
+                              />
+                              <TouchableOpacity
+                                style={{ flex: 1 }}
+                                onPress={() => {
+                                  setSelectedProvider(provider);
+                                  setProviderProfileReturnScreen("main");
+                                  setCurrentScreen("provider-profile");
+                                }}
+                                accessibilityRole="button"
+                              >
+                                <Text style={{ color: BRAND.navy, fontWeight: "700" }}>
+                                  {provider.fullName}
+                                </Text>
+                                <Text style={{ color: BRAND.navy75, fontSize: 12, marginTop: 2 }}>
+                                  {profile?.trade || "Service provider"} •{" "}
+                                  {profile?.sectorsCovered || "Islamabad"}
+                                </Text>
+                                <Text style={{ color: BRAND.navy75, fontSize: 11, marginTop: 2 }}>
+                                  {provider.reviewSummary?.averageRating?.toFixed(1) ?? "No rating"}{" "}
+                                  ({provider.reviewSummary?.reviewCount ?? 0} reviews)
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                            <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+                              <HzButton
+                                label="Book"
+                                style={{ flex: 1, height: 40 }}
+                                onPress={() => openProviderBooking(provider)}
+                              />
+                              <HzButton
+                                label={pending ? "Removing…" : "Remove"}
+                                variant="secondary"
+                                disabled={pending}
+                                style={{ flex: 1, height: 40 }}
+                                onPress={() => void toggleFavorite(provider.id)}
+                              />
+                            </View>
+                          </HzCard>
+                        );
+                      })
+                    )}
                   </ScrollView>
                 )}
                 {activeTab === "profile" && (
@@ -1029,6 +1330,7 @@ export default function App() {
                   <HzProviderDashboardScreen
                     key={currentUser?.id}
                     currentUser={currentUser}
+                    refreshKey={providerRefreshKey}
                     onBack={goBack}
                     onViewJob={(b) => {
                       if (b) setCurrentBooking(b);
@@ -1120,7 +1422,13 @@ export default function App() {
                           </View>
 
                           <View style={styles.providerHours}>
-                            <Text style={styles.providerHoursHeading}>Active working hours</Text>
+                            <Text style={styles.providerHoursHeading}>Working hours &amp; buffer</Text>
+                            <View style={styles.providerHoursRow}>
+                              <Text style={styles.providerHoursDay}>Buffer between jobs</Text>
+                              <Text style={styles.providerHoursWindows}>
+                                {ownProviderProfileData.bufferMinutes ?? 30} minutes
+                              </Text>
+                            </View>
                             {WEEKDAY_LABELS.map((day, dayOfWeek) => {
                               const windows =
                                 ownProviderProfileData.workingHours?.filter(
@@ -1152,13 +1460,27 @@ export default function App() {
                             <ActivityIndicator size="small" color={COLORS.navy} />
                           ) : null}
                           {!ownProviderProfileEditing ? (
-                            <TouchableOpacity
-                              style={styles.editProfileButton}
-                              onPress={beginOwnProviderProfileEdit}
-                            >
-                              <BrandIcon icon={User} variant="inline" size={16} color={BRAND.white} />
-                              <Text style={styles.editProfileButtonText}>Edit Provider Profile</Text>
-                            </TouchableOpacity>
+                            <>
+                              <TouchableOpacity
+                                style={styles.editProfileButton}
+                                onPress={beginOwnProviderProfileEdit}
+                              >
+                                <BrandIcon icon={User} variant="inline" size={16} color={BRAND.white} />
+                                <Text style={styles.editProfileButtonText}>Edit Provider Profile</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.editPreferencesButton}
+                                onPress={() => setCurrentScreen("provider-preferences")}
+                              >
+                                <BrandIcon icon={Clock} variant="inline" size={16} color={BRAND.navy} />
+                                <Text style={styles.editPreferencesButtonText}>
+                                  Edit Working Hours &amp; Preferences
+                                </Text>
+                              </TouchableOpacity>
+                              <Text style={styles.profileDetail}>
+                                Update weekly working hours and buffer minutes between jobs.
+                              </Text>
+                            </>
                           ) : (
                             <View style={styles.profileForm}>
                               {PROVIDER_PROFILE_FIELDS.map((field) => (
@@ -1495,6 +1817,24 @@ const styles = StyleSheet.create({
   },
   editProfileButtonText: {
     color: BRAND.white,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  editPreferencesButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: BRAND.white,
+    borderWidth: 1.5,
+    borderColor: BRAND.navy,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    marginTop: 10,
+  },
+  editPreferencesButtonText: {
+    color: BRAND.navy,
     fontSize: 13,
     fontWeight: "600",
   },

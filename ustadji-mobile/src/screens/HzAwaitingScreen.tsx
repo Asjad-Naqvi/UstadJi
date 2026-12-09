@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Modal } from "react-native";
 import { ArrowLeft, Clock } from "lucide-react-native";
 import { HzButton } from "../components/HzPrimitives";
+import { ProviderAvatar } from "../components/ProviderAvatar";
 import { api, Booking } from "../services/api";
 import {
   getRemainingResponseSeconds,
@@ -118,7 +119,7 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           if (fresh.status === "SCHEDULED" || fresh.status === "IN_PROGRESS") {
             if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
-            Alert.alert("Request Accepted! 🎉", `${providerName} accepted your booking request. Ustad is on the way!`);
+            Alert.alert("Request Accepted", `${providerName} accepted your booking request. Your Ustad is on the way!`);
             callbacksRef.current.onAccepted();
           } else if (
             (fresh.status === "REJECTED" || fresh.status === "EXPIRED") &&
@@ -248,9 +249,16 @@ export const HzAwaitingScreen: React.FC<HzAwaitingScreenProps> = ({
           </Text>
         </View>
 
-        <Text style={styles.infoText}>
-          {providerName} has been notified. You can exit this screen anytime — your order is saved under &quot;My Orders&quot; tab and will notify you when accepted!
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <ProviderAvatar
+            name={providerName}
+            avatarUrl={booking?.provider?.providerProfile?.avatarUrl}
+            size={40}
+          />
+          <Text style={[styles.infoText, { flex: 1 }]}>
+            {providerName} has been notified. You can exit this screen anytime — your order is saved under &quot;My Orders&quot; tab and will notify you when accepted!
+          </Text>
+        </View>
 
         <View style={styles.btnStack}>
           <HzButton

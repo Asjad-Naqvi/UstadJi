@@ -25,9 +25,11 @@ import {
   Mic,
   Bot,
   MapPin,
+  Heart,
 } from "lucide-react-native";
 import { HzCard, HzButton } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
+import { ProviderAvatar } from "../components/ProviderAvatar";
 import { api, Provider, ProviderSummary } from "../services/api";
 
 interface HomeScreenProps {
@@ -37,6 +39,11 @@ interface HomeScreenProps {
   onNavigate: (screen: string) => void;
   onSelectTrade?: (trade: string | null) => void;
   onViewProvider?: (provider: Provider) => void;
+  onBookProvider: (provider: Provider) => void;
+  favoriteProviderIds?: string[];
+  favoriteMutatingIds?: string[];
+  favoriteError?: string | null;
+  onToggleFavorite?: (providerId: string) => void;
   onBack: () => void;
 }
 
@@ -56,6 +63,11 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({
   onNavigate,
   onSelectTrade,
   onViewProvider,
+  onBookProvider,
+  favoriteProviderIds = [],
+  favoriteMutatingIds = [],
+  favoriteError = null,
+  onToggleFavorite,
   onBack,
 }) => {
   const [searchText, setSearchText] = React.useState(searchQuery);
@@ -146,7 +158,7 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({
           </View>
           <Text style={styles.heroTitle}>Koi masla hai home services mein?</Text>
           <Text style={styles.heroSubtitle}>
-            Photo, Video ya Voice note bhejen — UstadJi AI issue diagnose karke behtareen Ustad dhoond dega.
+            Photo, Video ya Voice note bhejen — Ustaad G issue diagnose karke behtareen Ustad dhoond dega.
           </Text>
 
           <View style={styles.heroActions}>
@@ -248,6 +260,7 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({
           <Text style={styles.seeAll}>View All</Text>
         </TouchableOpacity>
       </View>
+      {favoriteError ? <Text style={styles.favoriteError}>{favoriteError}</Text> : null}
 
       {summaryLoading ? (
         <HzCard style={styles.summaryState}>
@@ -266,39 +279,64 @@ export const HzHomeScreen: React.FC<HomeScreenProps> = ({
         <HzCard
           key={ustad.id}
           style={styles.ustadCard}
-          onPress={() => onViewProvider?.(ustad)}
         >
           <View style={styles.ustadRow}>
-            <View style={styles.ustadAvatar}>
-              <Text style={styles.ustadInitial}>{ustad.fullName.charAt(0).toUpperCase()}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Text style={styles.ustadName}>{ustad.fullName}</Text>
-                {ustad.providerProfile?.isVerified &&                 <BrandIcon icon={ShieldCheck} variant="inline" size={16} />}
-              </View>
-              <Text style={styles.ustadTrade}>
-                {ustad.providerProfile?.trade} • {ustad.providerProfile?.sectorsCovered}
-              </Text>
-
-              <View style={styles.ratingRow}>
-                <BrandIcon icon={Star} variant="inline" size={14} />
-                <Text style={styles.ratingText}>
-                  {ustad.reviewSummary?.averageRating?.toFixed(1) ?? "New"}
+            <TouchableOpacity
+              style={styles.ustadDetails}
+              onPress={() => onViewProvider?.(ustad)}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${ustad.fullName}'s profile`}
+            >
+              <ProviderAvatar
+                name={ustad.fullName}
+                avatarUrl={ustad.providerProfile?.avatarUrl}
+                size={48}
+              />
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Text style={styles.ustadName}>{ustad.fullName}</Text>
+                  {ustad.providerProfile?.isVerified && <BrandIcon icon={ShieldCheck} variant="inline" size={16} />}
+                </View>
+                <Text style={styles.ustadTrade}>
+                  {ustad.providerProfile?.trade} • {ustad.providerProfile?.sectorsCovered}
                 </Text>
-                <Text style={styles.reviewsText}>
-                  ({ustad.reviewSummary?.reviewCount ?? 0} reviews)
-                </Text>
-              </View>
-            </View>
 
-            <View style={{ alignItems: "flex-end" }}>
+                <View style={styles.ratingRow}>
+                  <BrandIcon icon={Star} variant="inline" size={14} />
+                  <Text style={styles.ratingText}>
+                    {ustad.reviewSummary?.averageRating?.toFixed(1) ?? "New"}
+                  </Text>
+                  <Text style={styles.reviewsText}>
+                    ({ustad.reviewSummary?.reviewCount ?? 0} reviews)
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+
+            <View style={styles.ustadActions}>
               <Text style={styles.ustadPrice}>PKR {ustad.providerProfile?.hourlyRate}/hr</Text>
               <TouchableOpacity
                 style={styles.bookButton}
-                onPress={() => onNavigate("ai_chat")}
+                onPress={() => onBookProvider(ustad)}
               >
                 <Text style={styles.bookButtonText}>Book</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => onToggleFavorite?.(ustad.id)}
+                disabled={favoriteMutatingIds.includes(ustad.id)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  favoriteProviderIds.includes(ustad.id)
+                    ? `Remove ${ustad.fullName} from favorites`
+                    : `Save ${ustad.fullName} to favorites`
+                }
+                style={styles.favoriteButton}
+              >
+                <Heart
+                  size={20}
+                  color={BRAND.navy}
+                  fill={favoriteProviderIds.includes(ustad.id) ? BRAND.navy : "transparent"}
+                />
               </TouchableOpacity>
             </View>
           </View>
@@ -511,18 +549,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  ustadAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: BRAND.white,
+  ustadDetails: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  ustadActions: { alignItems: "flex-end", gap: 6 },
+  favoriteError: {
+    color: BRAND.navy,
+    backgroundColor: BRAND.ice,
+    padding: 8,
+    borderRadius: 10,
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  favoriteButton: {
+    minWidth: 40,
+    minHeight: 36,
     alignItems: "center",
     justifyContent: "center",
-  },
-  ustadInitial: {
-    color: BRAND.navy,
-    fontSize: 20,
-    fontWeight: "700",
   },
   ustadName: {
     fontSize: 14,

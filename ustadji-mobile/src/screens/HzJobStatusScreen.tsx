@@ -13,6 +13,7 @@ import {
 import { ArrowLeft, Phone, AlertTriangle, ShieldAlert, Star, Calendar } from "lucide-react-native";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
+import { ProviderAvatar } from "../components/ProviderAvatar";
 
 import { api, Booking } from "../services/api";
 
@@ -21,6 +22,7 @@ interface HzJobStatusScreenProps {
   onReschedule: () => void;
   onViewInvoice: (booking?: Booking) => void;
   onCancel: (booking: Booking) => void;
+  onBookingUpdated?: (booking: Booking) => void;
   booking?: Booking;
 }
 
@@ -29,18 +31,28 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
   onReschedule,
   onViewInvoice,
   onCancel,
+  onBookingUpdated,
   booking,
 }) => {
   const [jobPhase, setJobPhase] = useState<string>(
     booking?.status || "SCHEDULED"
   );
   const [currentBookingData, setCurrentBookingData] = useState<Booking | undefined>(booking);
+  const [prevBookingProp, setPrevBookingProp] = useState<Booking | undefined>(booking);
   const [loading, setLoading] = useState(false);
   const [disputeModalVisible, setDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancellationSubmitted, setCancellationSubmitted] = useState(false);
+
+  if (booking !== prevBookingProp) {
+    setPrevBookingProp(booking);
+    setCurrentBookingData(booking);
+    if (booking?.status) {
+      setJobPhase(booking.status);
+    }
+  }
 
   React.useEffect(() => {
     if (booking?.id) {
@@ -57,6 +69,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
       if (data.status) {
         setJobPhase(data.status);
       }
+      onBookingUpdated?.(data);
     } catch (e) {
       console.warn("Could not refresh booking:", e);
     }
@@ -202,7 +215,7 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
                   {cancellationReason ? `Reason: "${cancellationReason}"` : "Issue reported by party."}
                 </Text>
                 <Text style={styles.disputeNote}>
-                  Payment is held securely in escrow while UstadJi Admin reviews evidence and logs.
+                  The app does not process or hold payments. Ustaad G support will review this dispute and contact both parties.
                 </Text>
               </View>
             </View>
@@ -213,9 +226,21 @@ export const HzJobStatusScreen: React.FC<HzJobStatusScreenProps> = ({
         <HzCard style={styles.card}>
           <Text style={styles.cardSectionLabel}>Assigned Technician</Text>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
-            <View>
+            <ProviderAvatar
+              name={providerName}
+              avatarUrl={
+                currentBookingData?.provider?.providerProfile?.avatarUrl ??
+                booking?.provider?.providerProfile?.avatarUrl
+              }
+              size={44}
+            />
+            <View style={{ flex: 1 }}>
               <Text style={styles.pName}>{providerName}</Text>
-              <Text style={styles.pTrade}>{serviceCategory} Specialist</Text>
+              <Text style={styles.pTrade}>
+                {currentBookingData?.provider?.providerProfile?.trade ??
+                  booking?.provider?.providerProfile?.trade ??
+                  `${serviceCategory} Specialist`}
+              </Text>
             </View>
             <TouchableOpacity
               style={styles.callBtn}

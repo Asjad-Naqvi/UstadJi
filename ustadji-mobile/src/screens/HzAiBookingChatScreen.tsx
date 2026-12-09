@@ -15,7 +15,7 @@ export const HzAiBookingChatScreen: React.FC<{ user?: any; onNavigate: (s: strin
       <View style={styles.header}>
         <Bot size={24} color={BRAND.navy} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.agentTitle}>UstadJi AI Agent</Text>
+          <Text style={styles.agentTitle}>Ustaad G AI Agent</Text>
           <Text style={styles.agentStatus}>Local Ollama · Experimental Roman Urdu</Text>
         </View>
         <TouchableOpacity accessibilityLabel="Start new chat" disabled={loading} onPress={newChat}>

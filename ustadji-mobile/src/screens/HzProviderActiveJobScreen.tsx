@@ -14,19 +14,25 @@ import { BRAND } from "../theme/brand";
 import { HzButton, HzCard } from "../components/HzPrimitives";
 import { BrandIcon } from "../components/BrandIcon";
 import { HzProviderCustomerReview } from "../components/HzProviderCustomerReview";
-import { api, Booking } from "../services/api";
+import { api, Booking, Review } from "../services/api";
 
 interface HzProviderActiveJobScreenProps {
   onBack: () => void;
   onFinishJob: () => void;
+  onBookingUpdated?: (booking: Booking) => void;
+  onReviewSubmitted?: (booking: Booking, review: Review) => void;
   booking?: Booking;
 }
 
 export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps> = ({
   onBack,
   onFinishJob,
+  onBookingUpdated,
+  onReviewSubmitted,
   booking,
 }) => {
+  const [bookingData, setBookingData] = useState<Booking | undefined>(booking);
+  const [prevBookingProp, setPrevBookingProp] = useState<Booking | undefined>(booking);
   const [jobState, setJobState] = useState<"SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "DISPUTED">(
     booking?.status === "IN_PROGRESS" || booking?.status === "COMPLETED" || booking?.status === "DISPUTED"
       ? booking.status
@@ -38,24 +44,39 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
   const [disputeModalVisible, setDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
 
-  const bookingCode = booking?.bookingCode;
-  const serviceCat = booking?.serviceCategory;
-  const issueDesc = booking?.issueDescription;
-  const customerName = booking?.customer?.fullName;
-  const customerPhone = booking?.customer?.phone;
-  const customerProfile = booking?.customer?.customerProfile;
+  if (booking !== prevBookingProp) {
+    setPrevBookingProp(booking);
+    setBookingData(booking);
+    setJobState(
+      booking?.status === "IN_PROGRESS" || booking?.status === "COMPLETED" || booking?.status === "DISPUTED"
+        ? booking.status
+        : "SCHEDULED"
+    );
+    setInvoiceGenerated(booking?.status === "COMPLETED");
+  }
+
+  const activeBooking = bookingData ?? booking;
+  const bookingCode = activeBooking?.bookingCode;
+  const serviceCat = activeBooking?.serviceCategory;
+  const issueDesc = activeBooking?.issueDescription;
+  const customerName = activeBooking?.customer?.fullName;
+  const customerPhone = activeBooking?.customer?.phone;
+  const customerProfile = activeBooking?.customer?.customerProfile;
   const customerAddress =
     customerProfile?.address?.trim() ||
     [customerProfile?.sector, customerProfile?.city].filter(Boolean).join(", ") ||
-    "Customer address not provided";
-  const cancellationReason = booking?.cancellationReason;
+    "Islamabad";
+  const cancellationReason = activeBooking?.cancellationReason;
 
   const handleStartWork = async () => {
-    if (!booking?.id) return;
+    if (!activeBooking?.id) return;
     try {
       setLoading(true);
-      await api.updateBookingStatus(booking.id, "IN_PROGRESS", "Provider marked arrived & started work", "PROVIDER");
+      await api.updateBookingStatus(activeBooking.id, "IN_PROGRESS", "Provider marked arrived & started work", "PROVIDER");
+      const updatedBooking: Booking = { ...activeBooking, status: "IN_PROGRESS" };
+      setBookingData(updatedBooking);
       setJobState("IN_PROGRESS");
+      onBookingUpdated?.(updatedBooking);
       Alert.alert("Status Updated", "Job marked as IN PROGRESS. Customer has been notified.");
     } catch (e) {
       Alert.alert("Error Updating Status", (e as Error).message);
@@ -65,15 +86,18 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
   };
 
   const handleCompleteWork = async () => {
-    if (!booking?.id) return;
+    if (!activeBooking?.id) return;
     try {
       setLoading(true);
-      await api.updateBookingStatus(booking.id, "COMPLETED", "Provider completed job", "PROVIDER");
+      await api.updateBookingStatus(activeBooking.id, "COMPLETED", "Provider completed job", "PROVIDER");
+      const updatedBooking: Booking = { ...activeBooking, status: "COMPLETED" };
+      setBookingData(updatedBooking);
       setJobState("COMPLETED");
       setInvoiceGenerated(true);
+      onBookingUpdated?.(updatedBooking);
       Alert.alert(
         "Job Finished!",
-        "Invoice generated and receipt sent to the customer.",
+        "Booking marked as completed. Payment is not recorded in the app.",
         [
           { text: "Rate Customer", onPress: () => setShowCustomerRating(true) },
           { text: "Later", style: "cancel" },
@@ -87,17 +111,25 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
   };
 
   const handleRaiseDispute = async () => {
-    if (!booking?.id) return;
+    if (!activeBooking?.id) return;
     if (!disputeReason.trim()) {
       Alert.alert("Reason Required", "Please specify the reason for raising this dispute.");
       return;
     }
     try {
       setLoading(true);
-      await api.updateBookingStatus(booking.id, "DISPUTED", disputeReason.trim(), "PROVIDER");
+      const reason = disputeReason.trim();
+      await api.updateBookingStatus(activeBooking.id, "DISPUTED", reason, "PROVIDER");
+      const updatedBooking: Booking = {
+        ...activeBooking,
+        status: "DISPUTED",
+        cancellationReason: reason,
+      };
+      setBookingData(updatedBooking);
       setJobState("DISPUTED");
       setDisputeModalVisible(false);
       setDisputeReason("");
+      onBookingUpdated?.(updatedBooking);
       Alert.alert("Dispute Logged", "Admin support team will inspect the case details and initiate resolution.");
     } catch (e) {
       Alert.alert("Error Raising Dispute", (e as Error).message);
@@ -106,7 +138,7 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
     }
   };
 
-  if (!booking) {
+  if (!activeBooking) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
@@ -259,13 +291,33 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
             <View style={{ gap: 10, marginTop: 10 }}>
               <View style={styles.completedNotice}>
                 <CheckCircle2 size={20} color={BRAND.navy} />
-                <Text style={styles.completedNoticeText}>Job finished! Itemized invoice sent to customer.</Text>
+                <Text style={styles.completedNoticeText}>
+                  Job finished. Payment is not recorded in the app.
+                </Text>
               </View>
 
-              {booking.providerReview || showCustomerRating ? (
+              {activeBooking?.providerReview || showCustomerRating ? (
                 <HzProviderCustomerReview
-                  bookingId={booking.id}
-                  review={booking.providerReview}
+                  bookingId={activeBooking!.id}
+                  review={activeBooking?.providerReview}
+                  onSubmitted={(review) => {
+                    if (!activeBooking) return;
+                    const updated: Booking = { ...activeBooking, providerReview: review };
+                    setBookingData(updated);
+                    onBookingUpdated?.(updated);
+                    onReviewSubmitted?.(updated, review);
+                    void api
+                      .getBooking(activeBooking.id)
+                      .then((fresh) => {
+                        const synced: Booking = {
+                          ...fresh,
+                          providerReview: fresh.providerReview ?? review,
+                        };
+                        setBookingData(synced);
+                        onBookingUpdated?.(synced);
+                      })
+                      .catch(() => undefined);
+                  }}
                 />
               ) : (
                 <HzButton
@@ -292,31 +344,27 @@ export const HzProviderActiveJobScreen: React.FC<HzProviderActiveJobScreenProps>
           )}
         </HzCard>
 
-        {/* Invoice Breakdown */}
+        {/* Completed Booking Summary */}
         {invoiceGenerated && (
           <HzCard style={styles.invoiceCard}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 }}>
               <FileText size={18} color={BRAND.navy} />
-              <Text style={styles.invoiceHeading}>Generated Invoice #INV-1001</Text>
+              <Text style={styles.invoiceHeading}>
+                Completed Booking • {bookingCode}
+              </Text>
             </View>
 
             <View style={styles.itemRow}>
-              <Text style={styles.itemName}>Plumbing Diagnostic & Labor</Text>
-              <Text style={styles.itemPrice}>PKR 800</Text>
+              <Text style={styles.itemName}>{serviceCat || "Service"} estimate</Text>
+              <Text style={styles.itemPrice}>
+                {typeof activeBooking.estimatedPrice === "number"
+                  ? `PKR ${activeBooking.estimatedPrice}`
+                  : "Estimate unavailable"}
+              </Text>
             </View>
-            <View style={styles.itemRow}>
-              <Text style={styles.itemName}>High-Pressure Water Valve (1/2&quot;)</Text>
-              <Text style={styles.itemPrice}>PKR 450</Text>
-            </View>
-            <View style={styles.itemRow}>
-              <Text style={styles.itemName}>Teflon Tape & Sealant</Text>
-              <Text style={styles.itemPrice}>PKR 120</Text>
-            </View>
-
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Payable</Text>
-              <Text style={styles.totalVal}>PKR 1,370</Text>
-            </View>
+            <Text style={styles.invoiceNote}>
+              This is the booking estimate, not a payment receipt.
+            </Text>
           </HzCard>
         )}
 
@@ -541,6 +589,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: BRAND.navy,
+  },
+  invoiceNote: {
+    marginTop: 8,
+    fontSize: 11,
+    color: BRAND.navy58,
   },
   totalRow: {
     flexDirection: "row",
